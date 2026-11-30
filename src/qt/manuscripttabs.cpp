@@ -1,3 +1,4 @@
+#include "formatcompanion.h"
 #include "mainwindow.h"
 #include "manuscriptsession.h"
 #include "manuscriptpath.h"
@@ -62,12 +63,24 @@ void MainWindow::newTab()
     restoreEditorFocus();
 }
 
-bool MainWindow::openDocumentInTab(const QString &name, bool recovery)
+bool MainWindow::openDocumentInTab(const QString& name, bool recovery, int interpretation, const QString& encoding)
 {
     if (auto *other = findOpen(name)) {
         other->host_->selectSession(other);
         other->host_->activateManuscript(false);
         return true;
+    }
+    QString recoveryError;
+    if (!recovery && !FormatCompanion::recover(name, &recoveryError)) {
+        showNotice(recoveryError);
+        return false;
+    }
+    const QFileInfo formatFile(name + ".fmt");
+    if (!recovery && !interpretation && !formatFile.exists() && !formatFile.isSymLink() && !FormatCompanion::isLegacy(name)) {
+        bool handled = false;
+        const bool ok = offerTextImport(name, handled);
+        if (handled)
+            return ok;
     }
     // Reuse the pristine launch tab. An untitled draft with pending companion
     // changes is already someone's manuscript, even if its paper is empty.
@@ -77,7 +90,7 @@ bool MainWindow::openDocumentInTab(const QString &name, bool recovery)
         previous->store_->draftPath().isEmpty() && previous->pendingSavePath_.isEmpty();
     if (!reuse) newTab();
     auto *opened = active_;
-    if (opened->load(name, recovery)) {
+    if (opened->load(name, recovery, interpretation, encoding)) {
         activateManuscript(false);
         return true;
     }

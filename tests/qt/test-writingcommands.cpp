@@ -1,0 +1,255 @@
+#include "mainwindow.h"
+#include "manuscripteditor.h"
+#include "preferences.h"
+#include "spellwords.h"
+
+#include <QAction>
+#include <QApplication>
+#include <QCheckBox>
+#include <QClipboard>
+#include <QDialog>
+#include <QElapsedTimer>
+#include <QFile>
+#include <QFontComboBox>
+#include <QKeyEvent>
+#include <QLineEdit>
+#include <QMenu>
+#include <QMessageBox>
+#include <QPushButton>
+#include <QSpinBox>
+#include <QTemporaryDir>
+#include <QTextBlock>
+#include <QThread>
+#include <QTimer>
+#include <QToolButton>
+#include <QTreeWidget>
+#include <cstdio>
+#include <cstdlib>
+
+namespace {
+void require(bool ok, const char *description)
+{
+    if (!ok) {
+        std::fprintf(stderr, "Writing command failed: %s\n", description);
+        std::exit(1);
+    }
+}
+
+bool until(const std::function<bool()> &done)
+{
+    QElapsedTimer time;
+    time.start();
+    while (!done() && time.elapsed() < 5000) {
+        QApplication::processEvents();
+        QThread::msleep(3);
+    }
+    return done();
+}
+
+void write(const QString &path, const QByteArray &bytes)
+{
+    QFile file(path);
+    require(file.open(QIODevice::WriteOnly) && file.write(bytes) == bytes.size(), "write fixture");
+}
+
+QByteArray read(const QString &path)
+{
+    QFile file(path);
+    return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray();
+}
+
+void key(QWidget *widget, int code, Qt::KeyboardModifiers modifiers = {}, const QString &text = {})
+{
+    QKeyEvent press(QEvent::KeyPress, code, modifiers, text);
+    QApplication::sendEvent(widget, &press);
+    QKeyEvent release(QEvent::KeyRelease, code, modifiers, text);
+    QApplication::sendEvent(widget, &release);
+}
+
+QAction *action(MainWindow &window, const QString &name)
+{
+    QAction *found = nullptr;
+    for (auto *menu : window.findChildren<QMenu *>()) {
+        for (auto *candidate : menu->actions()) {
+            if (candidate->text().section(u'\t', 0, 0).remove(u'&') != name) continue;
+            require(!found, "each command appears once in the menu bar");
+            found = candidate;
+        }
+    }
+    require(found, qPrintable(name));
+    return found;
+}
+
+void replaceAll(MainWindow &window, const QString &needle, const QString &replacement)
+{
+    action(window, "Find and Replace…")->trigger();
+    window.findChild<QLineEdit *>("cw-find")->setText(needle);
+    window.findChild<QLineEdit *>("cw-replacement")->setText(replacement);
+    auto *all = window.findChild<QPushButton *>("cw-replace-all");
+    require(until([&] { return all->isEnabled(); }), "Replace All enabled");
+    all->click();
+    require(until([&] { return all->text().contains("Apply"); }), "replacement preview ready");
+    all->click();
+    key(window.findChild<QLineEdit *>("cw-find"), Qt::Key_Escape);
+}
+
+void writingCommands(const QTemporaryDir &dir, Preferences &prefs)
+{
+    const QString file = dir.filePath("Commands.txt");
+    write(file, QStringLiteral("«Captain Miró», Jr.\n1. Apples\nOther prose").toUtf8());
+    MainWindow window(prefs);
+    require(window.loadDocument(file), "open manuscript");
+    window.show();
+    auto *editor = window.editor();
+    editor->setFocus();
+    QApplication::processEvents();
+    const auto chord = Qt::ControlModifier | Qt::ShiftModifier;
+    auto *raw = action(window, "Show pretty text");
+    auto *continuation = action(window, "Continue list");
+    auto *recalc = action(window, "Recalculate whole document");
+    auto *font = window.findChild<QFontComboBox *>("writingFont");
+    auto *bold = window.findChild<QCheckBox *>("explicitBold");
+    require(continuation->isEnabled() && recalc->isEnabled() && !action(window, "Characters")->isChecked(),
+            "a Generic manuscript starts with lists enabled and Characters hidden");
+    auto cursor = editor->textCursor();
+    cursor.setPosition(0);
+    cursor.movePosition(QTextCursor::EndOfBlock, QTextCursor::KeepAnchor);
+    editor->setTextCursor(cursor);
+    QApplication::clipboard()->setText("sentinel");
+    key(editor, Qt::Key_C, chord);
+    const auto characters = file + ".characters";
+    require(read(characters) == QStringLiteral("\"Captain Miró, Jr.\"\n").toUtf8(), "visible name stored as one CSV field");
+    require(QApplication::clipboard()->text() == "sentinel" && editor->textCursor() == cursor, "preserve selection and clipboard");
+    key(editor, Qt::Key_C, chord);
+    require(read(characters).count('\n') == 1, "duplicate name creates no second entry");
+
+    key(editor, Qt::Key_F9, chord);
+    QApplication::processEvents();
+    require(raw->isChecked(), "raw shortcut switches views");
+    require(!font->isVisible(), "source mode hides font family");
+    require(!bold->isEnabled(), "source mode disables emphasis");
+    require(raw->isChecked() && !font->isVisible() && !bold->isEnabled() && !continuation->isEnabled() &&
+            !recalc->isEnabled() && !action(window, "Italics")->isEnabled(), "raw controls follow the active tab");
+    key(editor, Qt::Key_C, chord);
+    require(read(characters).contains(QStringLiteral("«Captain Miró», Jr.").toUtf8()), "raw name preserves source characters");
+    auto extent = editor->textCursor();
+    extent.setPosition(editor->document()->findBlockByNumber(1).position() + 1, QTextCursor::KeepAnchor);
+    editor->setTextCursor(extent);
+    require(!action(window, "Add selection as character")->isEnabled(), "multiline selection is ineligible");
+
+    editor->loadText(QStringLiteral("\tTOKEN  TOKEN  \n\n"));
+    replaceAll(window, "TOKEN", "port");
+    require(editor->manuscriptText() == QStringLiteral("\tport  port  \n\n"), "raw replace preserves untouched whitespace");
+    editor->undo();
+    require(editor->manuscriptText() == QStringLiteral("\tTOKEN  TOKEN  \n\n"), "raw replace is one undo");
+    raw->trigger();
+    QApplication::processEvents();
+    require(font->isVisible() && bold->isEnabled(), "writing toolbar is restored");
+    editor->loadText(QStringLiteral("— port «north» port"));
+    replaceAll(window, "port", "bay");
+    require(editor->manuscriptText() == QStringLiteral("— bay «north» bay"), "replace preserves title and emphasis between matches");
+
+    editor->loadText(QStringLiteral("1. Apples"));
+    editor->moveCursor(QTextCursor::End);
+    editor->setFocus();
+    key(editor, Qt::Key_Return);
+    require(editor->hasListProposal(), "Enter presents a list proposal through the main window");
+    key(editor, Qt::Key_Escape);
+    require(!editor->hasListProposal(), "Escape dismisses the proposal before the window handles it");
+    action(window, "Settings…")->trigger();
+    auto *dialog = window.findChild<QDialog *>("preferencesDialog");
+    require(dialog, "open Settings");
+    QCheckBox *lists = nullptr, *headings = nullptr;
+    for (auto *box : dialog->findChildren<QCheckBox *>()) {
+        if (box->text() == "Smart lists") lists = box;
+        if (box->text() == "Number headings in smart lists") headings = box;
+    }
+    require(lists && headings, "both list preferences are present");
+    lists->click();
+    require(!headings->isEnabled() && headings->isChecked(), "master switch preserves and suspends the heading preference");
+    auto *interval = dialog->findChild<QSpinBox *>("liveSaveInterval");
+    require(interval && interval->maximum() == 2147483647, "interval accepts the specified maximum");
+    interval->setValue(7200);
+    require(prefs.saveDelay() == 7200, "two-hour interval persists");
+    lists->click();
+    dialog->close();
+
+    editor->loadText(QStringLiteral("«Moon»glazzz—bay"));
+    require(until([] { return SpellWords::available(); }), "Hunspell dictionary loads");
+    editor->jumpTo(3, false);
+    bool prompted = false;
+    auto confirm = [&] (bool accept) {
+        QTimer::singleShot(0, &window, [&, accept] {
+            auto *box = qobject_cast<QMessageBox *>(QApplication::activeModalWidget());
+            if (!box) return;
+            prompted = box->text().contains("Moonglazzz");
+            if (accept) {
+                for (auto *button : box->buttons())
+                    if (box->buttonRole(button) == QMessageBox::AcceptRole) { button->click(); return; }
+            }
+            box->reject();
+        });
+        key(editor, Qt::Key_F8, chord);
+    };
+    confirm(false);
+    require(prompted && !QFile::exists(file + ".dictionary"), "cancel leaves the dictionary untouched");
+    const int pos = editor->textCursor().position();
+    prompted = false;
+    confirm(true);
+    require(prompted && read(file + ".dictionary") == "Moonglazzz\n" && editor->textCursor().position() == pos,
+            "confirmation adds the visible word once and preserves the caret");
+}
+
+QStringList order(QTreeWidget *tree, bool onlyVisible = false)
+{
+    QStringList names;
+    for (int i = 0; i < tree->topLevelItemCount(); ++i) {
+        auto *item = tree->topLevelItem(i);
+        if (!onlyVisible || !item->isHidden()) names << item->text(0);
+    }
+    return names;
+}
+
+void shuffledGenres(const QTemporaryDir &dir, Preferences &prefs)
+{
+    const auto path = dir.filePath("Collection.txt");
+    write(path, "Collection // Crumb 1: Sea #1: Blue\nCrumb 2: Sand #1: Dry\nCrumb 3: Fern #1: Green");
+    MainWindow window(prefs);
+    require(window.loadDocument(path), "open a Crumb collection");
+    window.show();
+    auto *genres = window.findChild<QTreeWidget *>("genreList");
+    auto *find = window.findChild<QLineEdit *>("genresSearch");
+    auto *sort = window.findChild<QToolButton *>("genreOrder");
+    require(genres && find && sort, "find Crumb navigation controls");
+    if (sort->isChecked()) sort->click();
+    const auto alphabetical = order(genres);
+    require(alphabetical == QStringList({"Fern", "Sand", "Sea"}), "original genre order");
+    auto *shuffle = action(window, "Shuffle genres");
+    shuffle->trigger();
+    const auto permuted = order(genres);
+    auto members = permuted;
+    members.sort();
+    require(members == alphabetical, "each genre occurs once");
+    find->setText("S");
+    require(order(genres, true) == permuted.filter("S", Qt::CaseInsensitive), "search filters the same permutation");
+    find->clear();
+    sort->click(); sort->click();
+    require(order(genres) == permuted && window.editor()->manuscriptText().toUtf8() == read(path), "sorting keeps session permutation and manuscript");
+    shuffle->trigger();
+    require(order(genres) == alphabetical, "clearing Shuffle restores alphabetical order");
+}
+}
+
+int main(int argc, char **argv)
+{
+    QApplication app(argc, argv);
+    QTemporaryDir tmp;
+    require(tmp.isValid(), "temporary directory");
+    qputenv("XDG_STATE_HOME", tmp.path().toUtf8());
+    Preferences prefs(tmp.filePath("settings.ini"));
+    prefs.settings().setValue("editor/backup", false);
+    require(prefs.enabled("live-save") && !prefs.enabled("copy-deleted") && prefs.saveDelay() == 300, "factory writing defaults");
+    writingCommands(tmp, prefs);
+    shuffledGenres(tmp, prefs);
+    return 0;
+}

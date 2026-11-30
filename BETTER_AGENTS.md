@@ -1,13 +1,13 @@
-In this file, the assistant must maintain the change history, record the decisions made, keep an up-to-date map of all repository files explaining their purpose, explain the directives to be followed, and document how new decisions translate into new or updated directives and files. This documentation file can grow as much as convenience requires.
+In this file, the agents must maintain the change history, record the decisions made, keep an up-to-date map of all repository files explaining their purpose, explain the directives to be followed, and document how new decisions translate into new or updated directives and files. This documentation file can grow as much as convenience requires.
 
 # Crumb Writer
 
-Version 3.3. Created and directed by Alfredo Llaquet-Alsina. Implemented by ChatGPT.
+Development version 4.0. Created and directed by Alfredo Llaquet-Alsina. Implemented by ChatGPT.
 
 ## Contents
 
 - [Decisions and maintenance directives](#decisions-and-maintenance-directives) · [Change history](#change-history) · [Complete repository file map](#repository-file-map)
-- [Version 3.3 implementation guide](#version-33-implementation-guide) · [Software project working rules](#software-project-working-rules) · [Source and maintenance notes](#source-map-and-maintenance-notes)
+- [Version 4 development guide](#version-4-development-guide) · [Version 3.3 implementation guide](#version-33-implementation-guide) · [Software project working rules](#software-project-working-rules) · [Source and maintenance notes](#source-map-and-maintenance-notes)
 - [Build, update and launch](#build-update-and-launch) · [Mode and manuscript structure](#mode-and-manuscript-structure) · [Word counts](#word-counts-statistics-and-daily-totals)
 - [Appearance and editing](#appearance-and-editing) · [Navigation and window keys](#navigation-and-window-keys) · [Symbols](#insert-symbol) · [Window layouts](#window-and-panel-layouts) · [Live movement selections](#live-movement-selections)
 - [Search and replacement](#search-and-replacement) · [Characters and Recurring](#characters-and-recurring) · [Word tools and links](#word-tools-web-addresses-and-status) · [American English spelling](#american-english-spelling)
@@ -23,11 +23,13 @@ Read this document before changing the repository. In the same change, enter the
 | One maintenance document. The November 30 migration brought the former manual and the project record together. | Keep the opening paragraph verbatim and first. Keep the root agent pointer verbatim. Maintain these rules, the history, technical reference and complete file map together. For a manual rename, update its README link, both installation paths and every platform check that expects the installed filename. | [AGENTS.md](AGENTS.md), [BETTER_AGENTS.md](BETTER_AGENTS.md), [README.md](README.md), [Makefile](Makefile), [CMakeLists.txt](CMakeLists.txt), [platform packaging](#platform-packaging), [workflows](#github-workflows) |
 | One physical line carries one crumb or prose paragraph. A paragraph can wrap around Saturn and still count as one file line. | Derive the mode from the first line. Preserve the distinction between disk bytes, parser character offsets and Qt cursor offsets when changing count, selection, search or formatting behavior. Check the first-line work title separately when counting a single crumb. | [C parser](src/crumb.c), [model](src/qt/crumbmodel.cpp), [Qt text adapter](src/qt/manuscripttext.cpp), [model tests](tests/qt/test-model.cpp) |
 | A writer can keep several documents open while a save is in flight. | Keep each document’s state with its session, save its latest revision on an accepted close, protect against external file changes, and carry the companion data to the correct destination on Save As or recovery. | [Session](src/qt/manuscriptsession.cpp), [document store](src/qt/documentstore.cpp), [disk operations](src/storage.c), [companion writer](src/qt/textcompanion.cpp), [save tests](tests/qt/test-documentstore.cpp) |
-| In 3.3 the marker below a heading carries its style. An explicit `=` below line one gives the Main Title its larger type and level-one outline rank. | Interpret an unmarked opening line as ordinary text. Preserve the saved marker through folding, editing, undo and formatted export. Style and lookup prefixes must accept both keyboard and input-method input. | [Heading rules](src/qt/genericparagraph.h), [editor](src/qt/manuscripteditor.cpp), [command handling](src/qt/manuscriptcommands.cpp), [formatted export](src/qt/formatprose.cpp), [editor tests](tests/qt/test-editor.cpp) |
+| Version 4 places each Generic heading marker on the same line as the title. Earlier editions used separate underline rows. | Use the Pretty Text parser in the editor, outline, and rich export. Restrict earlier rules to import and conversion. Accept both keyboard and input-method events for Style and lookup sequences. | [Pretty Text](src/qt/prettytext.h), [legacy conversion](src/qt/formatcompanion.cpp), [editor](src/qt/manuscripteditor.cpp), [formatted export](src/qt/formatprose.cpp), [editor tests](tests/qt/test-editor.cpp) |
 | Writers read the same README on GitHub and in offline Help. The F1 keyboard reference also describes the controls. | When a command, dependency or build instruction changes, update the relevant reader instructions, shortcut reference and maintenance section. Exercise changed controls through their normal entry points and use the native appearance checks for visual changes. | [README](README.md), [Help](src/qt/helpwindow.cpp), [shortcuts](src/qt/preferences.cpp), [Qt resources](data/crumbwriter.qrc), [visual checks](#visual-checks-for-controls-and-windows) |
 | Published installers are versioned with matching source and notices. | Take the version from the application header. Check installer names against the README and release notes. Stage the final tracked files before regenerating the OpenBSD distfile checksum. Verify a release on its intended source revision. | [Version](src/qt/buildinfo.h), [asset names](packaging/release/assets.py), [release checks](tests/test-release-assets.py), [port distfile builder](packaging/openbsd/dist.py), [release workflow](.github/workflows/release.yml) |
 
 ## Change history
+
+On November 30, 2026, version 4 introduced Pretty Text, file-specific title spacing, direct source editing, automatic list recalculation, legacy translation and revised writing tools. See the [version 4 decision record](#version-4-development-guide) and [release notes](packaging/release/changes/4.0.md).
 
 The dates are commit dates. The linked revisions locate each milestone in Git history.
 
@@ -48,6 +50,63 @@ The dates are commit dates. The linked revisions locate each milestone in Git hi
 | 2026-11-30 | Documentation migration on `development` | Created the branch from 3.3, integrated the technical manual from `CrumbWriter.txt` here, expanded the file map, and replaced the former root instructions with the required pointer. Updated the reader guide, installation rules, package checks and OpenBSD distfile metadata for the new manual. |
 
 The migration check compared the rendered guide with all 36 original headings and all 26 command, data and reference blocks outside the former abbreviated file map. The expanded map accounted for each of the 239 tracked files. Both required texts were checked verbatim.
+
+## Version 4 development guide
+
+The development branch implements Crumb Writer 4, the inaugural Pretty Text edition. The [README](README.md) describes the current controls. The [technical specification](docs/Pretty-Text-Format.txt) defines the UTF-8 source format. The version 3.3 guide and its operational examples below document the earlier edition and explain the files that the migration must read.
+
+| Decision | Consequence for implementation and verification |
+| --- | --- |
+| The manuscript must be readable in a word-wrapped plain text editor. | Keep each heading on its own single line with its exact prefix. Support any number of Main Titles at any position, all five numbered levels, nested emphasis, and whole-line rules. Use the same parser in the writing view, navigation, search and rich export. |
+| Writers may edit the literal source. | Show pretty text uses one monospaced font, native wrapping and literal selection, clipboard and search. A raw edit preserves tabs, spaces, punctuation and blank lines. A view change must preserve undo history. |
+| Blank paragraphs and visual title margins have different meanings. | Keep the four enabled flags and four point heights in General and in the named manuscript’s `.fmt`. Defaults are 10 pt before and 6 pt after for both kinds. Only physical blanks start enabled. Check the file-specific values even when an effect is off. |
+| Existing manuscripts must survive migration. | Inspect the exact filename and its companions before creating files. Convert recognized legacy headings and emphasis in memory. Remap bookmark positions. An ordinary save publishes a recoverable conversion and Save As preserves the original. Keep damaged current-format companions available for repair. |
+| Numbering and punctuation are editing aids. | Suggestions stay out of saved text until accepted. Recalculate affected items and inherited numbering, preserve explicit restarts and unrelated branches, and group edits with their undo action. Raw editing bypasses automation. |
+| Typing remains responsive while saving. | Begin the timer on the first unsaved edit and capture consistent revisions for the background worker. Defaults are 300 seconds and deletion copying off. Verify key-to-paint latency on a manuscript of at least 25,000 paragraphs. |
+| FreeBSD test packages need an upgrade path when the application version stays at 4.0. | Build this FreeBSD 15 amd64 revision natively with `python3 packaging/unix/build.py --freebsd-revision 1 /tmp/cw4package`. Install `crumbwriter-4.0_1-FreeBSD-15-amd64.pkg` with `pkg`, check `crumbwriter --version` and run the installed `crumbwriter --smoke-test` with a Qt display. Download links for published releases retain their original tag and filename. |
+| The OpenBSD port in this development tree still points to the immutable 3.3 source archive. | Keep DISTNAME, SITES, distinfo, and PLIST together for that published file. When preparing a version 4 OpenBSD distribution, set the release version, regenerate distinfo from the release checkout, and update PLIST to install BETTER_AGENTS.md, Pretty-Text-Format.txt, and unicode-LICENSE.txt in place of the old manual. The development source can be built with CMake independently. |
+
+### Reproducing the version 4 checks
+
+Run `make check` with a Qt display and the supported English dictionaries installed. The dedicated `tests/qt/test-prettytext` executable uses actual editor keystrokes, temporary manuscript and companion files, and offline format conversions. It exercises all six title styles, both emphasis nesting orders, stacked rules, automatic list restarts and inherited numbering, literal source saves, settings equality, bookmark relocation, interrupted conversion and DOCX, ODT and HTML round trips. Run from the repository root so the test can compare the embedded format reference to the distributed file.
+
+The [source parser](src/qt/prettytext.cpp) reads one paragraph at a time and maps visible characters to offsets in the original Qt string. Formatted search, clipboard, and emphasis commands need those mappings. A rule still occupies a physical paragraph. The writing view can paint one stroke for it while the raw view selects any of its forty characters. Keep ordinary cursor movement, raw IME commits, and the two-step formatting shortcuts covered by editor tests.
+
+The [list engine](src/qt/genericlist.cpp) records membership before a structural edit, when the difference between a restart and an impending gap is still known. It reconciles edited body items and numbered descendants with the surviving text. Raw edits and ordinary file opening bypass that process. The [title spacing settings](src/qt/titlespacing.h) store four JSON objects in the matching `.fmt` companion. Their keys are `blankBefore`, `blankAfter`, `marginBefore`, and `marginAfter`, each with an `enabled` flag and an integer `points` height. File equality compares even the inactive heights.
+
+On the GUI thread the [manuscript model](src/qt/crumbmodel.cpp) captures a revision-stable list of implicitly shared Qt strings, one per source paragraph. The [native save worker](src/qt/documentstore.cpp) joins and validates the snapshot, encodes UTF-8, and writes it while the writer continues typing. The [format companion](src/qt/formatcompanion.cpp) coordinates publication of native and converted text with its sidecars. During an operation that involves several files, the adjacent `.fmt-pending` journal records the old and new manuscript fingerprints and the required companion changes. Opening checks a pending transaction before using `.fmt` for identification. A failed conversion or a changed on-disk companion must remain recoverable.
+
+The [offline Help browser](src/qt/helpwindow.cpp) builds its topics from the bundled README. Its home and table of contents open the exact format reference directly inside the program. Find and Copy in the format viewer operate on the literal source characters. Test it with `test-release31` and compare the bytes in the Qt resource and in the installed document. For the FreeBSD package, check the project, MyThes, BSD first, and Unicode notices under `/usr/local/share/doc/crumbwriter` and verify the word data supplied by its package dependencies.
+
+For typing latency, run `tests/qt/test-resize --typing` with the Makefile build, or `./test-resize --typing` from the CMake build directory. The test measures from scheduled key delivery to completion of Qt painting, including late delivery. It reports input handling, time waiting for paint, painting, snapshot capture, and individual pauses above 100 ms.
+
+On November 30, 2026, the reference run used Qt 6.8.2 with its offscreen platform on Debian 13 x86-64, kernel 6.18.57, in a 900 × 620 writing window. Each of 25,000 paragraphs contained 653 UTF-8 bytes. Each table cell gives the 95th-percentile delay in milliseconds from 300 letters and spaces typed at that position. The second run introduced a 350 ms delay in the storage worker whenever it wrote the manuscript.
+
+| Live save interval | Regular I/O, middle | Regular I/O, end | Delayed I/O, middle | Delayed I/O, end |
+| --- | ---: | ---: | ---: | ---: |
+| Off | 4.75 | 8.71 | 8.56 | 5.64 |
+| 1 second | 4.42 | 5.44 | 5.22 | 6.82 |
+| 300 seconds | 6.70 | 4.89 | 8.84 | 5.66 |
+
+All 3,600 keys arrived with their expected caret positions. The largest end-of-paragraph disadvantage was 3.96 ms. Twelve writes received the injected delay, with 286 keys delivered while those writes were active. The 300-second setting did not expire during the samples. Four individual pauses exceeded 100 ms, all while no save was active. In the regular run these were 114.18 ms at the end with saving off and 107.81 ms in the middle at 300 seconds. In the delayed-I/O run they were 129.54 ms and 107.08 ms, both in the middle at 300 seconds.
+
+### Source files introduced in version 4
+
+| File | Purpose |
+| --- | --- |
+| [docs/Pretty-Text-Format.txt](docs/Pretty-Text-Format.txt) | The normative format and editor recommendations, distributed verbatim in offline Help and installed documentation. |
+| [data/hidden-syntax.ttf](data/hidden-syntax.ttf) | Original zero-advance font used for hidden source characters in the formatted editor. |
+| [src/qt/prettytext.h](src/qt/prettytext.h) and [prettytext.cpp](src/qt/prettytext.cpp) | Heading and rule recognition, emphasis parsing, visible characters and mappings back to the source. |
+| [src/qt/titlespacing.h](src/qt/titlespacing.h) | Factory values, validation and serialization of all eight title-spacing values. |
+| [src/qt/formatcompanion.h](src/qt/formatcompanion.h) and [formatcompanion.cpp](src/qt/formatcompanion.cpp) | Exact-file recognition, older-format translation, bookmark mapping and conversion recovery. |
+| [src/qt/textimport.cpp](src/qt/textimport.cpp) | Encoding and fixed-width detection, logical paragraphs, and underlined headings for text import. |
+| [tests/qt/test-prettytext.cpp](tests/qt/test-prettytext.cpp) | Editor, persistence, migration, import, export and format-reference regression cases for version 4. |
+| [tests/qt/test-prettyediting.cpp](tests/qt/test-prettyediting.cpp) | Exercises formatted and literal editing, including emphasis, punctuation, rules, and the caret at hidden characters. |
+| [tests/qt/test-smartlists.cpp](tests/qt/test-smartlists.cpp) | Exercises the editor’s body lists and numbered headings through edits that split, join, restart, or move items. |
+| [tests/qt/test-titlespacing.cpp](tests/qt/test-titlespacing.cpp) | Checks physical title blanks, visual margins, file settings, and safe changes between native manuscript formats. |
+| [tests/qt/test-interchange.cpp](tests/qt/test-interchange.cpp) | Checks encoding detection, fixed-column reflow, structure recognition, and fidelity of imported and exported text. |
+| [tests/qt/test-writingcommands.cpp](tests/qt/test-writingcommands.cpp) | Exercises window actions, raw formatting controls, searching and replacing visible text, character and dictionary additions, and per-manuscript genre order. |
+| [packaging/release/changes/4.0.md](packaging/release/changes/4.0.md) | Version-specific notes and development package name. |
 
 ## Version 3.3 implementation guide
 
@@ -1624,6 +1683,8 @@ dictionaries offline. Compare SHA256SUMS and the installer subjects in the
 immutable release after the native package lifecycle tests pass.
 
 ## Repository file map
+
+The [version 4 additions](#source-files-introduced-in-version-4) form part of this inventory.
 
 Every link below identifies one tracked file. Paired headers and implementations share a row. When adding or moving files, compare these paths with the output of `git ls-files` from the repository root.
 

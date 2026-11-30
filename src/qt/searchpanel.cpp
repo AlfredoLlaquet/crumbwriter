@@ -525,7 +525,7 @@ void SearchPanel::reset()
 const QString &SearchPanel::snapshot()
 {
     if (paperDirty) {
-        paper = viewOffsets.reset(editor->document(), editor->model().isGeneric() && !editor->showManuscriptMarkup());
+        paper = viewOffsets.reset(editor->document(), !editor->showManuscriptMarkup());
         paperDirty = false;
     }
     return paper;
@@ -637,7 +637,7 @@ void SearchPanel::updateHighlights()
     for (Span range : visible) {
         QTextEdit::ExtraSelection mark;
         mark.cursor = QTextCursor(editor->document());
-        mark.cursor.setPosition(viewOffsets.sourcePosition(range.start));
+        mark.cursor.setPosition(viewOffsets.sourcePosition(range.start, range.start != range.end));
         mark.cursor.setPosition(viewOffsets.sourcePosition(range.end), QTextCursor::KeepAnchor);
         mark.format = format;
         selections.append(mark);
@@ -647,11 +647,12 @@ void SearchPanel::updateHighlights()
 
 void SearchPanel::showMatch(Span selected, bool didWrap)
 {
-    saveOrigin(viewOffsets.sourcePosition(selected.start));
+    saveOrigin(viewOffsets.sourcePosition(selected.start, selected.start != selected.end));
     hit = selected;
     wrapped = didWrap;
     QScopedValueRollback<bool> guard(movingCursor, true);
-    editor->selectMatch(viewOffsets.sourcePosition(selected.start), viewOffsets.sourcePosition(selected.end));
+    editor->selectMatch(viewOffsets.sourcePosition(selected.start, selected.start != selected.end),
+        viewOffsets.sourcePosition(selected.end));
     scheduleHighlights();
     showStatus();
 }
@@ -867,7 +868,8 @@ void SearchPanel::replaceOne()
     }
     const Span selected = hit;
     const auto cursor = editor->textCursor();
-    if (cursor.selectionStart() != viewOffsets.sourcePosition(selected.start) || cursor.selectionEnd() != viewOffsets.sourcePosition(selected.end)) {
+    if (cursor.selectionStart() != viewOffsets.sourcePosition(selected.start, selected.start != selected.end)
+        || cursor.selectionEnd() != viewOffsets.sourcePosition(selected.end)) {
         step(false);
         return;
     }
@@ -884,7 +886,9 @@ void SearchPanel::replaceOne()
     int caret;
     {
         QScopedValueRollback<bool> guard(replacing, true);
-        caret = editor->replaceRangeLiteral(viewOffsets.sourcePosition(selected.start), viewOffsets.sourcePosition(selected.end), expanded);
+        caret = editor->replaceRangeLiteral(
+            viewOffsets.sourcePosition(selected.start, selected.start != selected.end),
+            viewOffsets.sourcePosition(selected.end), expanded);
         editor->jumpTo(caret, false);
     }
     origin = editor->textCursor();
@@ -906,10 +910,11 @@ void SearchPanel::replaceAll()
     const QString text = snapshot();
     const auto cancel = std::make_shared<std::atomic_bool>(false);
     replacementCancel = cancel;
-    const auto work = [expression = pattern, value = replacement->text(), text, cancel] {
-        return expression.plan(text, value, [](QString s) {
-            return ManuscriptEditor::normalizeInsertion(std::move(s), false);
-        }, *cancel);
+    std::function<QString(QString)> normalize;
+    if (!editor->showManuscriptMarkup() && !viewOffsets.hasHiddenCharacters())
+        normalize = [](QString s) { return ManuscriptEditor::normalizeInsertion(std::move(s), false); };
+    const auto work = [expression = pattern, value = replacement->text(), text, cancel, normalize] {
+        return expression.plan(text, value, normalize, *cancel);
     };
     if (text.size() < backgroundThreshold) {
         previewReady(work());
@@ -984,7 +989,8 @@ void SearchPanel::applyPreview()
         transaction.beginEditBlock();
         for (auto it = plan.edits.crbegin(); it != plan.edits.crend(); ++it) {
             QTextCursor edit(editor->document());
-            edit.setPosition(viewOffsets.sourcePosition(it->original.start));
+            edit.setPosition(
+                viewOffsets.sourcePosition(it->original.start, it->original.start != it->original.end));
             edit.setPosition(viewOffsets.sourcePosition(it->original.end), QTextCursor::KeepAnchor);
             ManuscriptText::replaceVisibleRange(edit, it->replacement);
         }

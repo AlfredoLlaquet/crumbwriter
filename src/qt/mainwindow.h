@@ -20,6 +20,7 @@ class QMenuBar;
 class QFontComboBox;
 class QSpinBox;
 class QComboBox;
+class QCheckBox;
 class QToolBar;
 class QMessageBox;
 class QSplitter;
@@ -37,7 +38,8 @@ public:
     // Replace the active document only when its store permits it (reload/test
     // entry point). Normal file opens always use openDocumentInTab().
     bool loadDocument(const QString &path, bool recovery = false);
-    bool openDocumentInTab(const QString &path, bool recovery = false);
+    bool openDocumentInTab(const QString& path, bool recovery = false, int interpretation = 0, const QString& encoding = {});
+    bool offerTextImport(const QString& path, bool& handled);
     void newTab();
     void closeCurrentTab();
     void reopenClosedTab();
@@ -69,6 +71,9 @@ private:
     void applyLineStyle(int style);
     void importDocument();
     void exportDocument();
+    void showFormatReference();
+    void addSelectedCharacter();
+    void showPreferences();
     void showHelp(bool licenses = false);
     void updateModeControls();
     void focusNavigation(bool titlesOrGenres);
@@ -117,14 +122,19 @@ private:
     QMenuBar *menuBar_ = nullptr;
     QMenu *fileMenu_ = nullptr;
     QFontComboBox *fontFamily_ = nullptr;
+    QAction *writingFontControls_ = nullptr;
     QSpinBox *fontSize_ = nullptr;
+    QCheckBox *boldCheck_ = nullptr, *ruleCheck_ = nullptr;
+    QAction *boldAction_ = nullptr, *italicAction_ = nullptr, *insertRule_ = nullptr, *deleteRule_ = nullptr;
+    QAction *addCharacter_ = nullptr, *shuffleAction_ = nullptr, *continueAction_ = nullptr;
+    QAction *recalculateBranch_ = nullptr, *recalculateDocument_ = nullptr;
     QComboBox *lineStyle_ = nullptr;
     QList<QAction *> styleActions_;
     QAction *charactersAction_ = nullptr;
     QAction *appendTool_ = nullptr, *appendAction_ = nullptr, *copyAction_ = nullptr;
     QAction *deleteAction_ = nullptr, *goToNumberAction_ = nullptr, *indexAction_ = nullptr, *sortAction_ = nullptr;
     QAction *reopenAction_ = nullptr, *markupAction_ = nullptr;
-    QList<QAction *> crumbOnlyActions_, genericOnlyActions_;
+    QList<QAction *> crumbOnlyActions_;
     QPointer<QMessageBox> closeDialog_;
     QPointer<QDialog> about_;
     QList<ManuscriptSession *> closeTargets_, closeQueue_;

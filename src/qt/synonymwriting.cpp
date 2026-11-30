@@ -396,6 +396,11 @@ void SynonymWriting::visit(const SynonymMention &source, int group, bool backwar
 
 bool SynonymWriting::eventFilter(QObject *object, QEvent *event)
 {
+    if (editor_->showManuscriptMarkup()) {
+        if (suggestion_)
+            dismissHint();
+        return QObject::eventFilter(object, event);
+    }
     if (object == editor_ && event->type() == QEvent::InputMethod) {
         preediting_ = !static_cast<QInputMethodEvent *>(event)->preeditString().isEmpty();
         if (preediting_) dismissHint();

@@ -7,7 +7,7 @@
 
 namespace GenericParagraph {
 inline constexpr qreal mainTitleScale = 1.7;
-inline constexpr qreal titleScales[] = {1.48, 1.30, 1.16, 1.0};
+inline constexpr qreal titleScales[] = { 1.48, 1.30, 1.16, 1.08, 1.0 };
 
 // A marker starts in column one. Only ordinary horizontal separators
 // after its final mark are ignored, just as they are by the file writer.

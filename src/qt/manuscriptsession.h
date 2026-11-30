@@ -1,6 +1,7 @@
 #pragma once
 
 #include "navigation.h"
+#include "formatcompanion.h"
 
 #include <QObject>
 #include <QPointer>
@@ -28,7 +29,7 @@ public:
     ~ManuscriptSession() override;
     QString path() const;
     QString label() const;
-    bool load(const QString &path, bool recovery);
+    bool load(const QString& path, bool recovery, int interpretation = 0, const QString& encoding = {});
 
 private:
     enum class CommandPrefix { None, Style, WebLookup };
@@ -37,6 +38,7 @@ private:
     void finishCommand(QChar choice);
     void cancelCommand();
     void connectWritingTools();
+    void companionChanged();
     void applyPreferences(const QPalette &palette);
     void changed();
     void setStatusMessage(const QString &message);
@@ -79,7 +81,10 @@ private:
     QString configDraft_; // Private draft whose .config travels to the eventual named manuscript.
     bool configPromotionFailed_ = false;
     bool loading_ = false;
+    bool syncingCompanions_ = false;
     CommandPrefix commandPrefix_ = CommandPrefix::None;
     bool searchOpen_ = false;
+    QVector<int> legacyLines_;
+    QVector<FormatCompanion::Position> legacyPositions_;
     int openingCaret_ = -1;
 };

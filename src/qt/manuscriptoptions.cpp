@@ -1,3 +1,10 @@
+#include <QFile>
+#include <QGroupBox>
+#include <QLockFile>
+#include <QSignalBlocker>
+#include <QGridLayout>
+#include <QSpinBox>
+#include "formatcompanion.h"
 #include "manuscriptoptions.h"
 #include "backupcomparison.h"
 #include "documentstore.h"
@@ -72,7 +79,28 @@ bool ManuscriptOptions::resetForPath(const QString &path, QString *error)
 {
     if (settings_) settings_->close();
     if (comparison_) comparison_->close();
-    const bool success = config_.openManuscript(path, error);
+    bool success = config_.openManuscript(path, error);
+    fmtDamaged = false;
+    formatBaseline_.reset();
+    pendingLegacy = false;
+    editor_->setTitleSpacing(general);
+    if (!path.isEmpty() && (QFileInfo::exists(path + ".fmt") || QFileInfo(path + ".fmt").isSymLink())) {
+        QFile file(path + ".fmt");
+        if (file.open(QIODevice::ReadOnly)) {
+            const auto bytes = file.readAll();
+            if (file.error() == QFileDevice::NoError) formatBaseline_ = bytes;
+        }
+        auto spacing = formatBaseline_ ? TitleSpacing::decode(*formatBaseline_) : std::nullopt;
+        if (spacing)
+            editor_->setTitleSpacing(*spacing);
+        else {
+            fmtDamaged = true;
+            success = false;
+            if (error)
+                *error
+                    = tr("Cannot read title spacing in %1. Using General for this session.").arg(file.fileName());
+        }
+    }
     apply();
     return success;
 }
@@ -81,6 +109,18 @@ bool ManuscriptOptions::carryToPath(const QString &path, QString *error)
 {
     const bool success = config_.saveAs(path, error);
     if (success) apply();
+    if (success && !path.isEmpty()) {
+        QFile fmt(path + ".fmt");
+        if (!QFileInfo::exists(fmt.fileName()) && !QFileInfo(fmt.fileName()).isSymLink()
+            && !FormatCompanion::write(fmt.fileName(), formatBytes(), error)) return false;
+        if (fmt.open(QIODevice::ReadOnly)) {
+            const auto bytes = fmt.readAll();
+            if (fmt.error() == QFileDevice::NoError && TitleSpacing::decode(bytes)) {
+                formatBaseline_ = bytes;
+                fmtDamaged = false;
+            }
+        }
+    }
     if (settings_) {
         auto *label = settings_->findChild<QLabel *>("settingsManuscriptName");
         if (label) label->setText(documentLabel(store_));
@@ -95,42 +135,19 @@ bool ManuscriptOptions::copyToDraft(const QString &draft, QString *error)
     if (draft.isEmpty()) return false;
     if (recoveryConfig_.manuscriptPath() != draft && !recoveryConfig_.openManuscript(draft, error))
         return false;
-    return recoveryConfig_.bytes() == config_.bytes() || recoveryConfig_.write(config_.bytes(), error);
+    if (recoveryConfig_.bytes() != config_.bytes() && !recoveryConfig_.write(config_.bytes(), error)) return false;
+    return FormatCompanion::write(draft + ".fmt", formatBytes(), error);
 }
 
-// -1 is the main title, 0 ordinary prose, and 1–4 section headings.
+void ManuscriptOptions::preserveLiteralDialogue(QString* error)
+{
+    config_.write(setFlag(config_.bytes(), literalQuotesKey, true), error);
+    editor_->setLiteralGuillemets(true);
+}
+
 void ManuscriptOptions::setLineStyle(int style)
 {
-    auto &model = editor_->model();
-    if (!model.isGeneric() || editor_->isReadOnly()) return;
-    auto caret = editor_->textCursor();
-    auto block = caret.block();
-    if (model.paragraphRole(block.blockNumber()) == ParagraphRole::TitleMarker) block = block.previous();
-    const bool first = block.blockNumber() == 0;
-    if (first && style == 1) style = -1;
-    if (style < -1 || style > 4 || (first && style > 0) || (!first && style == -1) ||
-        (style && !GenericParagraph::canHaveMarker(block.text()))) return;
-    const auto next = block.next();
-    const bool marker = next.isValid() && GenericParagraph::canHaveMarker(block.text()) &&
-        GenericParagraph::markerAllowed(block.blockNumber(), GenericParagraph::markerLevel(next.text()));
-    if (!style && !marker) return;
-    QTextCursor edit(block);
-    edit.movePosition(QTextCursor::EndOfBlock);
-    edit.beginEditBlock();
-    if (marker) {
-        edit.setPosition(next.position() + next.length() - 1, QTextCursor::KeepAnchor);
-        edit.removeSelectedText();
-    }
-    if (style) {
-        edit.insertBlock();
-        const QChar mark = QStringLiteral("=-~.").at(qMax(1, style) - 1);
-        edit.insertText(QString(GenericParagraph::markerLength(block.text(), editor_->literalGuillemets()), mark));
-    }
-    edit.endEditBlock();
-    model.confirmMarkerOutside(-1);
-    if (caret.block() != block) caret = QTextCursor(block);
-    editor_->setTextCursor(caret);
-    if (onChanged) onChanged();
+    editor_->applyHeading(style);
 }
 
 void ManuscriptOptions::showSettings()
@@ -149,7 +166,7 @@ void ManuscriptOptions::showSettings()
         layout->addWidget(context);
         auto *literal = new QCheckBox(tr("Display &guillemets literally"), dialog);
         literal->setObjectName("literalGuillemets");
-        literal->setChecked(enabled(config_.bytes(), literalQuotesKey));
+        literal->setChecked(editor_->literalGuillemets());
         layout->addWidget(literal);
         auto *error = new QLabel(dialog);
         error->setTextFormat(Qt::PlainText);
@@ -160,7 +177,6 @@ void ManuscriptOptions::showSettings()
         layout->addWidget(buttons);
         connect(buttons, &QDialogButtonBox::rejected, dialog, &QDialog::reject);
         connect(buttons, &QDialogButtonBox::accepted, dialog, [this, dialog, literal, error] {
-            const bool literalChanged = editor_->literalGuillemets() != literal->isChecked();
             const auto bytes = setFlag(config_.bytes(), literalQuotesKey, literal->isChecked());
             QString message;
             const bool changed = bytes != config_.bytes();
@@ -170,17 +186,6 @@ void ManuscriptOptions::showSettings()
                 return;
             }
             apply();
-            if (literalChanged && editor_->model().isGeneric()) {
-                for (const int line : editor_->model().titleLines()) {
-                    const auto title = editor_->document()->findBlockByNumber(line);
-                    const auto marker = title.next();
-                    if (marker.isValid() && editor_->model().paragraphRole(line + 1) == ParagraphRole::TitleMarker
-                        && !GuillemetMarkup::pairs(title.text()).isEmpty()) {
-                        store_->markEdited();
-                        break;
-                    }
-                }
-            }
             if (changed && onChanged) onChanged();
             dialog->accept();
         });
@@ -198,4 +203,135 @@ void ManuscriptOptions::showBackupComparison()
     comparison_->show();
     comparison_->raise();
     comparison_->activateWindow();
+}
+
+FormatCompanion::LegacyTitles ManuscriptOptions::legacyTitleRules(bool knownOlderEdition) const
+{
+    if (!knownOlderEdition) return FormatCompanion::LegacyTitles::Explicit;
+    return enabled(config_.bytes(), "disable-general-title")
+        ? FormatCompanion::LegacyTitles::Disabled : FormatCompanion::LegacyTitles::Inferred;
+}
+
+void ManuscriptOptions::setGeneral(const TitleSpacing& value)
+{
+    general = value;
+}
+QByteArray ManuscriptOptions::formatBytes() const
+{
+    return editor_->titleSpacing().encode();
+}
+bool ManuscriptOptions::setSpacing(const TitleSpacing& value, QString* error)
+{
+    const auto name = store_->path();
+    if (fmtDamaged) {
+        if (error)
+            *error = tr("Correct the damaged .fmt file before replacing its settings.");
+        return false;
+    }
+    if (value == editor_->titleSpacing()) return true;
+    if (!name.isEmpty() && !pendingLegacy) {
+        QLockFile lock(name + ".fmt-write.lock");
+        QFile fmt(name + ".fmt");
+        if (!lock.tryLock(0)) {
+            if (error) *error = tr("Another save is completing %1. Retry the spacing change.").arg(name);
+            return false;
+        }
+        if (QFileInfo::exists(fmt.fileName()) || QFileInfo(fmt.fileName()).isSymLink()) {
+            if (!fmt.open(QIODevice::ReadOnly)) {
+                if (error) *error = fmt.errorString();
+                return false;
+            }
+            const auto current = fmt.readAll();
+            if (fmt.error() != QFileDevice::NoError
+                || (current != formatBaseline_ && current != editor_->titleSpacing().encode())) {
+                if (error) *error = tr("%1 changed on disk. Reload its settings before editing them.").arg(fmt.fileName());
+                return false;
+            }
+            fmt.close();
+        }
+        if (!FormatCompanion::write(fmt.fileName(), value.encode(), error)) return false;
+        formatBaseline_ = value.encode();
+    } else {
+        // This change travels with the next named save or recoverable draft.
+        store_->markEdited();
+    }
+    editor_->setTitleSpacing(value);
+    return true;
+}
+void ManuscriptOptions::spacingDialog(QWidget* parent)
+{
+    QDialog dialog(parent);
+    dialog.setWindowTitle(tr("Title spacing"));
+    auto* layout = new QVBoxLayout(&dialog);
+    std::array<std::array<QCheckBox*, 4>, 2> switches;
+    std::array<std::array<QSpinBox*, 4>, 2> heights;
+    std::array<QGroupBox*, 2> groups;
+    const QStringList names = { tr("Insert a blank line before"), tr("Insert a blank line after"),
+        tr("Add a visual margin before"), tr("Add a visual margin after") };
+    auto display = [&](int column, const TitleSpacing& v) {
+        for (int i = 0; i < 4; ++i) {
+            switches[column][i]->setChecked(v.enabled[i]);
+            heights[column][i]->setValue(v.height[i]);
+        }
+    };
+    auto values = [&](int column) {
+        TitleSpacing result;
+        for (int i = 0; i < 4; ++i) {
+            result.enabled[i] = switches[column][i]->isChecked();
+            result.height[i] = heights[column][i]->value();
+        }
+        return result;
+    };
+    auto applied = editor_->titleSpacing();
+    for (int c = 0; c < 2; ++c) {
+        groups[c] = new QGroupBox(c ? tr("Current manuscript") : tr("General"), &dialog);
+        groups[c]->setCheckable(c == 1);
+        auto* grid = new QGridLayout(groups[c]);
+        for (int i = 0; i < 4; ++i) {
+            switches[c][i] = new QCheckBox(names[i]);
+            heights[c][i] = new QSpinBox;
+            heights[c][i]->setRange(0, 1000);
+            heights[c][i]->setSuffix(" pt");
+            grid->addWidget(switches[c][i], i, 0);
+            grid->addWidget(heights[c][i], i, 1);
+        }
+        display(c, c ? applied : general);
+        auto* reset = new QPushButton(tr("Restore defaults"));
+        grid->addWidget(reset, 4, 0, 1, 2);
+        connect(reset, &QPushButton::clicked, &dialog, [&, c] { display(c, TitleSpacing()); });
+        layout->addWidget(groups[c]);
+    }
+    groups[1]->setChecked(!(applied == general));
+    bool copyGeneral = false;
+    connect(groups[1], &QGroupBox::toggled, &dialog, [&](bool on) {
+        if (!on) {
+            copyGeneral = true;
+            display(1, values(0));
+        }
+    });
+    auto* reason = new QLabel;
+    layout->addWidget(reason);
+    auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Apply | QDialogButtonBox::Cancel);
+    layout->addWidget(buttons);
+    connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+    auto applyDraft = [&] {
+        const auto next = groups[1]->isChecked() ? values(1) : copyGeneral ? values(0) : applied;
+        QString error;
+        if (!(next == applied) && !setSpacing(next, &error)) {
+            reason->setText(error);
+            return false;
+        }
+        general = values(0);
+        if (saveGeneral) saveGeneral(general);
+        applied = next;
+        copyGeneral = false;
+        display(1, applied);
+        const QSignalBlocker block(groups[1]);
+        groups[1]->setChecked(!(applied == general));
+        reason->clear();
+        return true;
+    };
+    connect(buttons->button(QDialogButtonBox::Apply), &QPushButton::clicked, &dialog, applyDraft);
+    connect(buttons, &QDialogButtonBox::accepted, &dialog, [&] { if (applyDraft()) dialog.accept(); });
+    dialog.exec();
 }

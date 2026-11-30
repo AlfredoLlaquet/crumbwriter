@@ -1,5 +1,6 @@
 #pragma once
 
+#include "formatcompanion.h"
 #include <QPointer>
 #include <QStringList>
 #include <QWidget>
@@ -12,9 +13,12 @@ class SynonymResults;
 class SynonymPanel final : public QWidget {
 public:
     explicit SynonymPanel(QTextDocument *document, QWidget *parent = nullptr);
+    QString addCharacter(const QString& name);
     void focusCharacters();
     void focusRecurring();
     bool openManuscript(const QString &path, QString *error = nullptr);
+    void appendSnapshot(QVector<FormatCompanion::Sidecar>& out) const;
+    void adoptSnapshot(const QString& path, const QVector<FormatCompanion::Sidecar>& written);
     bool saveAs(const QString &path, QString *error = nullptr);
     bool flush(QString *error = nullptr);
     void showCharacters(bool visible);

@@ -1,7 +1,8 @@
+#include <QRandomGenerator>
 #include "navigation.h"
 #include <QMenu>
 #include "crumbtitlelabel.h"
-#include "guillemetmarkup.h"
+#include "prettytext.h"
 #include "layoutcolumns.h"
 #include "editorcolors.h"
 #include <QEvent>
@@ -85,7 +86,14 @@ protected:
 class VisitItem final : public QTreeWidgetItem {
 public:
     explicit VisitItem(const QTextCursor &at) : caret(at) {}
+    QVariant data(int column, int role) const override
+    {
+        if (column == 0 && role == Qt::ToolTipRole)
+            return fullText;
+        return QTreeWidgetItem::data(column, role);
+    }
     QTextCursor caret;
+    QString fullText;
 };
 
 QLabel *label(QWidget *parent, bool bold = false)
@@ -265,6 +273,7 @@ NavigationPanel::NavigationPanel(ManuscriptEditor *editor, QSettings *settings, 
     };
     visits_ = addList(tr("Visit history"), "visitHistory", false);
     genres_ = addList(tr("Genres"), "genreList", true);
+    connect(genresSearch_, &QLineEdit::textChanged, this, &NavigationPanel::filterShuffledGenres);
     split->setStretchFactor(0, 0);
     split->setStretchFactor(1, 1);
     split->setStretchFactor(2, 1);
@@ -385,11 +394,15 @@ void NavigationPanel::updateVisit(QTreeWidgetItem *item)
     const auto &model = editor_->model();
     const auto &record = model.record(static_cast<VisitItem *>(item)->caret.blockNumber());
     QString full = model.isGeneric() ? record.text : record.title.isEmpty() ? tr("Untitled") : record.title;
-    if (model.isGeneric() && !editor_->literalGuillemets() && full.contains(u'«'))
-        full = GuillemetMarkup::visibleText(full);
-    if (item->toolTip(0) == full) return;
-    item->setText(0, model.isGeneric() ? paragraphPreview(full) : full);
-    item->setToolTip(0, full);
+    auto* visit = static_cast<VisitItem*>(item);
+    if (!editor_->showManuscriptMarkup()
+        && PrettyText::hasPresentation(full, model.isGeneric(), editor_->literalGuillemets()))
+        full = PrettyText::analyze(full, model.isGeneric(), editor_->literalGuillemets()).words;
+    if (visit->fullText == full) return;
+    // The full tooltip is read on demand. Typing beyond the short preview
+    // should not repaint a sidebar row whose displayed text is identical.
+    visit->fullText = full;
+    visit->setText(0, model.isGeneric() ? paragraphPreview(full) : full);
 }
 
 void NavigationPanel::updateCurrent()
@@ -520,10 +533,11 @@ void NavigationPanel::updateGenres()
     const bool byNumber = genreOrder_->isChecked();
     const auto &model = editor_->model();
     const bool generic = model.isGeneric();
-    genreOrder_->setText(byNumber ? "# ↑" : "A–Z");
+    genreOrder_->setText(byNumber ? "# ↑" : shuffle_ && !generic ? tr("Shuffle") : "A–Z");
     QString order;
     if (generic) order = byNumber ? tr("Titles in document order") : tr("Titles ordered alphabetically");
-    else order = byNumber ? tr("Genres ordered by number, then name") : tr("Genres ordered alphabetically");
+    else order = byNumber ? tr("Genres ordered by number, then name")
+                          : shuffle_ ? tr("Genres in shuffled order") : tr("Genres ordered alphabetically");
     genreOrder_->setAccessibleName(order);
     genreOrder_->setToolTip(order + tr(". Switch order (Shift+F7)"));
     const auto *current = genres_->currentItem();
@@ -540,6 +554,22 @@ void NavigationPanel::updateGenres()
     QList<QTreeWidgetItem *> entries;
     QTreeWidgetItem *retain = nullptr;
     auto rows = model.genres(); // Alphabetical order also breaks number ties.
+    if (shuffle_) {
+        QSet<QString> present;
+        for (const auto& genre : rows)
+            present.insert(genre.key);
+        shuffled_.removeIf([&](const QString& key) { return !present.contains(key); });
+        for (const auto& genre : rows)
+            if (!shuffled_.contains(genre.key))
+                shuffled_.insert(QRandomGenerator::global()->bounded(int(shuffled_.size() + 1)), genre.key);
+        if (!byNumber) {
+            QHash<QString, int> ranks;
+            for (int i = 0; i < shuffled_.size(); ++i)
+                ranks.insert(shuffled_[i], i);
+            std::sort(rows.begin(), rows.end(),
+                [&](const auto& a, const auto& b) { return ranks.value(a.key) < ranks.value(b.key); });
+        }
+    }
     if (byNumber) {
         std::stable_sort(rows.begin(), rows.end(), [](const CrumbGenre &a, const CrumbGenre &b) {
             return a.number < b.number;
@@ -558,7 +588,19 @@ void NavigationPanel::updateGenres()
     }
     genres_->addTopLevelItems(entries);
     if (retain) genres_->setCurrentItem(retain);
+    filterShuffledGenres();
     genresSearch_->refresh();
+}
+
+void NavigationPanel::filterShuffledGenres()
+{
+    if (editor_->model().isGeneric()) return;
+    const QString query = shuffle_ ? genresSearch_->text() : QString();
+    for (int i = 0; i < genres_->topLevelItemCount(); ++i) {
+        auto *item = genres_->topLevelItem(i);
+        item->setHidden(!item->text(0).contains(query, Qt::CaseInsensitive)
+                        && !item->text(1).contains(query, Qt::CaseInsensitive));
+    }
 }
 
 void NavigationPanel::toggleGenreOrder()
@@ -607,4 +649,13 @@ void NavigationPanel::focusGenres()
 {
     genres_->parentWidget()->show();
     genresSearch_->focusSearch();
+}
+
+void NavigationPanel::setShuffle(bool enabled)
+{
+    if (shuffle_ == enabled)
+        return;
+    shuffle_ = enabled;
+    shuffled_.clear();
+    updateGenres();
 }

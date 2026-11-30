@@ -1,4 +1,5 @@
 #include "bookmarkfile.h"
+#include "textcompanion.h"
 
 #include <QtCore/QDir>
 #include <QtCore/QFile>
@@ -193,9 +194,10 @@ bool BookmarkFile::decode(const QByteArray &bytes, Data &data, QString *error)
     return true;
 }
 
-bool BookmarkFile::openManuscript(const QString &path, QString *error)
+bool BookmarkFile::openManuscript(const QString& path, QString* error, const QVector<int>* legacyLines)
 {
     manuscript_ = absolute(path);
+    deferPublication_ = legacyLines != nullptr;
     data_ = Data{};
     anchors_.restore(data_.entries);
     pending_ = false;
@@ -214,7 +216,7 @@ bool BookmarkFile::openManuscript(const QString &path, QString *error)
     if (!baseline_)
         return true;
     QString reason;
-    if (!decode(*baseline_, data_, &reason)) {
+    if (!decode(legacyLines ? FormatCompanion::remapBookmarks(*baseline_, *legacyLines) : *baseline_, data_, &reason)) {
         readBlocked_ = true;
         unreadableJson_ = baseline_;
         return fail(error, QStringLiteral("Cannot load %1. %2").arg(file, reason));
@@ -222,11 +224,16 @@ bool BookmarkFile::openManuscript(const QString &path, QString *error)
     // Migrate physical-line bookmarks and record any relocation after an
     // external edit. A failed write retains the usable destinations for retry.
     pending_ = anchors_.restore(data_.entries);
-    return !pending_ || flush(error);
+    if (legacyLines)
+        pending_ = true;
+    return deferPublication_ || !pending_ || flush(error);
 }
 
 bool BookmarkFile::writeBytes(const QByteArray &encoded, QString *error)
 {
+    if (TextCompanion::preparePublication
+        && TextCompanion::preparePublication(manuscript_, error) == TextCompanion::Publication::Failed)
+        return false;
     const QString path = sidecarPath(manuscript_);
     QLockFile lock(path + QStringLiteral(".lock"));
     if (!lock.tryLock(0))
@@ -264,19 +271,20 @@ bool BookmarkFile::store(Data next, QString *error)
     if (readBlocked_)
         return fail(error, QStringLiteral("Reload the bookmark file after correcting its read error."));
     anchors_.capture(next.entries);
-    if (!manuscript_.isEmpty() && !writeBytes(encode(next), error))
+    if (!deferPublication_ && !manuscript_.isEmpty() && !writeBytes(encode(next), error))
         return false;
     data_ = std::move(next);
     // A bookmark added, removed or renamed while a manuscript write is in
     // flight must never be rolled back by that write's metadata.
     captured_.reset();
-    pending_ = manuscript_.isEmpty();
+    ++revision_;
+    pending_ = manuscript_.isEmpty() || deferPublication_;
     return true;
 }
 
 bool BookmarkFile::flush(QString *error)
 {
-    if (!pending_)
+    if (!pending_ || deferPublication_)
         return true;
     if (manuscript_.isEmpty())
         return fail(error, QStringLiteral("Save the manuscript to give its bookmarks a filename."));
@@ -341,6 +349,7 @@ bool BookmarkFile::saveAs(const QString &newPath, QString *error)
     }
     if (!pending_ && data_.entries.isEmpty() && data_.counters.isEmpty() && !baseline_)
         return openManuscript(target, error);
+    deferPublication_ = false;
     manuscript_ = target;
     baseline_.reset();
     pending_ = true;
@@ -427,4 +436,20 @@ bool BookmarkFile::remove(const QString &category, const QString &name, QString 
     if (removed == 0)
         return fail(error, QStringLiteral("This bookmark or category no longer exists."));
     return store(std::move(next), error);
+}
+
+void BookmarkFile::appendSnapshot(QVector<FormatCompanion::Sidecar>& out) const
+{
+    if (captured_) out.append({QStringLiteral(".bookmarks"), baseline_, captured_->bytes});
+}
+
+void BookmarkFile::adoptSnapshot(const QString& path, const QVector<FormatCompanion::Sidecar>& written)
+{
+    for (const auto& entry : written) {
+        if (entry.suffix != QStringLiteral(".bookmarks")) continue;
+        manuscript_ = absolute(path);
+        baseline_ = entry.value;
+        break;
+    }
+    deferPublication_ = false;
 }

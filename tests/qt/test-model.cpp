@@ -264,85 +264,30 @@ static void paragraphStructure()
 {
     using Role = ParagraphRole;
     QTextDocument doc;
-    const QString opening = QStringLiteral("A first sentence.\nAnother sentence.\n\nA chapter.\n-\nBody text.\n");
-    doc.setPlainText(opening);
+    doc.setPlainText(QStringLiteral("An opening.\n\n– – A chapter.\nBody text.\n"));
     CrumbModel model(&doc);
-    CHECK(model.isGeneric() && model.paragraphCount() == 4 && model.titleLines() == QVector<int>{3});
-    CHECK(model.paragraphRole(0) == Role::Body && model.paragraphRole(2) == Role::Blank);
-    CHECK(model.paragraphRole(3) == Role::ChapterTitle && model.paragraphRole(5) == Role::Body);
-    CHECK(model.neighbor(1, false) == 2 && model.neighbor(3, true) == 2);
-    CHECK(model.neighbor(5, false) == -1 && model.neighbor(6, true) == 5);
+    CHECK(model.isGeneric() && model.paragraphCount() == 3 && model.titleLines() == QVector<int> { 2 });
+    CHECK(model.paragraphRole(0) == Role::Body && model.paragraphRole(1) == Role::Blank);
+    CHECK(model.paragraphRole(2) == Role::ChapterTitle && model.headingLevel(2) == 2);
     CrumbChange last;
     model.observe(&doc, [&](const CrumbChange &change) { last = change; });
-    replace(doc, doc.findBlockByNumber(5).position(), 0, QStringLiteral("More "));
+    replace(doc, doc.findBlockByNumber(3).position(), 0, "More ");
     CHECK(!last.titlesChanged && !last.modeChanged);
-    replace(doc, doc.findBlockByNumber(3).position(), 1, QStringLiteral("The"));
-    CHECK(last.titlesChanged && model.titleLines() == QVector<int>{3});
-    replace(doc, doc.findBlockByNumber(4).position(), 0, QStringLiteral("Prose."));
-    CHECK(last.titlesChanged && last.firstLine <= 3 && model.titleLines().isEmpty());
+    replace(doc, doc.findBlockByNumber(2).position(), 4, "━ ");
+    CHECK(last.titlesChanged && model.paragraphRole(2) == Role::DocumentTitle);
     doc.undo();
-    CHECK(model.paragraphRole(3) == Role::ChapterTitle);
-    replace(doc, doc.findBlockByNumber(1).position(), 0, QStringLiteral("\n"));
-    CHECK(last.titlesChanged && model.titleLines() == QVector<int>{4});
-    CHECK(model.paragraphRole(0) == Role::Body);
-    CHECK(model.neighborTitle(0, false) == 4 && model.neighborTitle(4, true) == -1);
-    CHECK(model.neighborTitle(0, true) == -1 && model.neighborTitle(4, false) == -1);
-
-    for (const auto &first : {"ÁRBOL 2.", "1912.", "Mixed Case", "CHAPTER ONE"}) {
-        doc.setPlainText(QString::fromUtf8(first) + "\n\nProse.");
-        CHECK(model.titleLines().isEmpty() && model.paragraphRole(1) == Role::Blank);
-    }
-    doc.setPlainText(QStringLiteral("\nName of chapter\n  \t\nText."));
-    CHECK(model.paragraphRole(0) == Role::Blank && model.paragraphRole(1) == Role::Body);
-    CHECK(model.paragraphCount() == 2);
-    doc.setPlainText(QStringLiteral("First paragraph.\n"));
-    CHECK(model.titleLines().isEmpty() && model.paragraphCount() == 1);
-    replace(doc, doc.characterCount() - 1, 0, QStringLiteral("\n"));
-    CHECK(model.paragraphRole(0) == Role::Body && model.paragraphCount() == 1);
-    doc.undo();
-    CHECK(model.paragraphRole(0) == Role::Body && model.titleLines().isEmpty());
-    doc.setPlainText(QStringLiteral("Body.\n\nChapter"));
-    CHECK(model.titleLines().isEmpty());
-    replace(doc, doc.characterCount() - 1, 0, QStringLiteral("\n\n"));
-    CHECK(model.paragraphRole(2) == Role::Body); // Blank lines preserve prose.
-    doc.setPlainText(QStringLiteral("First paragraph.\n=\nBody\n----\n---\n\n"));
-    CHECK(model.paragraphRole(0) == Role::DocumentTitle && model.paragraphRole(1) == Role::TitleMarker);
-    CHECK(model.paragraphRole(2) == Role::ChapterTitle && model.paragraphRole(3) == Role::TitleMarker);
-    CHECK(model.paragraphRole(4) == Role::Body); // An unattached run stays literal.
-    CHECK(model.paragraphCount() == 3 && model.totalWords() == 4 && model.record(1).words == 0);
-    model.markOpened();
-    replace(doc, doc.findBlockByNumber(1).position(), 0, QStringLiteral("="));
-    CHECK(model.todayWords() == 0 && model.totalWords() == 4);
-    replace(doc, doc.findBlockByNumber(3).position(), 0, QStringLiteral("x"));
-    CHECK(model.paragraphRole(2) == Role::Body && model.paragraphRole(4) == Role::TitleMarker);
-    CHECK(model.documentEndPosition() == doc.findBlockByNumber(3).position() + 5);
-    doc.undo();
-    CHECK(model.paragraphRole(3) == Role::TitleMarker && model.todayWords() == 0);
-    doc.setPlainText(QStringLiteral("Prose.\nA title\n-\n\n"));
-    CHECK(model.documentEndPosition() == doc.findBlockByNumber(2).position() - 1);
-    doc.setPlainText(QStringLiteral("General title\n\n\nA chapter\n -\nOther\n- more"));
-    CHECK(model.paragraphRole(1) == Role::Blank && model.paragraphRole(2) == Role::Blank);
-    CHECK(model.titleLines().isEmpty());
+    CHECK(model.headingLevel(2) == 2);
+    replace(doc, 0, 0, "━ Another title\n");
+    CHECK(model.neighborTitle(0, false) == 3 && model.neighborTitle(3, true) == 0);
+    doc.setPlainText(QStringLiteral("Book\n=\nTitle\n----\n\n"));
+    CHECK(model.titleLines().isEmpty() && model.paragraphCount() == 4);
+    doc.setPlainText(QStringLiteral(
+        "━ Book.\n— Part\n– – Chapter\n– – – Section\n– – – – Detail\n– – – – – Fine detail\n━ Another book"));
+    CHECK(model.headingLevel(0) == 1 && model.paragraphRole(6) == Role::DocumentTitle);
+    for (int n = 1; n <= 5; ++n)
+        CHECK(model.headingLevel(n) == n);
     doc.setPlainText(QStringLiteral("\n\n"));
     CHECK(model.documentEndPosition() == 0);
-
-    doc.setPlainText(QStringLiteral("First chapter.\n===\nSecond\n-\nThird\n~~ \nFourth\n.\n"
-                                    "Mixed\n-~\nIndented\n .\n"));
-    CHECK(model.paragraphRole(0) == Role::DocumentTitle && model.headingLevel(0) == 1);
-    CHECK(model.headingLevel(2) == 2 && model.headingLevel(4) == 3 && model.headingLevel(6) == 4);
-    CHECK(model.paragraphRole(8) == Role::Body && model.paragraphRole(10) == Role::Body);
-    const auto originalWords = model.totalWords();
-    replace(doc, 0, 0, "\n");
-    CHECK(model.paragraphRole(1) == Role::ChapterTitle && model.headingLevel(1) == 1);
-    doc.undo();
-    CHECK(model.paragraphRole(0) == Role::DocumentTitle && model.headingLevel(0) == 1);
-    CHECK(model.totalWords() == originalWords);
-    replace(doc, doc.findBlockByNumber(5).position(), 3, QStringLiteral(".."));
-    CHECK(model.headingLevel(4) == 4 && last.titlesChanged);
-    doc.setPlainText(QStringLiteral("Original title\n\nProse."));
-    CHECK(model.paragraphRole(0) == Role::Body && model.paragraphRole(1) == Role::Blank);
-    doc.setPlainText(QStringLiteral("Opening.\n~\nBody."));
-    CHECK(model.titleLines().isEmpty() && model.paragraphRole(1) == Role::Body);
 }
 
 static void firstLineMode()
@@ -719,6 +664,20 @@ static void adjustedCounts(const QString &directory)
     reopen(recovery, unnamed.toPlainText(), 0, -7);
 }
 
+static void immutableParagraphSnapshots()
+{
+    QTextDocument document;
+    CrumbModel model(&document);
+    const QString text = QStringLiteral("━ Heading\n\tA\u00a0 «bold» \u2028 and \u2029 plus \ufdd0 and \ufdd1.  \n\n");
+    ManuscriptText::load(&document, text);
+    const auto first = model.snapshotParagraphs();
+    CHECK(first.join(u'\n') == text);
+    QTextCursor cursor(document.findBlockByNumber(1));
+    ManuscriptText::insert(cursor, QStringLiteral("Added "));
+    CHECK(first.join(u'\n') == text);
+    CHECK(model.snapshotParagraphs().join(u'\n') == ManuscriptText::documentText(&document));
+}
+
 int main(int argc, char **argv)
 {
     QTemporaryDir temp;
@@ -729,6 +688,7 @@ int main(int argc, char **argv)
 #endif
     QApplication app(argc, argv);
     std::setlocale(LC_CTYPE, "");
+    immutableParagraphSnapshots();
     fieldsAndWords();
     numbersAndDailyCount();
     manuscriptStatistics();

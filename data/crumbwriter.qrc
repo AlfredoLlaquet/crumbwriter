@@ -23,6 +23,8 @@
     <file alias="Unicode.txt">unicode-LICENSE.txt</file>
   </qresource>
   <qresource prefix="/help">
+    <file alias="hidden-syntax.ttf">hidden-syntax.ttf</file>
+    <file alias="Pretty-Text-Format.txt">../docs/Pretty-Text-Format.txt</file>
     <file alias="README.md">../README.md</file>
   </qresource>
 </RCC>

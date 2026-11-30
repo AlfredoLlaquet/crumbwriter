@@ -1,6 +1,7 @@
 #ifndef CW_QT_DOCUMENTSTORE_H
 #define CW_QT_DOCUMENTSTORE_H
 
+#include "formatcompanion.h"
 #include <QByteArray>
 #include <QObject>
 #include <QStringList>
@@ -14,12 +15,20 @@ public:
     explicit DocumentStore(QObject *parent = nullptr);
     ~DocumentStore() override;
 
-    bool open(const QString &path, bool backup, QString *text, QString *error);
+    bool open(const QString &path, bool backup, QString *text, QString *error, const QString& encoding = {});
     bool openDraft(const QString &draftPath, QString *text, QString *error);
     static QStringList recoveryDrafts();
     void setSnapshotProvider(std::function<QString()> provider,
                              std::function<int()> provisionalMarker = {},
                              std::function<bool()> literalGuillemets = {});
+    void setParagraphSnapshotProvider(std::function<QStringList()> provider);
+    struct FormatState {
+        QByteArray spacing;
+        QVector<FormatCompanion::Sidecar> companions;
+        bool legacy = false;
+    };
+    std::function<FormatState()> captureFormat;
+    std::function<void(const QString&, const FormatState&)> onFormatPublished;
     void markEdited();
     void configureLiveSave(bool live, int seconds);
 
@@ -54,7 +63,7 @@ public:
     std::function<void()> onReadyToClose;
 
 private:
-    bool load(const QString &path, bool backup, bool recovery, QString *text, QString *error);
+    bool load(const QString &path, bool backup, bool recovery, QString *text, QString *error, const QString& encoding = {});
     class State;
     std::unique_ptr<State> state;
 };

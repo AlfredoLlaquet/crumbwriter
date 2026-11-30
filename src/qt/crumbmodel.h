@@ -3,7 +3,7 @@
 
 #include <QtCore/QDate>
 #include <QtCore/QObject>
-#include <QtCore/QString>
+#include <QtCore/QStringList>
 #include <QtCore/QVector>
 #include <functional>
 #include <memory>
@@ -12,7 +12,7 @@
 class QTextDocument;
 class QTextBlock;
 
-enum class ParagraphRole { Body, Blank, DocumentTitle, ChapterTitle, TitleMarker };
+enum class ParagraphRole { Body, Blank, DocumentTitle, ChapterTitle, HorizontalRule, TitleMarker };
 
 // Line numbers are zero-based. All columns are relative UTF-16 offsets, just
 // like QTextBlock and QTextCursor. Each end is exclusive.
@@ -87,6 +87,9 @@ public:
 
     // A record reference remains valid until the next document edit.
     const CrumbRecord &record(int line) const;
+    // Shallow, revision-stable copies of every literal paragraph, including
+    // the final empty ones. Workers can join and encode them after UI edits.
+    QStringList snapshotParagraphs() const;
     bool isGeneric() const;
     ParagraphRole paragraphRole(int line) const;
     int headingLevel(int line) const;

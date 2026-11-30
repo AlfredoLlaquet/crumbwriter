@@ -98,7 +98,7 @@ void datedBackupAndLatestClose(const QString &path)
 {
     const QByteArray original = QByteArray::fromHex("efbbbf") + "Crumb 1: t: A \r\nCrumb 2: t: B\r";
     Fixture f(path, original);
-    CHECK(f.text == "Crumb 1: t: A\nCrumb 2: t: B\n");
+    CHECK(f.text == "Crumb 1: t: A \nCrumb 2: t: B\n");
     CHECK(contents(f.store.backupPath()) == original);
     CHECK(!f.store.needsCloseConfirmation());
     f.edit("Crumb 1: t: Older\nCrumb 2: t: B\n");
@@ -113,7 +113,7 @@ void datedBackupAndLatestClose(const QString &path)
     WAIT_FOR(f.store, f.error, f.closures == 1);
     CHECK(!f.store.isSaving() && !f.store.isDirty());
     CHECK(f.snapshots == 2);
-    CHECK(contents(path) == QByteArray("Crumb 1: t: café\r\nCrumb 2: t: B\r"));
+    CHECK(contents(path) == QByteArray("Crumb 1: t: café\r\nCrumb 2: t: B"));
     CHECK(contents(f.store.backupPath()) == original);
 }
 
@@ -124,13 +124,13 @@ void oldSnapshotCannotMarkNewEditSaved(const QString &path)
     f.store.save();
     f.edit("three");
     WAIT_FOR(f.store, f.error, !f.store.isSaving());
-    CHECK(contents(path) == "two\n");
+    CHECK(contents(path) == "two");
     CHECK(f.store.isDirty() && f.store.needsCloseConfirmation());
     CHECK(f.published.size() == 1 && f.published[0].first == QFileInfo(path).canonicalFilePath() && f.published[0].second == "two");
     f.store.beginCloseConfirmation();
     f.store.discardAndClose();
     WAIT_FOR(f.store, f.error, f.closures == 1);
-    CHECK(contents(path) == "two\n");
+    CHECK(contents(path) == "two");
     CHECK(f.published.size() == 1);
 }
 
@@ -145,10 +145,10 @@ void closeWithNewerQueuedEdit(const QString &path)
     f.store.discardAndClose();
     WAIT_FOR(f.store, f.error, f.closures == 1);
     const QByteArray installed = contents(path);
-    CHECK(installed == "old" || installed == "first write\n");
+    CHECK(installed == "old" || installed == "first write");
     CHECK(f.snapshots == 1);
     CHECK(f.published.size() == (installed == "old" ? 0 : 1));
-    if (!f.published.isEmpty()) CHECK(f.published[0].second + '\n' == installed);
+    if (!f.published.isEmpty()) CHECK(f.published[0].second == installed);
 }
 
 void guardedDiscardBeforePublication(const QString &path)
@@ -195,7 +195,7 @@ void closedDialogSuspendsDeadline(const QString &path)
     f.store.beginCloseConfirmation();
     f.store.saveAndClose();
     WAIT_FOR(f.store, f.error, f.closures == 1);
-    CHECK(contents(path) == f.text.toUtf8() + '\n');
+    CHECK(contents(path) == f.text.toUtf8());
 }
 
 void conflictRecoveryAndSaveAs(const QString &path)
@@ -210,8 +210,8 @@ void conflictRecoveryAndSaveAs(const QString &path)
     CHECK(contents(path) == "external changes");
     const QString draft = f.store.draftPath();
     CHECK(DocumentStore::recoveryDrafts().contains(draft));
-    CHECK(contents(draft) == "the author's new text\n");
-    CHECK(f.published.size() == 1 && f.published[0].first == draft && f.published[0].second + '\n' == contents(draft));
+    CHECK(contents(draft) == "the author's new text");
+    CHECK(f.published.size() == 1 && f.published[0].first == draft && f.published[0].second == contents(draft));
     const QString newName = path + ".copy";
     writeFile(newName, "the previous destination");
     int pathChanges = 0;
@@ -227,8 +227,8 @@ void conflictRecoveryAndSaveAs(const QString &path)
     WAIT_FOR(f.store, f.error, !f.store.isSaving());
     QCoreApplication::processEvents();
     CHECK(pathChanges == 1 && f.closures == 0 && f.store.isDirty());
-    CHECK(contents(newName) == "the author's new text\n");
-    CHECK(f.published.size() == 2 && f.published[1].first == QFileInfo(newName).canonicalFilePath() && f.published[1].second + '\n' == contents(newName));
+    CHECK(contents(newName) == "the author's new text");
+    CHECK(f.published.size() == 2 && f.published[1].first == QFileInfo(newName).canonicalFilePath() && f.published[1].second == contents(newName));
     CHECK(contents(f.store.backupPath()) == "the previous destination");
     CHECK(!QFileInfo::exists(draft));
     f.store.saveAndClose();
@@ -254,8 +254,8 @@ void closeDuringAutomaticSave(const QString &path)
     f.edit("automatic snapshot");
     WAIT_FOR(f.store, f.error, f.closures == 1);
     CHECK(requested && f.snapshots == 2 && !f.store.isDirty());
-    CHECK(contents(path) == f.text.toUtf8() + '\n');
-    CHECK(!f.published.isEmpty() && f.published.last().second + '\n' == contents(path));
+    CHECK(contents(path) == f.text.toUtf8());
+    CHECK(!f.published.isEmpty() && f.published.last().second == contents(path));
 }
 
 void queuedSaveAsRespectsChosenDestination(const QString &source, bool originallyPresent)
@@ -273,7 +273,7 @@ void queuedSaveAsRespectsChosenDestination(const QString &source, bool originall
     WAIT_FOR(f.store, f.error, !f.store.isSaving());
     CHECK(!f.error.isEmpty());
     CHECK(contents(target) == "someone else's newer text");
-    CHECK(contents(source) == "finished manuscript\n" && f.store.path() == QFileInfo(source).canonicalFilePath());
+    CHECK(contents(source) == "finished manuscript" && f.store.path() == QFileInfo(source).canonicalFilePath());
     CHECK(f.store.draftPath().isEmpty() && !f.store.isDirty());
 }
 
@@ -285,10 +285,11 @@ void untitledAndRecovered(const QString &target)
         QString error;
         untitled.onError = [&](const QString &failure) { error = failure; };
         untitled.setSnapshotProvider([] { return QString::fromUtf8("Recovered 🙂\t\tword  "); });
+        untitled.configureLiveSave(true, 1);
         untitled.markEdited();
         WAIT_FOR(untitled, error, !untitled.draftPath().isEmpty() && !untitled.isSaving());
         draft = untitled.draftPath();
-        CHECK(untitled.isDirty() && contents(draft) == QByteArray("Recovered 🙂 word\n"));
+        CHECK(untitled.isDirty() && contents(draft) == QByteArray("Recovered 🙂\t\tword  "));
         // An unplanned exit retains the draft.
     }
     CHECK(DocumentStore::recoveryDrafts().contains(draft));
@@ -296,7 +297,7 @@ void untitledAndRecovered(const QString &target)
     QString text, error;
     CHECK(recovered.openDraft(draft, &text, &error));
     CHECK(recovered.path().isEmpty() && recovered.needsCloseConfirmation());
-    CHECK(text == QString::fromUtf8("Recovered 🙂 word\n"));
+    CHECK(text == QString::fromUtf8("Recovered 🙂\t\tword  "));
     recovered.onError = [&](const QString &failure) { error = failure; };
     recovered.setSnapshotProvider([&] { return text; });
     int choose = 0, closed = 0;
@@ -324,32 +325,34 @@ void manuscriptOutput(const QString &path)
         WAIT_FOR(f.store, f.error, !f.store.isSaving());
         CHECK(f.error.isEmpty() && contents(path) == expected && f.text == live);
     };
-    const QString title = QStringLiteral("e\u0301 👩‍🚀!");
-    save(title + "\n=\nProse.\n\nSecond heading\n------------------\n\n",
-         title.toUtf8() + "\n====\nProse.\n\nSecond heading\n--------------\n");
-    save("Book//Leaf 1: A: Body.\n-\n\n", "Book//Leaf 1: A: Body.\n-\n");
-    save("Read https://example.org\n-\nText.\n\n", "Read https://example.org\n-\nText.\n");
-    save("Heading\n  -\nBody.\n\t\n", "Heading\n -\nBody.\n");
-    save("\n-\n-\nLast", "\n-\n-\nLast\n");
-    save(" \t \n\n", {});
-    const QString styled = QStringLiteral("A «café»\n=\nThree\n~\n👩‍🚀 e\u0301\n.\n");
-    save(styled, QStringLiteral("A «café»\n======\nThree\n~~~~~\n👩‍🚀 e\u0301\n...\n").toUtf8());
-    f.literalGuillemets = true;
-    save(styled, QStringLiteral("A «café»\n========\nThree\n~~~~~\n👩‍🚀 e\u0301\n...\n").toUtf8());
-    save("One\n~.\nTwo\n =\n", "One\n~.\nTwo\n =\n");
-
-    // Exercise the live-save timer, then publish its subsequent confirmation
-    // with exactly the same editor text, just as a caret movement does.
-    f.provisionalMarker = 1;
+    const QString styled
+        = QStringLiteral("━ e\u0301 👩‍🚀!\n\n— Second heading\n\n«Bold» and ‹italic›\n");
+    save(styled, styled.toUtf8());
+    for (const auto& source : { QString("Book//Leaf 1: A: Body.\n-\n\n"), QString("Heading\n  -\nBody.\n\t\n"),
+             QString(" \t \n\n"), QString("\n-\n-\nLast") })
+        save(source, source.toUtf8());
     f.store.configureLiveSave(true, 1);
     f.edit("Heading\n== \nChildren\n~\n");
     WAIT_FOR(f.store, f.error, !f.store.isDirty() && !f.store.isSaving());
-    CHECK(contents(path) == "Heading\n==\nChildren\n~~~~~~~~\n");
-    f.provisionalMarker = -1;
-    f.store.markEdited();
-    WAIT_FOR(f.store, f.error, !f.store.isDirty() && !f.store.isSaving());
-    CHECK(contents(path) == "Heading\n=======\nChildren\n~~~~~~~~\n");
-    CHECK(f.text == "Heading\n== \nChildren\n~\n");
+    CHECK(contents(path) == f.text.toUtf8());
+}
+
+void paragraphSnapshotDuringSave(const QString& path)
+{
+    Fixture f(path, "old");
+    QStringList paragraphs{QStringLiteral("━ Heading"), QStringLiteral("\t«word»  "), {}, {}};
+    f.store.setParagraphSnapshotProvider([&] { return paragraphs; });
+    f.edit(paragraphs.join(u'\n'));
+    const auto expected = f.text.toUtf8();
+    f.store.save();
+    paragraphs[1] = QStringLiteral("A newer edit.");
+    paragraphs.append(QStringLiteral("Another paragraph."));
+    f.edit(paragraphs.join(u'\n'));
+    WAIT_FOR(f.store, f.error, !f.store.isSaving());
+    CHECK(contents(path) == expected && f.store.isDirty());
+    f.store.save();
+    WAIT_FOR(f.store, f.error, !f.store.isSaving());
+    CHECK(contents(path) == f.text.toUtf8() && !f.store.isDirty());
 }
 
 void rejectUnrepresentableSnapshot(const QString &path)
@@ -382,6 +385,7 @@ int main(int argc, char **argv)
     queuedSaveAsRespectsChosenDestination(work.filePath("existing-destination.txt"), true);
     untitledAndRecovered(work.filePath("recovered.txt"));
     manuscriptOutput(work.filePath("canonical.txt"));
+    paragraphSnapshotDuringSave(work.filePath("paragraph-snapshot.txt"));
     rejectUnrepresentableSnapshot(work.filePath("invalid.txt"));
     std::puts("Document storage, live-save and close tests passed.");
 }

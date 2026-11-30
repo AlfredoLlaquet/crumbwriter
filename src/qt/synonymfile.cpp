@@ -129,7 +129,7 @@ bool SynonymFile::saveAs(const QString &path, QString *error)
     return wrote;
 }
 
-bool SynonymFile::store(QList<SynonymEntry> next, QString *error)
+bool SynonymFile::store(QList<SynonymEntry> next, QString *error, bool adding)
 {
     if (!readable_)
         return fail(error, QStringLiteral("Correct the list file and reload it before editing."));
@@ -140,9 +140,10 @@ bool SynonymFile::store(QList<SynonymEntry> next, QString *error)
         bytes += format(group.aliases).toUtf8();
         bytes += '\n';
     }
-    if (!companion_.write(bytes, error)) return false;
-    groups_ = std::move(next);
-    return true;
+    const bool saved = adding ? companion_.writeRetaining(bytes,error) : companion_.write(bytes, error);
+    if (saved || (adding && companion_.hasPending() && companion_.bytes() == bytes))
+        groups_ = std::move(next);
+    return saved;
 }
 
 bool SynonymFile::add(const QString &line, bool excluded, QString *error)
@@ -151,7 +152,7 @@ bool SynonymFile::add(const QString &line, bool excluded, QString *error)
     if (!parse(line, group, error)) return false;
     auto next = groups_;
     next.append({std::move(group), excluded});
-    return store(std::move(next), error);
+    return store(std::move(next), error, true);
 }
 
 bool SynonymFile::edit(int row, const QString &line, bool excluded, QString *error)

@@ -1,5 +1,7 @@
 #include "manuscripteditor.h"
 #include "genericlist.h"
+#include "prettytext.h"
+#include <QFontDatabase>
 #include "genericparagraph.h"
 #include "committedpunctuation.h"
 #include "editorcolors.h"
@@ -28,26 +30,49 @@ public:
     bool compactSeparators = false;
     int activeLine = -1;
     const CrumbModel *model = nullptr;
-    qreal sectionSpacing = 0;
+    ManuscriptEditor* editor = nullptr;
 
     QRectF blockBoundingRect(const QTextBlock &block) const override
     {
         if (!block.isVisible()) return {};
         auto bounds = QPlainTextDocumentLayout::blockBoundingRect(block);
-        auto next = block.next();
-        while (next.isValid() && !next.isVisible()) next = next.next();
-        const bool beforeHeading = compactSeparators && next.isValid() && model &&
-                                   model->headingLevel(next.blockNumber()) > 0;
-        const qreal headingGap = beforeHeading ? sectionSpacing : 0;
-        if (!bounds.isEmpty() && next.isValid() &&
-            (!compactSeparators || (block.length() > 1 && next.length() > 1))) {
-            const auto *lines = block.layout();
-            const qreal row = lines->lineAt(lines->lineCount() - 1).height();
-            // Lay out the gap with its paragraph so Qt also accounts for it in
-            // hit testing, scrolling and caret geometry. Wrapped rows stay tight.
-            bounds.setHeight(bounds.height() + qMax(1, qRound(row / 4)));
+        if (!editor || bounds.isEmpty() || !model) return bounds;
+        const bool formatted = !editor->showManuscriptMarkup();
+        const int line = block.blockNumber();
+        const auto& space = editor->titleSpacing();
+        const bool heading = formatted && model->isGeneric() && model->headingLevel(line) > 0;
+        auto pixels = [&](int pt) { return pt * editor->logicalDpiY() / 72.0; };
+        // Offset real lines inside the title's own block. This also supplies an
+        // upper margin to the first paragraph, and keeps cursor hit testing with
+        // the text after wrapping, scrolling or switching to the raw editor.
+        const qreal top = heading && space.enabled[TitleSpacing::MarginBefore]
+            ? pixels(space.height[TitleSpacing::MarginBefore]) : 0.;
+        auto* layout = block.layout();
+        if (layout && layout->lineCount()) {
+            const qreal previous = layout->lineAt(0).y();
+            // The base layout's bounds already include the old line offset.
+            bounds.setHeight(bounds.height() - previous);
+            const qreal adjustment = top - previous;
+            if (!qFuzzyIsNull(adjustment)) {
+                for (int i = 0; i < layout->lineCount(); ++i) {
+                    auto row = layout->lineAt(i);
+                    row.setPosition(row.position() + QPointF(0, adjustment));
+                }
+            }
         }
-        bounds.setHeight(bounds.height() + headingGap);
+        if (!formatted) return bounds;
+        const auto next = block.next();
+        const bool before = next.isValid() && model->headingLevel(line + 1) > 0;
+        const int side = editor->titleSpacingSide(block);
+        if (block.length() == 1 && side >= 0)
+            bounds.setHeight(qMax(1., pixels(space.height[side])));
+        else if (next.isValid() && !heading && !before && side < 0)
+            bounds.setHeight(bounds.height() + qMax(1, qRound(editor->fontMetrics().height() / 4.0)));
+        if (heading) {
+            bounds.setHeight(bounds.height() + top);
+            if (space.enabled[TitleSpacing::MarginAfter])
+                bounds.setHeight(bounds.height() + pixels(space.height[TitleSpacing::MarginAfter]));
+        }
         return bounds;
     }
 };
@@ -114,13 +139,10 @@ public:
     {
         const auto font = editor_->font();
         body_.setFont(font);
-        constexpr std::array<QTextCharFormat::UnderlineStyle, 4> lines{
-            QTextCharFormat::SingleUnderline, QTextCharFormat::SingleUnderline,
-            QTextCharFormat::DotLine, QTextCharFormat::DotLine};
         for (size_t i = 0; i < chapterTitles_.size(); ++i) {
             chapterTitles_[i].setFont(scaledFont(font, GenericParagraph::titleScales[i]));
             chapterTitles_[i].setFontWeight(QFont::Bold);
-            chapterTitles_[i].setUnderlineStyle(editor_->showManuscriptMarkup() ? lines[i] : QTextCharFormat::NoUnderline);
+            chapterTitles_[i].setUnderlineStyle(QTextCharFormat::NoUnderline);
         }
         documentTitle_ = chapterTitles_.front();
         const auto mainFont = scaledFont(font, GenericParagraph::mainTitleScale);
@@ -129,10 +151,7 @@ public:
         else
             documentTitle_.setFontPointSize(mainFont.pointSizeF());
         auto *layout = static_cast<CrumbLayout *>(document()->documentLayout());
-        const qreal writingHeight = QFontMetricsF(font, layout->paintDevice()).height();
-        const bool generic = model_.isGeneric();
-        layout->compactSeparators = generic;
-        layout->sectionSpacing = qMax<qreal>(2, writingHeight * 0.45);
+        layout->compactSeparators = model_.isGeneric();
         if (document()->defaultFont() != font)
             document()->setDefaultFont(font);
     }
@@ -164,34 +183,10 @@ public:
         if (!pending_.isEmpty()) timer_.start(0);
     }
 
-    void updateGuillemetCaret()
-    {
-        const auto caret = editor_->textCursor();
-        const auto block = model_.isGeneric() && !editor_->literalGuillemets() &&
-                           !editor_->showManuscriptMarkup() && !editor_->virtualRows()
-                         ? caret.block() : QTextBlock();
-        const auto previous = guillemetBlock_;
-        const int previousOpen = revealedOpen_;
-        if (block != previous || (block.isValid() && block.revision() != guillemetRevision_)) {
-            guillemetBlock_ = block;
-            guillemetRevision_ = block.isValid() ? block.revision() : -1;
-            currentPairs_ = block.isValid() ? GuillemetMarkup::pairs(block.text())
-                                            : QList<GuillemetMarkup::Span>();
-        }
-        const int position = caret.positionInBlock();
-        const auto match = std::lower_bound(currentPairs_.cbegin(), currentPairs_.cend(), position,
-            [](const GuillemetMarkup::Span &span, int offset) { return span.close < offset; });
-        revealedOpen_ = match != currentPairs_.cend() && match->containsCaret(position) ? match->open : -1;
-        if (block == previous && revealedOpen_ == previousOpen) return;
-        if (previousOpen >= 0 && previous.isValid() && previous != block) rehighlightBlock(previous);
-        if (block.isValid() && (revealedOpen_ >= 0 || (block == previous && previousOpen >= 0)))
-            rehighlightBlock(block);
-    }
-
     const QTextCharFormat &writingFormat(ParagraphRole role, int level) const
     {
         if (role == ParagraphRole::DocumentTitle) return documentTitle_;
-        if (role == ParagraphRole::ChapterTitle && level >= 1 && level <= 4)
+        if (role == ParagraphRole::ChapterTitle && level >= 1 && level <= 5)
             return chapterTitles_[size_t(level - 1)];
         return body_;
     }
@@ -202,21 +197,22 @@ protected:
         // Qt extends highlighting to the next block when its predecessor's
         // state changes. Changing mode on line one restyles the whole file.
         setCurrentBlockState(model_.isGeneric() ? 1 : 0);
+        if (editor_->showManuscriptMarkup())
+            return;
         if (model_.isGeneric()) {
             const int line = currentBlock().blockNumber();
             const auto role = model_.paragraphRole(line);
-            const auto *layout = static_cast<CrumbLayout *>(document()->documentLayout());
-            auto format = writingFormat(role, model_.headingLevel(line));
-            if (role == ParagraphRole::TitleMarker) {
-                if (editor_->showManuscriptMarkup() && line != layout->activeLine) {
-                    // The viewport paints the repeated glyphs to the actual title width.
-                    format.setForeground(Qt::transparent);
-                    format.setFontLetterSpacing(1);
-                }
+            const int side = editor_->titleSpacingSide(currentBlock());
+            // Ordinary prose inherits the document font. Adding a display
+            // format to the whole paragraph makes Qt reshape it a second time
+            // after every keystroke, even when its appearance has not changed.
+            if (side >= 0 || role == ParagraphRole::DocumentTitle || role == ParagraphRole::ChapterTitle) {
+                auto style = writingFormat(role, model_.headingLevel(line));
+                if (side >= 0) style.setFontPointSize(qMax(1, editor_->titleSpacing().height[side]));
+                setFormat(0, text.size(), style);
             }
-            setFormat(0, text.size(), format);
-            applyGuillemets(text);
             underlineWebLinks(text);
+            applyGuillemets(text);
             return;
         }
         const auto &r = model_.record(currentBlock().blockNumber());
@@ -231,27 +227,42 @@ protected:
             setFormat(w.start, w.end - w.start, warning);
         }
         underlineWebLinks(text);
+        applyGuillemets(text);
     }
 
 private:
     void applyGuillemets(const QString &text)
     {
-        if (editor_->literalGuillemets()) return;
-        const auto caret = editor_->textCursor();
-        const int position = !editor_->virtualRows() && caret.block() == currentBlock()
-                           ? caret.positionInBlock() : -1;
-        for (const auto &span : GuillemetMarkup::pairs(text)) {
-            // The entire Generic paragraph has its writing/heading format at
-            // this stage. Preserve its size, weight and underline in italics.
-            auto italic = format(span.open);
-            italic.setFontItalic(true);
-            setFormat(span.open + 1, span.close - span.open - 1, italic);
-            if (editor_->showManuscriptMarkup() || span.containsCaret(position)) continue;
-            QTextCharFormat hidden;
-            hidden.setForeground(Qt::transparent);
-            hidden.setProperty(QTextFormat::FontPixelSize, 1);
-            hidden.setFontLetterSpacingType(QFont::PercentageSpacing);
-            hidden.setFontLetterSpacing(1);
+        if (!PrettyText::hasPresentation(text, model_.isGeneric(), editor_->literalGuillemets()))
+            return;
+        const auto parsed = PrettyText::analyze(text, model_.isGeneric(), editor_->literalGuillemets());
+        static const QString hiddenFamily = [] {
+            QFontDatabase::addApplicationFont(":/help/hidden-syntax.ttf");
+            return QStringLiteral("Crumb Writer Hidden Syntax");
+        }();
+        QTextCharFormat hidden;
+        hidden.setFontFamilies({ hiddenFamily });
+        hidden.setForeground(Qt::transparent);
+        hidden.setFontLetterSpacingType(QFont::AbsoluteSpacing);
+        hidden.setFontLetterSpacing(0);
+        if (parsed.horizontal) {
+            setFormat(0, text.size(), hidden);
+            return;
+        }
+        if (parsed.headingStyle)
+            setFormat(0, PrettyText::prefixSize(parsed.headingStyle), hidden);
+        for (int i = 0; i < parsed.source.size(); ++i) {
+            if (!parsed.styles[i])
+                continue;
+            const int pos = parsed.source[i];
+            auto style = format(pos);
+            if (parsed.styles[i] & PrettyText::Bold)
+                style.setFontWeight(QFont::Bold);
+            if (parsed.styles[i] & PrettyText::Italic)
+                style.setFontItalic(true);
+            setFormat(pos, 1, style);
+        }
+        for (const auto& span : parsed.spans) {
             setFormat(span.open, 1, hidden);
             setFormat(span.close, 1, hidden);
         }
@@ -273,13 +284,9 @@ private:
     }
 
     ManuscriptEditor *editor_;
-    QTextBlock guillemetBlock_;
-    int guillemetRevision_ = -1;
-    int revealedOpen_ = -1;
-    QList<GuillemetMarkup::Span> currentPairs_;
     CrumbModel &model_;
     QTextCharFormat header_, title_, body_, documentTitle_;
-    std::array<QTextCharFormat, 4> chapterTitles_;
+    std::array<QTextCharFormat, 5> chapterTitles_;
     QColor warningInk_;
     QSet<int> pending_;
     QTimer timer_;
@@ -298,8 +305,12 @@ ManuscriptEditor::ManuscriptEditor(QWidget *parent)
     setDocument(manuscript);
     model_ = std::make_unique<CrumbModel>(manuscript);
     layout->model = model_.get();
+    layout->editor = this;
     setObjectName(QStringLiteral("manuscript"));
     setFont(QFont(QStringLiteral("Serif"), 14));
+    writingFont_ = font();
+    rawFont_ = QFontDatabase::systemFont(QFontDatabase::FixedFont);
+    rawFont_.setPointSize(12);
     setTabChangesFocus(false);
     setLineWrapMode(WidgetWidth);
     setWordWrapMode(QTextOption::WrapAtWordBoundaryOrAnywhere);
@@ -308,8 +319,8 @@ ManuscriptEditor::ManuscriptEditor(QWidget *parent)
     document()->setDocumentMargin(8);
     highlighter_ = new CrumbHighlighter(this, *model_);
     connect(this, &QPlainTextEdit::cursorPositionChanged, this, [this]{ onCursorMoved(); });
-    model_->observe(this, [this](const CrumbChange &change) {
-        syncMarkerVisibility(change.firstLine, change.lastLine);
+    model_->observe(this, [this](const CrumbChange& change) {
+        document()->setProperty("crumbMode", !model_->isGeneric());
         if (change.textChanged && !editing_ && !replaying_) {
             editRun_ = EditRun::None;
             vi_->abandon();
@@ -360,10 +371,14 @@ void ManuscriptEditor::loadText(const QString &text)
 {
     QScopedValueRollback<bool> loading(loadingText_, true);
     QScopedValueRollback<bool> guard(editing_, true);
+    clearProposal();
+    suspendedLists_ = {};
+    typingMask_ = -1;
     editRun_ = EditRun::None;
     replayedAppend_ = nullptr;
     vi_->reset();
     pendingSpace_ = {};
+    deferredSpaces_.clear();
     declinedListParagraph_ = {};
     punctuation_->reset();
     clearVirtual();
@@ -372,10 +387,10 @@ void ManuscriptEditor::loadText(const QString &text)
     spellingHighlights_.clear();
     synonymHighlights_.clear();
     setExtraSelections({});
-    QString manuscript = normalizeInsertion(text);
-    const int trimmedRows = ManuscriptSpacing::trimBlankEnd(manuscript, false);
-    ManuscriptText::load(document(), manuscript);
-    model_->markOpened(trimmedRows);
+    ManuscriptText::load(document(), text);
+    model_->markOpened(0);
+    if (showManuscriptMarkup_ || !smartLists_ || !numberHeadings_)
+        rememberListContext();
     document()->setModified(false);
     openAtEnd();
     refreshBand();
@@ -437,39 +452,95 @@ QTextCursor ManuscriptEditor::visibleEnd() const
 
 void ManuscriptEditor::settleVisibleCursor()
 {
+    if (showManuscriptMarkup_ || editing_ || replaying_)
+        return;
     auto cursor = textCursor();
     auto visible = [this](int pos) {
-        const auto block = document()->findBlock(pos);
-        return block.isValid() && !block.isVisible() ? block.position() - 1 : pos;
+        auto b = document()->findBlock(pos);
+        if (!b.isValid())
+            return pos;
+        const auto line = b.text();
+        if (model_->isGeneric() && PrettyText::isRule(line))
+            return b.position();
+        const int prefix = model_->isGeneric() ? PrettyText::prefixSize(PrettyText::heading(line)) : 0;
+        int offset = qMax(prefix, pos - b.position());
+        if (!literalGuillemets_ && (line.contains(u'«') || line.contains(u'‹'))) {
+            const auto p = PrettyText::analyze(line, model_->isGeneric());
+            // Several opening delimiters can precede one visible character.
+            // A single caret move should skip all of them.
+            const int v = p.visibleOffset(offset);
+            if (v == 0 && !p.source.isEmpty())
+                offset = p.source.front();
+            else
+                while (offset < line.size() && (line[offset] == u'«' || line[offset] == u'‹')
+                    && !p.source.contains(offset))
+                    ++offset;
+        }
+        return b.position() + offset;
     };
-    const int anchor = visible(cursor.anchor()), position = visible(cursor.position());
-    if (anchor != cursor.anchor() || position != cursor.position()) {
-        cursor.setPosition(anchor);
-        cursor.setPosition(position, QTextCursor::KeepAnchor);
-        setTextCursor(cursor);
+    if (!cursor.hasSelection()) {
+        const int next = visible(cursor.position());
+        if (next != cursor.position()) {
+            cursor.setPosition(next);
+            setTextCursor(cursor);
+        }
     }
 }
 
 void ManuscriptEditor::setShowManuscriptMarkup(bool show)
 {
     if (showManuscriptMarkup_ == show) return;
+    if (show) rememberListContext();
+    const auto previous = textCursor();
+    const bool restoreRaw = show && !rawCaret_.isNull() && previous.position() == projectedCaret_
+        && previous.anchor() == projectedAnchor_ && document()->revision() == projectionRevision_;
+    const auto top = cursorForPosition(QPoint(0, 0));
+    const bool caretWasVisible = viewport()->rect().intersects(cursorRect(previous));
+    punctuation_->reset();
+    editRun_ = EditRun::None;
+    pendingSpace_ = {};
+    deferredSpaces_.clear();
+    clearProposal();
+    typingMask_ = -1;
+    vi_->cancel();
+    clearVirtual();
+    clearAlignment();
     showManuscriptMarkup_ = show;
-    syncMarkerVisibility(0, document()->blockCount() - 1);
-    settleVisibleCursor();
-    if (model_->isGeneric()) {
-        highlighter_->updateTypography();
-        highlighter_->updateGuillemetCaret();
-        highlighter_->rehighlight();
-        viewport()->update();
+    document()->setProperty("prettyRaw", show);
+    setFont(show ? rawFont_ : writingFont_);
+    highlighter_->updateTypography();
+    highlighter_->rehighlight();
+    refreshExtraSelections();
+    if (show) {
+        if (restoreRaw)
+            setTextCursor(rawCaret_);
+        rawCaret_ = {};
+    } else {
+        settleVisibleCursor();
+        rawCaret_ = previous;
+        projectedAnchor_ = textCursor().anchor();
+        projectedCaret_ = textCursor().position();
+        projectionRevision_ = document()->revision();
     }
+    if (isVisible()) {
+        blockBoundingRect(top.block());
+        const auto row = top.block().layout()->lineForTextPosition(top.positionInBlock());
+        if (row.isValid())
+            verticalScrollBar()->setValue(top.block().firstLineNumber() + row.lineNumber());
+        if (caretWasVisible)
+            ensureCursorVisible();
+    }
+    viewport()->update();
+    if (onMarkupVisibilityChanged)
+        onMarkupVisibilityChanged();
 }
 
 void ManuscriptEditor::setLiteralGuillemets(bool enabled)
 {
     if (literalGuillemets_ == enabled) return;
     literalGuillemets_ = enabled;
-    if (model_->isGeneric()) {
-        highlighter_->updateGuillemetCaret();
+    document()->setProperty("prettyLiteral", enabled);
+    {
         highlighter_->rehighlight();
         if (onLiteralGuillemetsChanged) onLiteralGuillemetsChanged();
     }
@@ -477,7 +548,8 @@ void ManuscriptEditor::setLiteralGuillemets(bool enabled)
 
 void ManuscriptEditor::finishTyping()
 {
-    if (editing_) return;
+    if (editing_ || showManuscriptMarkup_)
+        return;
     const auto previous = editRun_;
     editRun_ = EditRun::None;
     if (!punctuation_->pending()) return;
@@ -500,10 +572,14 @@ void ManuscriptEditor::onCursorMoved()
 {
     settleVisibleCursor();
     if (!editing_ && !replaying_) {
+        typingMask_ = -1;
+        if (proposalBlock_.isValid() && textCursor().block() != proposalBlock_) {
+            declinedListParagraph_ = proposalBlock_;
+            clearProposal();
+        }
         vi_->abandon();
         finishTyping();
-        if (!pendingSpace_.isNull() && !insidePendingSpaces(textCursor().position()))
-            trimPending();
+        settleSpacesAt(textCursor(), true);
         clearVirtual();
     }
     if (!editing_) model_->confirmMarkerOutside(rows_ ? -1 : textCursor().blockNumber());
@@ -516,7 +592,6 @@ void ManuscriptEditor::refreshBand()
     const int line = !rows_ && (model_->isGeneric() || model_->record(n).valid) ? n : -1;
     if (highlighter_) {
         highlighter_->setActiveLine(line);
-        highlighter_->updateGuillemetCaret();
     }
     if (activeLine_ != line) {
         activeLine_ = line;
@@ -542,8 +617,7 @@ void ManuscriptEditor::selectRange(int anchor, int position, bool center)
     auto cursor = at(anchor);
     cursor.setPosition(clampPosition(position), QTextCursor::KeepAnchor);
     finishTyping();
-    if (!pendingSpace_.isNull() && !insidePendingSpaces(cursor.position()))
-        trimPending();
+    settleSpacesAt(cursor, true);
     clearVirtual();
     clearAlignment();
     setTextCursor(cursor);
@@ -558,22 +632,27 @@ void ManuscriptEditor::selectMatch(int start, int end)
     selectRange(end, start, true);
 }
 
+void ManuscriptEditor::refreshExtraSelections()
+{
+    setExtraSelections(showManuscriptMarkup_ ? searchHighlights_ : synonymHighlights_ + spellingHighlights_ + searchHighlights_);
+}
+
 void ManuscriptEditor::setSearchHighlights(const QList<QTextEdit::ExtraSelection> &ranges)
 {
     searchHighlights_ = ranges;
-    setExtraSelections(synonymHighlights_ + spellingHighlights_ + searchHighlights_);
+    refreshExtraSelections();
 }
 
 void ManuscriptEditor::setSpellingHighlights(const QList<QTextEdit::ExtraSelection> &ranges)
 {
     spellingHighlights_ = ranges;
-    setExtraSelections(synonymHighlights_ + spellingHighlights_ + searchHighlights_);
+    refreshExtraSelections();
 }
 
 void ManuscriptEditor::setSynonymHighlights(const QList<QTextEdit::ExtraSelection> &ranges)
 {
     synonymHighlights_ = ranges;
-    setExtraSelections(synonymHighlights_ + spellingHighlights_ + searchHighlights_);
+    refreshExtraSelections();
 }
 
 // Qt owns this marker in the same transaction as the appended text. A joined
@@ -632,9 +711,11 @@ private:
 void ManuscriptEditor::replayEdit(bool forward)
 {
     QScopedValueRollback<bool> guard(replaying_, true);
+    clearProposal();
     editRun_ = EditRun::None;
     punctuation_->reset();
     pendingSpace_ = {};
+    deferredSpaces_.clear();
     clearVirtual();
     clearAlignment();
     replayedAppend_ = nullptr;
@@ -677,9 +758,14 @@ void ManuscriptEditor::appendCrumb(const QString &genre)
         // A final LF terminates the last physical paragraph. Keep it after
         // the appended paragraph, including when the last paragraph is blank.
         if (!document()->isEmpty()) {
-            const QString prefix = GenericList::nextPrefix(c.block());
+            const QString prefix = smartLists_ && !showManuscriptMarkup_ ? GenericList::nextPrefix(c.block()) : QString();
+            const auto members = GenericList::beforeEdit(c, QStringLiteral("\n"), !prefix.isEmpty());
             ManuscriptText::insert(c, QStringLiteral("\n"));
-            insertListPrefix(c, prefix);
+            if (!prefix.isEmpty()) {
+                setProposal(c.block(), prefix);
+                proposalInsertedBlock_ = true;
+                priorList_ = members;
+            }
         }
     } else {
         while (c.atBlockStart() && c.blockNumber() > 0)
@@ -763,7 +849,9 @@ void ManuscriptEditor::deleteCrumb()
     cursor.setPosition(end, QTextCursor::KeepAnchor);
     const QString removed = removedSelection(cursor);
     cursor.beginEditBlock();
+    const auto members = GenericList::beforeEdit(cursor, {}, generic && smartLists_ && !showManuscriptMarkup_);
     replaceAt(cursor, {}, Input::Replacement);
+    GenericList::recalculate(document(), members, numberHeadings_);
     cursor.endEditBlock();
     if (cursor.atEnd())
         cursor = writingEnd();
@@ -802,9 +890,7 @@ bool ManuscriptEditor::moveByControlKey(int key, bool extend)
         const int step = right ? 1 : -1;
         for (int pos = from + step; right ? pos <= to : pos >= to; pos += step) {
             for (const int dash : {pos - 1, pos}) {
-                if (dash > 0 && document()->characterAt(dash) == QChar(0x2014) &&
-                    document()->characterAt(dash - 1).isLetterOrNumber() &&
-                    document()->characterAt(dash + 1).isLetterOrNumber()) {
+                if (dash >= 0 && document()->characterAt(dash) == QChar(0x2014)) {
                     moveTo(pos, extend);
                     return true;
                 }
@@ -898,7 +984,9 @@ void ManuscriptEditor::changeEvent(QEvent *event)
 
 QVariant ManuscriptEditor::inputMethodQuery(Qt::InputMethodQuery query) const
 {
-    if (query == Qt::ImFont && highlighter_ && model_->isGeneric()) {
+    if (query == Qt::ImCursorRectangle && !showManuscriptMarkup_ && textCursor().block() == proposalBlock_ && !proposal_.isEmpty())
+        return cursorRect().translated(fontMetrics().horizontalAdvance(proposal_), 0);
+    if (query == Qt::ImFont && !showManuscriptMarkup_ && highlighter_ && model_->isGeneric()) {
         const auto role = model_->paragraphRole(textCursor().blockNumber());
         return highlighter_->writingFormat(role, model_->headingLevel(textCursor().blockNumber())).font();
     }
@@ -907,10 +995,58 @@ QVariant ManuscriptEditor::inputMethodQuery(Qt::InputMethodQuery query) const
 
 void ManuscriptEditor::startViSelection()
 {
-    vi_->start();
+    if (!showManuscriptMarkup_)
+        vi_->start();
 }
 
 bool ManuscriptEditor::viSelectionActive() const
 {
     return vi_->active();
+}
+
+void ManuscriptEditor::setViewFonts(const QFont& writing, const QFont& raw)
+{
+    writingFont_ = writing;
+    rawFont_ = raw;
+    const auto& current = showManuscriptMarkup_ ? rawFont_ : writingFont_;
+    if (font() != current)
+        setFont(current);
+}
+
+int ManuscriptEditor::titleSpacingSide(const QTextBlock& block) const
+{
+    if (!block.isValid() || !model_ || !model_->isGeneric()) return -1;
+    const int line = block.blockNumber();
+    if (model_->headingLevel(line)) return -1;
+    const bool before = block.next().isValid() && model_->headingLevel(line + 1);
+    const bool after = line > 0 && model_->headingLevel(line - 1);
+    if (!before && !after) return -1;
+    const auto format = block.blockFormat();
+    if (format.hasProperty(TitleSpacing::blockSideProperty)) {
+        const int side = format.intProperty(TitleSpacing::blockSideProperty);
+        if ((before && side == TitleSpacing::BlankBefore) || (after && side == TitleSpacing::BlankAfter)) return side;
+    }
+    return block.length() == 1 ? (before ? TitleSpacing::BlankBefore : TitleSpacing::BlankAfter) : -1;
+}
+
+void ManuscriptEditor::rememberSpacingLine(const QTextCursor& cursor)
+{
+    if (cursor.hasSelection() || cursor.block().length() != 1) return;
+    const int side = titleSpacingSide(cursor.block());
+    if (side < 0) return;
+    auto format = cursor.blockFormat();
+    if (format.hasProperty(TitleSpacing::blockSideProperty)) return;
+    format.setProperty(TitleSpacing::blockSideProperty, side);
+    QTextCursor mark(cursor);
+    mark.setBlockFormat(format);
+}
+
+void ManuscriptEditor::setTitleSpacing(const TitleSpacing& value)
+{
+    if (value == spacing_)
+        return;
+    spacing_ = value;
+    if (highlighter_) highlighter_->rehighlight();
+    document()->documentLayout()->update();
+    viewport()->update();
 }

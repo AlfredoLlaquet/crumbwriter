@@ -1,3 +1,5 @@
+#include "formatcompanion.h"
+#include <QLockFile>
 #include "storage.h"
 #include "draft.h"
 #include "documentstore.h"
@@ -15,6 +17,8 @@ extern "C" {
 #include <QMetaObject>
 #include <QThreadPool>
 #include <QTimer>
+#include <QDeadlineTimer>
+#include <climits>
 
 #include <algorithm>
 #include <deque>
@@ -26,45 +30,9 @@ namespace {
 // history and live paragraph marks must survive even frequent autosaves.
 QByteArray manuscriptBytes(const QString &snapshot, int provisionalMarker, bool literalGuillemets)
 {
-    QString manuscript = ManuscriptSpacing::normalizeInsertion(snapshot, false);
-    qsizetype signatures = 0;
-    while (signatures < manuscript.size() && manuscript.at(signatures) == QChar::ByteOrderMark)
-        ++signatures;
-    if (signatures) manuscript.remove(0, signatures);
-    ManuscriptSpacing::trimBlankEnd(manuscript, true);
-    if (manuscript.isEmpty()) return {};
-    const QStringView text(manuscript);
-    const auto firstLine = text.left(text.indexOf(u'\n'));
-    if (firstLine.contains(QStringLiteral("//"))) {
-        CwCrumb first{};
-        cw_crumb_parse(firstLine.toUtf8().constData(), true, &first);
-        const bool generic = first.record_start == 0;
-        cw_crumb_clear(&first);
-        if (!generic) return manuscript.toUtf8();
-    }
-    QString output;
-    qsizetype copied = 0;
-    QStringView previous;
-    int lineNumber = 0;
-    for (qsizetype start = 0; start < text.size(); ++lineNumber) {
-        const auto end = text.indexOf(u'\n', start);
-        const auto line = text.mid(start, end - start);
-        if (lineNumber != provisionalMarker &&
-            GenericParagraph::markerAllowed(lineNumber - 1, GenericParagraph::markerLevel(line)) &&
-            GenericParagraph::canHaveMarker(previous)) {
-            const auto length = GenericParagraph::markerLength(previous, literalGuillemets);
-            if (length != line.size()) {
-                output += text.mid(copied, start - copied);
-                output += QString(length, line.front());
-                copied = end;
-            }
-        }
-        previous = line;
-        start = end + 1;
-    }
-    if (!copied) return manuscript.toUtf8();
-    output += text.mid(copied);
-    return output.toUtf8();
+    Q_UNUSED(provisionalMarker);
+    Q_UNUSED(literalGuillemets);
+    return snapshot.toUtf8();
 }
 
 enum class Operation { Save, SaveAs, Draft, Discard };
@@ -76,12 +44,14 @@ struct Request {
     bool backup = false;
     bool automatic = false;
     std::shared_ptr<const CwTargetStamp> stamp = {};
+    DocumentStore::FormatState format = {};
 };
 
 struct Result {
     bool ok = false;
     bool canceled = false;
     bool recovered = false;
+    bool companionsPublished = false;
     QString error;
     QString path;
     QString backup;
@@ -146,24 +116,47 @@ public:
             result.error = QStringLiteral("The manuscript contains a NUL or an invalid Unicode character.");
         } else {
             const QByteArray utf8 = manuscriptBytes(snapshot, provisionalMarker, literalGuillemets);
+            const QString source = localPath(cw_file_path(file));
+            const bool copying = request.operation == Operation::SaveAs
+                && !ManuscriptPath::same(source, request.destination);
+            const QString target = copying ? request.destination : source;
+            const bool named = request.operation != Operation::Draft && !target.isEmpty() && !request.format.spacing.isEmpty();
+            // An error before the C writer runs must leave the session attached
+            // to its source, including its original startup backup and draft.
+            result.path = source;
+            result.backup = localPath(cw_file_backup_path(file));
+            result.draft = localPath(draft);
+            std::unique_ptr<QLockFile> lock;
+            bool transaction = false;
+            if (named) {
+                lock = std::make_unique<QLockFile>(target + ".fmt-write.lock");
+                if (!lock->tryLock(0)) {
+                    result.error = QObject::tr("Another save is writing %1.").arg(target);
+                    return result;
+                }
+                if (!FormatCompanion::finish(target, &result.error)) return result;
+                const QFileInfo format(target + ".fmt");
+                transaction = copying || request.format.legacy || (!format.exists() && !format.isSymLink());
+                if (transaction) {
+                    if (!FormatCompanion::canCarry(source, request.format.companions, copying, &result.error)
+                        || !FormatCompanion::stage(target, utf8, request.format.spacing,
+                            request.format.companions, copying, &result.error)) return result;
+                }
+            }
+            // Adopt a Save As destination only after all of its files are recoverable.
+            std::unique_ptr<CwFile, decltype(&cw_file_free)> copy(nullptr, cw_file_free);
             switch (request.operation) {
             case Operation::Save:
                 result.ok = cw_file_save_guarded(file, utf8.constData(), gate, &error);
                 break;
             case Operation::SaveAs: {
-                const QString source = localPath(cw_file_path(file));
-                if (ManuscriptPath::same(source, request.destination)) {
+                if (!copying) {
                     result.ok = cw_file_save_guarded(file, utf8.constData(), gate, &error);
                 } else {
                     const QByteArray name = diskPath(request.destination);
-                    CwFile *copy = cw_file_save_as_guarded(file, name.constData(), utf8.constData(),
-                                                          request.backup, request.stamp.get(),
-                                                          gate, &error);
-                    if (copy) {
-                        cw_file_free(file);
-                        file = copy;
-                        result.ok = true;
-                    }
+                    copy.reset(cw_file_save_as_guarded(file, name.constData(), utf8.constData(),
+                                                       request.backup, request.stamp.get(), gate, &error));
+                    result.ok = bool(copy);
                 }
                 break;
             }
@@ -174,6 +167,17 @@ public:
                 break;
             }
 
+            if (transaction) {
+                if (result.ok)
+                    result.ok = FormatCompanion::finish(target, &result.error);
+                else
+                    QFile::remove(target + ".fmt-pending"); // The guarded writer refused publication.
+            }
+            result.companionsPublished = result.ok && transaction;
+            if (result.ok && copy) {
+                cw_file_free(file);
+                file = copy.release();
+            }
             if (result.ok && request.operation != Operation::Draft) {
                 cw_draft_remove(&draft);
             } else if (error) {
@@ -204,6 +208,10 @@ public:
         workers.setMaxThreadCount(1);
         timer.setSingleShot(true);
         QObject::connect(&timer, &QTimer::timeout, owner, [this] {
+            if (!nextSave.hasExpired()) {
+                timer.start(int(qMin<qint64>(INT_MAX, nextSave.remainingTime())));
+                return;
+            }
             autoDue = true;
             pump();
         });
@@ -218,17 +226,18 @@ public:
 
     DocumentStore *owner;
     QTimer timer;
+    QDeadlineTimer nextSave;
     QThreadPool workers;
     DiskDocument disk;
     std::shared_ptr<CwWriteGate> gate;
-    std::function<QString()> snapshotProvider;
+    std::function<QStringList()> snapshotProvider;
     std::function<int()> provisionalMarker;
     std::function<bool()> literalGuillemets;
     QString name, backup, draft, message;
     quint64 revision = 0;
     quint64 savedRevision = 0;
     quint64 draftRevision = 0;
-    int interval = 1;
+    int interval = 300;
     bool live = true;
     bool manuscriptFailed = false;
     bool autoDue = false;
@@ -276,8 +285,10 @@ public:
     {
         if (!live || closing != Closing::No || !dirty() || timer.isActive() || autoDue)
             return;
-        if ((!name.isEmpty() && !manuscriptFailed) || draftRevision != revision)
-            timer.start(interval * 1000);
+        if ((!name.isEmpty() && !manuscriptFailed) || draftRevision != revision) {
+            nextSave = QDeadlineTimer(qint64(interval) * 1000);
+            timer.start(int(qMin<qint64>(INT_MAX, nextSave.remainingTime())));
+        }
     }
 
     void needName()
@@ -297,7 +308,7 @@ public:
         }, Qt::QueuedConnection);
     }
 
-    void dispatch(const Request &request)
+    void dispatch(Request request)
     {
         const bool writing = request.operation != Operation::Discard;
         if (writing && !snapshotProvider) {
@@ -309,12 +320,15 @@ public:
             return;
         }
         const quint64 captured = revision;
-        // Qt's implicitly shared string can be read by the worker. Its UTF-8
-        // conversion, normalization, conflict check, fsync and rename all run there.
-        const QString snapshot = writing ? snapshotProvider() : QString();
+        // The parsed model already owns the exact UTF-16 for each paragraph.
+        // Capture their shared strings and the matching metadata on the GUI
+        // thread. Joining, validating and encoding belong to the save worker.
+        const QStringList snapshot = writing ? snapshotProvider() : QStringList();
         const int pendingMarker = writing && provisionalMarker ? provisionalMarker() : -1;
         const bool literalQuotes = writing && literalGuillemets && literalGuillemets();
         const QByteArray metadata = writing && owner->captureMetadata ? owner->captureMetadata() : QByteArray();
+        if (writing && owner->captureFormat)
+            request.format = owner->captureFormat();
         const bool needRecovery = dirty() || request.operation == Operation::Save;
         auto writingGate = std::make_shared<CwWriteGate>();
         gate = writingGate;
@@ -323,7 +337,8 @@ public:
                   request.operation == Operation::Draft ? QStringLiteral("Saving recovery draft") :
                                                          QStringLiteral("Saving");
         workers.start([this, request, snapshot, pendingMarker, literalQuotes, captured, metadata, writingGate, needRecovery] {
-            Result result = disk.perform(request, snapshot, pendingMarker, literalQuotes, needRecovery, writingGate.get());
+            const auto text = snapshot.size() == 1 ? snapshot.first() : snapshot.join(u'\n');
+            Result result = disk.perform(request, text, pendingMarker, literalQuotes, needRecovery, writingGate.get());
             QMetaObject::invokeMethod(owner, [this, request, captured, metadata, result = std::move(result)] {
                 completed(request, captured, result, metadata);
             }, Qt::QueuedConnection);
@@ -414,6 +429,8 @@ public:
         }
         const QString publishedPath = result.recovered || (result.ok && request.operation == Operation::Draft)
                                     ? result.draft : result.ok ? result.path : QString();
+        if (result.companionsPublished && owner->onFormatPublished)
+            owner->onFormatPublished(name, request.format);
         if (oldName != name && owner->onPathChanged)
             owner->onPathChanged(oldName, name);
         if (!publishedPath.isEmpty() && owner->onPublished)
@@ -440,14 +457,14 @@ public:
 DocumentStore::DocumentStore(QObject *parent) : QObject(parent), state(std::make_unique<State>(this)) {}
 DocumentStore::~DocumentStore() = default;
 
-bool DocumentStore::load(const QString &path, bool backup, bool recovery, QString *text, QString *error)
+bool DocumentStore::load(const QString &path, bool backup, bool recovery, QString *text, QString *error, const QString& encoding)
 {
     if (!state->canOpen(error))
         return false;
     char *contents = nullptr;
     GError *failure = nullptr;
     const QByteArray filename = diskPath(path);
-    CwFile *file = cw_file_open(filename.constData(), backup, &contents, &failure);
+    CwFile *file = cw_file_open_encoded(filename.constData(), backup, encoding.toLatin1().constData(), &contents, &failure);
     if (!file) {
         const QString message = takeError(failure);
         if (error)
@@ -469,9 +486,9 @@ bool DocumentStore::load(const QString &path, bool backup, bool recovery, QStrin
     return true;
 }
 
-bool DocumentStore::open(const QString &path, bool backup, QString *text, QString *error)
+bool DocumentStore::open(const QString &path, bool backup, QString *text, QString *error, const QString& encoding)
 {
-    return load(path, backup, false, text, error);
+    return load(path, backup, false, text, error, encoding);
 }
 
 bool DocumentStore::openDraft(const QString &draftPath, QString *text, QString *error)
@@ -494,9 +511,19 @@ void DocumentStore::setSnapshotProvider(std::function<QString()> provider,
                                         std::function<int()> provisionalMarker,
                                         std::function<bool()> literalGuillemets)
 {
-    state->snapshotProvider = std::move(provider);
+    if (provider)
+        state->snapshotProvider = [whole = std::move(provider)] { return QStringList{whole()}; };
+    else
+        state->snapshotProvider = {};
     state->provisionalMarker = std::move(provisionalMarker);
     state->literalGuillemets = std::move(literalGuillemets);
+}
+
+void DocumentStore::setParagraphSnapshotProvider(std::function<QStringList()> provider)
+{
+    state->snapshotProvider = std::move(provider);
+    state->provisionalMarker = {};
+    state->literalGuillemets = {};
 }
 
 void DocumentStore::markEdited()
@@ -513,7 +540,7 @@ void DocumentStore::markEdited()
 
 void DocumentStore::configureLiveSave(bool live, int seconds)
 {
-    seconds = std::clamp(seconds, 1, 30);
+    seconds = qMax(seconds, 1);
     if (live == state->live && seconds == state->interval)
         return;
     state->live = live;

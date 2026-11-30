@@ -1,4 +1,6 @@
 #include "documentformats.h"
+#include "prettytext.h"
+#include <QXmlStreamReader>
 #include <QBuffer>
 #include <QDomDocument>
 #include <QtEndian>
@@ -13,6 +15,37 @@
 #include <archive_entry.h>
 
 namespace DocumentFormats {
+// QDomDocument on Qt 6.4 discards whitespace-only nodes, including a space
+// between adjacent emphasized words and w:t elements with xml:space="preserve".
+bool readFormattedXml(const QByteArray& data, QDomDocument& doc)
+{
+    QXmlStreamReader reader(data);
+    reader.setNamespaceProcessing(false);
+    QDomNode parent = doc;
+    while (!reader.atEnd()) {
+        switch (reader.readNext()) {
+        case QXmlStreamReader::StartElement: {
+            auto element = doc.createElement(reader.qualifiedName().toString());
+            if (parent.isNull())
+                parent = doc;
+            for (const auto& a : reader.attributes())
+                element.setAttribute(a.qualifiedName().toString(), a.value().toString());
+            parent = parent.appendChild(element);
+            break;
+        }
+        case QXmlStreamReader::EndElement:
+            parent = parent.parentNode();
+            break;
+        case QXmlStreamReader::Characters:
+            if (!parent.isNull() && !parent.isDocument())
+                parent.appendChild(doc.createTextNode(reader.text().toString()));
+            break;
+        default: break;
+        }
+    }
+    return !reader.hasError() && !doc.documentElement().isNull();
+}
+
 namespace {
 using Parts = QMap<QString, QByteArray>;
 const QString wordNs = QStringLiteral("http://schemas.openxmlformats.org/wordprocessingml/2006/main");
@@ -155,44 +188,87 @@ void visit(const QDomElement &node, const std::function<void(const QDomElement &
 QDomDocument parse(const QByteArray &data, QString *error)
 {
     QDomDocument doc;
-    if (!data.isEmpty() && !doc.setContent(data)) *error = QObject::tr("Invalid XML in the Office document.");
+    if (!data.isEmpty() && !readFormattedXml(data, doc)) *error = QObject::tr("Invalid XML in the Office document.");
     return doc;
 }
 
 struct OfficeStyles {
     QHash<QString, int> heading;
-    QSet<QString> italics, bulletLists;
+    QSet<QString> italics, boldStyles, bulletLists, ruleStyles;
     QHash<QString, QString> listDefinitions;
+    QHash<QString, QString> parents;
+    QSet<QString> plainWeight, plainSlant;
     QHash<QString, int> counters;
 };
 
-void wordText(const QDomElement &p, QTextCursor &cursor, bool italic = false)
+// A generated Crumb record style describes its header or title, which the
+// writing view supplies independently of explicit Pretty Text emphasis.
+bool recordStyle(const QString& name)
+{
+    return name == "CrumbRecordHeader" || name == "CrumbRecordTitle";
+}
+
+void applyCharacterStyle(QString name, const OfficeStyles& styles, bool& italic, bool& bold)
+{
+    QSet<QString> seen;
+    bool foundBold = false, foundItalic = false;
+    while (!name.isEmpty() && !seen.contains(name) && !recordStyle(name)) {
+        seen.insert(name);
+        if (!foundBold && (styles.boldStyles.contains(name) || styles.plainWeight.contains(name))) {
+            foundBold = true;
+            bold = styles.boldStyles.contains(name);
+        }
+        if (!foundItalic && (styles.italics.contains(name) || styles.plainSlant.contains(name))) {
+            foundItalic = true;
+            italic = styles.italics.contains(name);
+        }
+        name = styles.parents.value(name);
+    }
+}
+
+bool enabledWordProperty(const QDomElement& element)
+{
+    const auto value = attr(element, "val").toLower();
+    return value != "0" && value != "false" && value != "off";
+}
+
+void wordText(const QDomElement& p, QTextCursor& cursor, const OfficeStyles& styles, bool italic = false, bool bold = false)
 {
     const auto tag = local(p);
     if (tag == "del" || tag == "pPr" || tag == "drawing" || tag == "instrText") return;
     if (tag == "r") {
-        const auto i = child(child(p, "rPr"), "i");
-        if (!i.isNull()) italic = attr(i, "val") != "0" && attr(i, "val") != "false";
+        const auto properties = child(p, "rPr");
+        applyCharacterStyle(attr(child(properties, "rStyle"), "val"), styles, italic, bold);
+        const auto i = child(properties, "i");
+        const auto b = child(properties, "b");
+        if (!b.isNull()) bold = enabledWordProperty(b);
+        if (!i.isNull()) italic = enabledWordProperty(i);
     }
     QTextCharFormat fmt;
     fmt.setFontItalic(italic);
+    fmt.setFontWeight(bold ? QFont::Bold : QFont::Normal);
     if (tag == "t") { cursor.insertText(p.text(), fmt); return; }
-    if (tag == "tab" || tag == "br") { cursor.insertText(" ", fmt); return; }
-    for (auto e = p.firstChildElement(); !e.isNull(); e = e.nextSiblingElement()) wordText(e, cursor, italic);
+    if (tag == "tab" || tag == "br") { cursor.insertText(tag == "tab" ? "\t" : " ", fmt); return; }
+    for (auto e = p.firstChildElement(); !e.isNull(); e = e.nextSiblingElement())
+        wordText(e, cursor, styles, italic, bold);
 }
 
-void odtText(const QDomElement &parent, QTextCursor &cursor, const OfficeStyles &styles, bool italic = false)
+void odtText(const QDomElement& parent, QTextCursor& cursor, const OfficeStyles& styles, bool italic = false,
+    bool bold = false)
 {
-    italic |= styles.italics.contains(attr(parent, "style-name"));
+    if (local(parent) == "span")
+        applyCharacterStyle(attr(parent, "style-name"), styles, italic, bold);
     QTextCharFormat fmt;
     fmt.setFontItalic(italic);
+    fmt.setFontWeight(bold ? QFont::Bold : QFont::Normal);
     for (auto n = parent.firstChild(); !n.isNull(); n = n.nextSibling()) {
         if (n.isText()) { cursor.insertText(n.nodeValue(), fmt); continue; }
         const auto e = n.toElement();
         const auto tag = local(e);
         if (tag == "s") cursor.insertText(QString(qBound(1, attr(e,"c").toInt(), 65536), u' '), fmt);
-        else if (tag == "tab" || tag == "line-break") cursor.insertText(" ", fmt);
-        else if (tag != "annotation" && tag != "note" && tag != "frame") odtText(e, cursor, styles, italic);
+        else if (tag == "tab" || tag == "line-break") cursor.insertText(tag == "tab" ? "\t" : " ", fmt);
+        else if (tag != "annotation" && tag != "note" && tag != "frame")
+            odtText(e, cursor, styles, italic, bold);
     }
 }
 
@@ -224,13 +300,21 @@ void paragraphs(const QDomElement &node, bool odt, OfficeStyles &styles, QTextCu
     first = false;
     QTextBlockFormat fmt;
     QString prefix = odtPrefix;
+    bool border = false;
     if (odt) {
         int level = attr(node, "outline-level").toInt();
         if (!level) level = styles.heading.value(attr(node, "style-name"));
+        if (attr(node, "style-name") == "CrumbMainTitle")
+            fmt.setProperty(MainTitleProperty, true);
+        border = styles.ruleStyles.contains(attr(node, "style-name"));
         fmt.setHeadingLevel(qBound(0, level, 6));
     } else {
         const auto properties = child(node, "pPr");
         const QString style = attr(child(properties, "pStyle"), "val");
+        if (style == "Title")
+            fmt.setProperty(MainTitleProperty, true);
+        const auto bottom = child(child(properties, "pBdr"), "bottom");
+        border = !bottom.isNull() && attr(bottom, "val") != "nil" && attr(bottom, "val") != "none";
         int heading = styles.heading.value(style);
         if (!styles.heading.contains(style) && style.compare("Title", Qt::CaseInsensitive) == 0) heading = 1;
         static const QRegularExpression levelPattern("^Heading\\s*([1-9])$", QRegularExpression::CaseInsensitiveOption);
@@ -252,7 +336,12 @@ void paragraphs(const QDomElement &node, bool odt, OfficeStyles &styles, QTextCu
     cursor.setBlockFormat(fmt);
     if (!prefix.isEmpty()) cursor.insertText(prefix, QTextCharFormat());
     if (odt) odtText(node, cursor, styles);
-    else wordText(node, cursor);
+    else wordText(node, cursor, styles);
+    if (border && cursor.block().text().trimmed().isEmpty()) {
+        fmt.setProperty(QTextFormat::BlockTrailingHorizontalRulerWidth,
+            QVariant::fromValue(QTextLength(QTextLength::PercentageLength, 100)));
+        cursor.setBlockFormat(fmt);
+    }
 }
 
 void property(QXmlStreamWriter &xml, const QString &tag, const QString &value)
@@ -278,10 +367,27 @@ QString fromOffice(const QString &path, bool odt, QString *error)
         if (tag == "style") {
             if (odt) {
                 const QString name = attr(e, "name");
-                if (attr(child(e, "text-properties"), "font-style") == "italic") styles.italics.insert(name);
+                const auto properties = child(e, "text-properties");
+                const auto weight = attr(properties, "font-weight");
+                const auto slant = attr(properties, "font-style");
+                if (!weight.isEmpty())
+                    (weight == "bold" || weight.toInt() >= 700 ? styles.boldStyles : styles.plainWeight).insert(name);
+                if (!slant.isEmpty())
+                    (slant == "italic" || slant == "oblique" ? styles.italics : styles.plainSlant).insert(name);
+                styles.parents.insert(name, attr(e, "parent-style-name"));
+                const auto border = attr(child(e, "paragraph-properties"), "border-bottom");
+                if (!border.isEmpty() && border != "none") styles.ruleStyles.insert(name);
                 const auto level = attr(e, "default-outline-level").toInt();
                 if (level) styles.heading[name] = level;
             } else {
+                const auto id = attr(e, "styleId");
+                const auto props = child(e, "rPr");
+                const auto weight = child(props, "b"), slant = child(props, "i");
+                if (!weight.isNull())
+                    (enabledWordProperty(weight) ? styles.boldStyles : styles.plainWeight).insert(id);
+                if (!slant.isNull())
+                    (enabledWordProperty(slant) ? styles.italics : styles.plainSlant).insert(id);
+                styles.parents.insert(id, attr(child(e, "basedOn"), "val"));
                 const auto outline = child(child(e, "pPr"), "outlineLvl");
                 if (!outline.isNull()) styles.heading[attr(e, "styleId")] = wordHeadingLevel(outline);
             }
@@ -315,10 +421,32 @@ bool writeDocx(QIODevice *target, const QTextDocument &document, QString *error)
     for (auto block = document.begin(); block.isValid(); block = block.next()) {
         xml.writeStartElement("w:p");
         const int level = block.blockFormat().headingLevel();
-        if (level) {
+        if (block.blockFormat().hasProperty(QTextFormat::BlockTrailingHorizontalRulerWidth)) {
             xml.writeStartElement("w:pPr");
-            property(xml, "pStyle", "Heading" + QString::number(level));
+            xml.writeStartElement("w:pBdr");
+            // Word joins equal paragraph borders. "between" keeps stacked
+            // Pretty Text rules visible as separate lines.
+            for (const auto* edge : {"w:bottom", "w:between"}) {
+                xml.writeEmptyElement(edge);
+                xml.writeAttribute("w:val", "single");
+                xml.writeAttribute("w:sz", "6");
+                xml.writeAttribute("w:color", "auto");
+            }
+            xml.writeEndElement();
+            xml.writeEndElement();
+        } else if (block.blockFormat().lineHeightType() == QTextBlockFormat::FixedHeight) {
+            xml.writeStartElement("w:pPr");
             xml.writeEmptyElement("w:spacing");
+            xml.writeAttribute("w:line", QString::number(qRound(block.blockFormat().lineHeight()*15)));
+            xml.writeAttribute("w:lineRule", "exact");
+            xml.writeEndElement();
+        } else if (level) {
+            xml.writeStartElement("w:pPr");
+            property(xml, "pStyle",
+                block.blockFormat().boolProperty(MainTitleProperty) ? QStringLiteral("Title")
+                                                                    : "Heading" + QString::number(level));
+            xml.writeEmptyElement("w:spacing");
+            xml.writeAttribute("w:after", QString::number(qRound(block.blockFormat().bottomMargin() * 15)));
             xml.writeAttribute("w:before", QString::number(qRound(block.blockFormat().topMargin() * 15)));
             xml.writeEndElement();
         }
@@ -328,16 +456,26 @@ bool writeDocx(QIODevice *target, const QTextDocument &document, QString *error)
             const auto font = run.charFormat().font().resolve(document.defaultFont());
             xml.writeStartElement("w:r");
             xml.writeStartElement("w:rPr");
+            const int record = run.charFormat().intProperty(RecordEmphasisProperty);
+            const int emphasis = run.charFormat().intProperty(ExplicitEmphasisProperty);
+            if (record) property(xml, "rStyle", record == PrettyText::Bold ? "CrumbRecordTitle" : "CrumbRecordHeader");
             xml.writeEmptyElement("w:rFonts");
             for (const auto *attribute : {"w:ascii", "w:hAnsi", "w:eastAsia", "w:cs"}) xml.writeAttribute(attribute, font.family());
-            if (font.bold()) xml.writeEmptyElement("w:b");
-            if (font.italic()) xml.writeEmptyElement("w:i");
+            if (emphasis & PrettyText::Bold) xml.writeEmptyElement("w:b");
+            if (emphasis & PrettyText::Italic) xml.writeEmptyElement("w:i");
             property(xml, "sz", QString::number(qRound(font.pointSizeF() * 2)));
             xml.writeEndElement();
-            xml.writeStartElement("w:t");
-            xml.writeAttribute("xml:space","preserve");
-            xml.writeCharacters(run.text());
-            xml.writeEndElement(); xml.writeEndElement();
+            const auto segments = run.text().split(u'\t');
+            for (int i = 0; i < segments.size(); ++i) {
+                if (i) xml.writeEmptyElement("w:tab");
+                if (!segments[i].isEmpty()) {
+                    xml.writeStartElement("w:t");
+                    xml.writeAttribute("xml:space", "preserve");
+                    xml.writeCharacters(segments[i]);
+                    xml.writeEndElement();
+                }
+            }
+            xml.writeEndElement();
         }
         xml.writeEndElement();
     }
@@ -358,13 +496,27 @@ bool writeDocx(QIODevice *target, const QTextDocument &document, QString *error)
     property(styles, "sz", QString::number(qRound(document.defaultFont().pointSizeF() * 2)));
     styles.writeEndElement();
     styles.writeEndElement();
-    for (int i = 1; i <= 4; ++i) {
-        const QString id = "Heading" + QString::number(i);
+    for (int i = 0; i <= 5; ++i) {
+        const QString id = i ? "Heading" + QString::number(i) : QStringLiteral("Title");
         styles.writeStartElement("w:style");
         styles.writeAttribute("w:type","paragraph"); styles.writeAttribute("w:styleId",id);
         property(styles,"name",id);
         styles.writeStartElement("w:pPr");
-        property(styles, "outlineLvl", QString::number(i - 1));
+        property(styles, "outlineLvl", QString::number(qMax(0, i - 1)));
+        styles.writeEndElement();
+        styles.writeStartElement("w:rPr");
+        styles.writeEmptyElement("w:b");
+        styles.writeEndElement();
+        styles.writeEndElement();
+    }
+    for (auto mask : {PrettyText::Bold, PrettyText::Italic}) {
+        styles.writeStartElement("w:style");
+        styles.writeAttribute("w:type", "character");
+        const QString name = mask == PrettyText::Bold ? "CrumbRecordTitle" : "CrumbRecordHeader";
+        styles.writeAttribute("w:styleId", name);
+        property(styles, "name", name);
+        styles.writeStartElement("w:rPr");
+        styles.writeEmptyElement(mask == PrettyText::Bold ? "w:b" : "w:i");
         styles.writeEndElement();
         styles.writeEndElement();
     }
@@ -397,6 +549,36 @@ bool writeOdt(QIODevice *output, const QTextDocument &doc, QString *error)
     xml.writeAttribute("svg:font-family", doc.defaultFont().family());
     xml.writeEndElement();
     xml.writeStartElement("office:automatic-styles");
+    QMap<int,QString> paragraphStyles;
+    for (auto block=doc.begin(); block.isValid(); block=block.next()) {
+        const auto f=block.blockFormat();
+        const int index=block.blockFormatIndex();
+        const bool rule=f.hasProperty(QTextFormat::BlockTrailingHorizontalRulerWidth);
+        const bool fixed=f.lineHeightType()==QTextBlockFormat::FixedHeight;
+        if (paragraphStyles.contains(index) || (!f.headingLevel() && !rule && !fixed)) continue;
+        const auto name=rule ? QStringLiteral("CrumbRule") : f.boolProperty(MainTitleProperty) ? QStringLiteral("CrumbMainTitle") : QString("CrumbParagraph%1").arg(index);
+        paragraphStyles.insert(index,name);
+        xml.writeStartElement("style:style"); xml.writeAttribute("style:name",name); xml.writeAttribute("style:family","paragraph");
+        xml.writeEmptyElement("style:paragraph-properties");
+        xml.writeAttribute("fo:margin-top",QString::number(f.topMargin()*0.75)+"pt");
+        xml.writeAttribute("fo:margin-bottom",QString::number(f.bottomMargin()*0.75)+"pt");
+        if (rule) {
+            xml.writeAttribute("fo:border-bottom", "0.75pt solid #000000");
+            xml.writeAttribute("style:join-border", "false");
+        }
+        if (fixed) xml.writeAttribute("fo:line-height",QString::number(f.lineHeight()*0.75)+"pt");
+        if (f.headingLevel()) {xml.writeEmptyElement("style:text-properties");xml.writeAttribute("fo:font-weight","bold");}
+        xml.writeEndElement();
+    }
+    for (auto mask : {PrettyText::Bold, PrettyText::Italic}) {
+        xml.writeStartElement("style:style");
+        xml.writeAttribute("style:name", mask == PrettyText::Bold ? "CrumbRecordTitle" : "CrumbRecordHeader");
+        xml.writeAttribute("style:family", "text");
+        xml.writeEmptyElement("style:text-properties");
+        xml.writeAttribute(mask == PrettyText::Bold ? "fo:font-weight" : "fo:font-style",
+            mask == PrettyText::Bold ? "bold" : "italic");
+        xml.writeEndElement();
+    }
     QMap<int, QString> styles;
     for (auto block = doc.begin(); block.isValid(); block = block.next()) {
         for (auto it = block.begin(); !it.atEnd(); ++it) {
@@ -411,8 +593,9 @@ bool writeOdt(QIODevice *output, const QTextDocument &doc, QString *error)
             xml.writeEmptyElement("style:text-properties");
             xml.writeAttribute("style:font-name", "WritingFont");
             xml.writeAttribute("fo:font-size", QString::number(font.pointSizeF()) + "pt");
-            xml.writeAttribute("fo:font-weight", font.bold() ? "bold" : "normal");
-            xml.writeAttribute("fo:font-style", font.italic() ? "italic" : "normal");
+            const int emphasis = run.charFormat().intProperty(ExplicitEmphasisProperty);
+            if (emphasis & PrettyText::Bold) xml.writeAttribute("fo:font-weight", "bold");
+            if (emphasis & PrettyText::Italic) xml.writeAttribute("fo:font-style", "italic");
             xml.writeEndElement();
         }
     }
@@ -422,17 +605,29 @@ bool writeOdt(QIODevice *output, const QTextDocument &doc, QString *error)
     for (auto block = doc.begin(); block.isValid(); block = block.next()) {
         const int level = block.blockFormat().headingLevel();
         xml.writeStartElement(level ? "text:h" : "text:p");
+        if (paragraphStyles.contains(block.blockFormatIndex()))
+            xml.writeAttribute("text:style-name",paragraphStyles.value(block.blockFormatIndex()));
         if (level) xml.writeAttribute("text:outline-level", QString::number(level));
         for (auto it = block.begin(); !it.atEnd(); ++it) {
             const auto run = it.fragment();
             if (!run.isValid()) continue;
+            const int record = run.charFormat().intProperty(RecordEmphasisProperty);
+            if (record) {
+                xml.writeStartElement("text:span");
+                xml.writeAttribute("text:style-name", record == PrettyText::Bold ? "CrumbRecordTitle" : "CrumbRecordHeader");
+            }
             xml.writeStartElement("text:span");
             xml.writeAttribute("text:style-name", styles.value(run.charFormatIndex()));
             const auto t = run.text();
             for (qsizetype start = 0; start < t.size();) {
+                if (t.at(start) == u'\t') {
+                    xml.writeEmptyElement("text:tab");
+                    ++start;
+                    continue;
+                }
                 const bool whitespace = t.at(start) == u' ';
                 auto end = start + 1;
-                while (end < t.size() && (t.at(end) == u' ') == whitespace) ++end;
+                while (end < t.size() && t.at(end) != u'\t' && (t.at(end) == u' ') == whitespace) ++end;
                 if (whitespace) {
                     xml.writeEmptyElement("text:s");
                     if (end > start + 1) xml.writeAttribute("text:c", QString::number(end - start));
@@ -440,6 +635,7 @@ bool writeOdt(QIODevice *output, const QTextDocument &doc, QString *error)
                 start = end;
             }
             xml.writeEndElement();
+            if (record) xml.writeEndElement();
         }
         xml.writeEndElement();
     }

@@ -1,5 +1,6 @@
 #pragma once
 
+#include "formatcompanion.h"
 #include <QObject>
 #include <QStringList>
 #include <functional>
@@ -17,9 +18,12 @@ public:
     void setEnabled(bool enabled);
     void setAliases(const QStringList &aliases);
     void correctAtCaret();
+    void addAtCaret();
     void next(bool backward = false);
     void showDictionary();
     bool openManuscript(const QString &path, QString *error = nullptr);
+    void appendSnapshot(QVector<FormatCompanion::Sidecar>& out) const;
+    void adoptSnapshot(const QString& path, const QVector<FormatCompanion::Sidecar>& written);
     bool saveAs(const QString &path, QString *error = nullptr);
     bool flush(QString *error = nullptr);
     bool hasPending() const;

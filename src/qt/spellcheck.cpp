@@ -1,7 +1,9 @@
+#include <QPushButton>
 #include "spellcheck.h"
 #include "editorcolors.h"
 #include "manuscripteditor.h"
 #include "manuscripttext.h"
+#include "prettytext.h"
 #include "spellreview.h"
 #include "spellwords.h"
 #include "textcompanion.h"
@@ -165,10 +167,18 @@ struct SpellCheck::State {
         QByteArray bytes = updated.join(u'\n').toUtf8();
         if (!updated.isEmpty()) bytes += '\n';
         QString error;
-        if (!dictionary.write(bytes, &error)) { report(error); return false; }
+        const bool saved = remove ? dictionary.write(bytes, &error) : dictionary.writeRetaining(bytes, &error);
+        if (!saved && (remove || !dictionary.hasPending())) {
+            report(error);
+            return false;
+        }
         personal = std::move(updated);
         exceptionsChanged();
         if (controller.onChanged) controller.onChanged();
+        if (!saved) {
+            report(error);
+            return false;
+        }
         if (manager) manager->message(remove ? QObject::tr("Word removed.") : QObject::tr("Word added."));
         return true;
     }
@@ -176,11 +186,21 @@ struct SpellCheck::State {
     QVector<SpellingRange> issuesIn(const QTextBlock &block) const {
         QVector<SpellingRange> result;
         const auto &rec = editor->model().record(block.blockNumber());
-        for (auto range : spelling.issues(rec.text)) {
+        std::optional<PrettyText::Line> formatted;
+        if (!editor->showManuscriptMarkup() && !editor->literalGuillemets()
+            && (rec.text.contains(u'«') || rec.text.contains(u'‹'))) {
+            formatted = PrettyText::analyze(rec.text, editor->model().isGeneric());
+        }
+        const auto &words = formatted ? formatted->words : rec.text;
+        for (auto range : spelling.issues(words)) {
+            if (!ignoredWords.isEmpty() && ignoredWords.contains(SpellWords::key(
+                    words.mid(range.start, range.end - range.start)))) continue;
+            if (formatted) {
+                range.start = formatted->source.at(range.start);
+                range.end = formatted->source.at(range.end - 1) + 1;
+            }
             if (!editor->model().isGeneric() && rec.valid &&
                 range.start < rec.headerEnd && range.end > rec.headerStart) continue;
-            if (!ignoredWords.isEmpty() && ignoredWords.contains(SpellWords::key(
-                    rec.text.mid(range.start, range.end - range.start)))) continue;
             range.start += block.position();
             range.end += block.position();
             const bool ignored = std::any_of(ignoredOnce.cbegin(), ignoredOnce.cend(), [&](const Mark &m) {
@@ -202,9 +222,11 @@ struct SpellCheck::State {
         if (!editor) return {};
         const auto block = editor->document()->findBlock(position);
         if (!block.isValid()) return {};
-        // At the end of a word, keyboard context menus still refer to that word.
+        // A caret on a separator has no word. The final insertion position
+        // in a paragraph still belongs to the word the writer just finished.
         for (const auto hit : issuesIn(block))
-            if (position >= hit.start && position <= hit.end) return hit;
+            if (position >= hit.start && (position < hit.end ||
+                (position == hit.end && position == block.position() + block.length() - 1))) return hit;
         return {};
     }
 
@@ -303,9 +325,8 @@ struct SpellCheck::State {
             if (work == Work::ReplaceAll) {
                 if (visited == lines) { applyAll(); return; }
                 const auto block = editor->document()->findBlockByNumber(visited++);
-                const auto &text = editor->model().record(block.blockNumber()).text;
                 for (const auto hit : issuesIn(block)) {
-                    const auto word = text.mid(hit.start - block.position(), hit.end - hit.start);
+                    const auto word = mark(hit).text;
                     if (SpellWords::key(word) == targetKey && word != replacement)
                         matches.append(hit);
                 }
@@ -562,3 +583,34 @@ bool SpellCheck::saveAs(const QString &path, QString *error)
 
 bool SpellCheck::hasPending() const { return d->dictionary.hasPending(); }
 bool SpellCheck::flush(QString *error) { return d->dictionary.flush(error); }
+
+void SpellCheck::addAtCaret()
+{
+    if (!d->editor || !d->enabled)
+        return;
+    if (!SpellWords::available()) {
+        if (onNotice) onNotice(SpellWords::loading() ? tr("Loading the spelling dictionary…") : missingDictionary);
+        return;
+    }
+    const int pos = d->editor->textCursor().position();
+    const auto hit = d->issueAt(pos);
+    if (!hit) return;
+    const auto word = d->mark(*hit);
+    QMessageBox confirm(QMessageBox::Question, tr("Manuscript dictionary"),
+        tr("Add ‘%1’ to this manuscript’s spelling dictionary?").arg(word.text), QMessageBox::Cancel, d->editor);
+    auto* add = confirm.addButton(tr("Add"), QMessageBox::AcceptRole);
+    confirm.setDefaultButton(add);
+    confirm.exec();
+    if (confirm.clickedButton() == add && word.valid())
+        d->editWord(word.text, false);
+}
+
+void SpellCheck::appendSnapshot(QVector<FormatCompanion::Sidecar>& out) const
+{
+    d->dictionary.appendSnapshot(out);
+}
+
+void SpellCheck::adoptSnapshot(const QString& path, const QVector<FormatCompanion::Sidecar>& written)
+{
+    d->dictionary.adoptSnapshot(path, written);
+}

@@ -1,8 +1,10 @@
 #include "wordselection.h"
 #include "manuscripttext.h"
+#include "prettytext.h"
 
 #include <QRegularExpression>
 #include <QTextBlock>
+#include <QTextDocument>
 
 namespace {
 QTextCursor tokenAt(QTextCursor cursor, bool caret)
@@ -11,8 +13,13 @@ QTextCursor tokenAt(QTextCursor cursor, bool caret)
         R"(([\p{L}\p{M}\p{N}_]+(?:['’ʼ‐‑-][\p{L}\p{M}\p{N}_]+)*)|\h+|\X)"));
     cursor.clearSelection();
     const auto block = cursor.block();
-    const int offset = cursor.positionInBlock();
-    const QString text = ManuscriptText::blockText(block);
+    const auto source = ManuscriptText::blockText(block);
+    const auto* doc = cursor.document();
+    const bool generic = !doc->property("crumbMode").toBool(), literal = doc->property("prettyLiteral").toBool();
+    const bool formatted = !doc->property("prettyRaw").toBool() && PrettyText::hasPresentation(source, generic, literal);
+    const auto line = formatted ? PrettyText::analyze(source, generic, literal) : PrettyText::Line();
+    const auto& text = formatted ? line.words : source;
+    const int offset = formatted ? line.visibleOffset(cursor.positionInBlock()) : cursor.positionInBlock();
     int start = -1;
     int end = -1;
     auto matches = tokens.globalMatch(text);
@@ -33,8 +40,8 @@ QTextCursor tokenAt(QTextCursor cursor, bool caret)
         break;
     }
     if (start >= 0) {
-        cursor.setPosition(block.position() + start);
-        cursor.setPosition(block.position() + end, QTextCursor::KeepAnchor);
+        cursor.setPosition(block.position() + (formatted ? line.source[start] : start));
+        cursor.setPosition(block.position() + (formatted ? line.source[end - 1] + 1 : end), QTextCursor::KeepAnchor);
     }
     return cursor;
 }

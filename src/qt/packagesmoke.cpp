@@ -82,8 +82,10 @@ int runPackageSmokeTest()
     if (!readBytes(":/help/README.md").contains("## Contents") ||
         !readBytes(":/license/NOTICE.md").contains("WordNet"))
         return fail("The integrated guide or third-party notices are missing.");
+    if (!readBytes(":/help/Pretty-Text-Format.txt").contains("Pretty Text"))
+        return fail("The offline Pretty Text specification is missing.");
     QString conversionError;
-    window.editor()->loadText("A Book\n=====\nA short PDF proof.");
+    window.editor()->loadText("━ A Book\nA short PDF proof.");
     const auto pdf = directory.filePath(QStringLiteral("Prova Núria 東京.pdf"));
     if (!DocumentFormats::exportFile(pdf, DocumentFormats::Format::Pdf, {}, window.editor(), &conversionError) ||
         !DocumentFormats::importFile(pdf, DocumentFormats::Format::Pdf, {}, &conversionError).contains("short PDF proof"))

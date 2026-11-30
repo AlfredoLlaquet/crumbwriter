@@ -18,14 +18,14 @@ LIBS = -larchive $(QT_LIBS) $(HUNSPELL_LIBS) $(CORE_LIBS) -pthread $(LDLIBS)
 
 CORE_OBJECTS = src/crumb.o src/spacing.o src/storage.o src/storage-posix.o src/draft.o
 CORE_HEADERS = src/crumb.h src/spacing.h src/storage.h src/storage-platform.h src/draft.h
-MODEL_OBJECTS = src/qt/crumbmodel.o src/qt/dailycount.o src/qt/manuscripttext.o
-EDITOR_OBJECTS = $(MODEL_OBJECTS) src/qt/manuscripteditor.o src/qt/editorinput.o \
+MODEL_OBJECTS = src/qt/prettytext.o src/qt/crumbmodel.o src/qt/dailycount.o src/qt/manuscripttext.o
+EDITOR_OBJECTS = $(RESOURCE) $(MODEL_OBJECTS) src/qt/manuscripteditor.o src/qt/editorinput.o \
                  src/qt/editorviewport.o src/qt/manuscriptlinks.o src/qt/committedpunctuation.o src/qt/genericlist.o src/qt/guillemetediting.o src/qt/wordselection.o src/qt/vimotion.o src/qt/viselection.o
 SEARCH_OBJECTS = $(EDITOR_OBJECTS) src/qt/searchpanel.o src/qt/searchengine.o src/qt/searchhistory.o
 BOOKMARK_OBJECTS = src/qt/bookmarks.o src/qt/bookmarkfile.o src/qt/bookmarkanchors.o src/qt/manuscripttext.o src/qt/commandicons.o src/qt/promptlineedit.o
 SYNONYM_OBJECTS = src/qt/textcompanion.o src/qt/synonymfile.o src/qt/synonympanel.o src/qt/synonymresults.o src/qt/synonymmatch.o src/qt/panelsearch.o src/qt/commandicons.o src/qt/promptlineedit.o
 SPELL_OBJECTS = src/qt/textcompanion.o src/qt/spellcheck.o src/qt/spellreview.o src/qt/spellwords.o
-STORE_OBJECTS = src/qt/documentstore.o
+STORE_OBJECTS = src/qt/documentstore.o src/qt/formatcompanion.o src/qt/prettytext.o
 QT_SOURCES != find src/qt -name '*.cpp' ! -name 'main.cpp' | sort
 QT_HEADERS != find src/qt -name '*.h' | sort
 QT_OBJECTS = $(QT_SOURCES:.cpp=.o)
@@ -36,7 +36,8 @@ APP_OBJECTS = $(MYTHES_OBJECT) $(QT_OBJECTS) $(CORE_OBJECTS) $(RESOURCE)
 QT_TESTS = tests/qt/test-model tests/qt/test-documentstore tests/qt/test-bookmarks \
            tests/qt/test-editor tests/qt/test-search tests/qt/test-navigation tests/qt/test-synonyms tests/qt/test-spelling \
            tests/qt/test-window tests/qt/test-vi tests/qt/test-resize tests/qt/test-symbols \
-           tests/qt/test-synonymwriting tests/qt/test-appearance tests/qt/test-layout tests/qt/test-wordtools tests/qt/test-manuscriptoptions tests/qt/test-release31
+           tests/qt/test-synonymwriting tests/qt/test-appearance tests/qt/test-layout tests/qt/test-wordtools tests/qt/test-manuscriptoptions tests/qt/test-release31 tests/qt/test-prettytext \
+           tests/qt/test-prettyediting tests/qt/test-smartlists tests/qt/test-titlespacing tests/qt/test-interchange tests/qt/test-writingcommands
 
 all: crumbwriter
 
@@ -56,7 +57,7 @@ src/qt/thesaurus.o: third_party/mythes/mythes.hxx
 $(CORE_OBJECTS): $(CORE_HEADERS)
 src/qt/main.o $(QT_OBJECTS): $(QT_HEADERS) $(CORE_HEADERS)
 
-data/qt-icons.cpp: data/crumbwriter.qrc data/symbols.tsv data/bsd-first-about.png data/bsd-first-about-dark.png data/bsd-first-LICENSE data/unicode-LICENSE.txt README.md NOTICE.md third_party/mythes/COPYING $(ICON_FILES) LICENSE
+data/qt-icons.cpp: data/crumbwriter.qrc docs/Pretty-Text-Format.txt data/hidden-syntax.ttf data/symbols.tsv data/bsd-first-about.png data/bsd-first-about-dark.png data/bsd-first-LICENSE data/unicode-LICENSE.txt README.md NOTICE.md third_party/mythes/COPYING $(ICON_FILES) LICENSE
 	$(RCC) --name crumbwriter -o $@ data/crumbwriter.qrc
 
 tests/test-crumb: tests/test-crumb.c src/crumb.o
@@ -72,10 +73,15 @@ tests/qt/test-model: tests/qt/test-model.cpp $(MODEL_OBJECTS) $(CORE_OBJECTS)
 tests/qt/test-documentstore: tests/qt/test-documentstore.cpp $(STORE_OBJECTS) $(CORE_OBJECTS)
 	$(TEST_LINK) $(STORE_OBJECTS) $(CORE_OBJECTS) $(LIBS)
 
-tests/qt/test-bookmarks: tests/qt/test-bookmarks.cpp $(BOOKMARK_OBJECTS)
-	$(TEST_LINK) $(BOOKMARK_OBJECTS) $(LIBS)
+tests/qt/test-bookmarks: tests/qt/test-bookmarks.cpp $(BOOKMARK_OBJECTS) src/qt/prettytext.o
+	$(TEST_LINK) src/qt/prettytext.o $(BOOKMARK_OBJECTS) $(LIBS)
 
 tests/qt/test-editor: tests/qt/test-editor.cpp $(EDITOR_OBJECTS) $(CORE_OBJECTS)
+	$(TEST_LINK) $(EDITOR_OBJECTS) $(CORE_OBJECTS) $(LIBS)
+
+tests/qt/test-prettyediting: tests/qt/test-prettyediting.cpp
+tests/qt/test-smartlists: tests/qt/test-smartlists.cpp
+tests/qt/test-prettyediting tests/qt/test-smartlists: $(EDITOR_OBJECTS) $(CORE_OBJECTS)
 	$(TEST_LINK) $(EDITOR_OBJECTS) $(CORE_OBJECTS) $(LIBS)
 
 tests/qt/test-vi: tests/qt/test-vi.cpp $(EDITOR_OBJECTS) $(CORE_OBJECTS)
@@ -87,8 +93,8 @@ tests/qt/test-search: tests/qt/test-search.cpp $(SEARCH_OBJECTS) $(CORE_OBJECTS)
 tests/qt/test-navigation: tests/qt/test-navigation.cpp src/qt/navigation.o src/qt/titleoutline.o src/qt/crumbtitlelabel.o src/qt/todaycountdialog.o src/qt/panelsearch.o src/qt/commandicons.o src/qt/promptlineedit.o $(EDITOR_OBJECTS) $(CORE_OBJECTS)
 	$(TEST_LINK) src/qt/navigation.o src/qt/titleoutline.o src/qt/crumbtitlelabel.o src/qt/todaycountdialog.o src/qt/panelsearch.o src/qt/commandicons.o src/qt/promptlineedit.o $(EDITOR_OBJECTS) $(CORE_OBJECTS) $(LIBS)
 
-tests/qt/test-synonyms: tests/qt/test-synonyms.cpp $(SYNONYM_OBJECTS) src/qt/manuscripttext.o
-	$(TEST_LINK) $(SYNONYM_OBJECTS) src/qt/manuscripttext.o $(LIBS)
+tests/qt/test-synonyms: tests/qt/test-synonyms.cpp $(SYNONYM_OBJECTS) src/qt/manuscripttext.o src/qt/prettytext.o
+	$(TEST_LINK) $(SYNONYM_OBJECTS) src/qt/manuscripttext.o src/qt/prettytext.o $(LIBS)
 
 tests/qt/test-spelling: tests/qt/test-spelling.cpp $(SPELL_OBJECTS) $(EDITOR_OBJECTS) $(CORE_OBJECTS)
 	$(TEST_LINK) $(SPELL_OBJECTS) $(EDITOR_OBJECTS) $(CORE_OBJECTS) $(LIBS)
@@ -104,6 +110,15 @@ tests/qt/test-wordtools: tests/qt/test-wordtools.cpp $(WORD_TOOL_OBJECTS)
 	$(TEST_LINK) $(WORD_TOOL_OBJECTS) $(LIBS)
 
 tests/qt/test-manuscriptoptions: tests/qt/test-manuscriptoptions.cpp $(APP_OBJECTS)
+	$(TEST_LINK) $(APP_OBJECTS) $(LIBS)
+
+tests/qt/test-prettytext: tests/qt/test-prettytext.cpp $(APP_OBJECTS)
+	$(TEST_LINK) $(APP_OBJECTS) $(LIBS)
+
+tests/qt/test-titlespacing: tests/qt/test-titlespacing.cpp
+tests/qt/test-interchange: tests/qt/test-interchange.cpp
+tests/qt/test-writingcommands: tests/qt/test-writingcommands.cpp
+tests/qt/test-titlespacing tests/qt/test-interchange tests/qt/test-writingcommands: $(APP_OBJECTS)
 	$(TEST_LINK) $(APP_OBJECTS) $(LIBS)
 
 tests/qt/test-release31: tests/qt/test-release31.cpp $(APP_OBJECTS)
@@ -141,7 +156,7 @@ install: crumbwriter
 		install -m 644 "$$icon" "$$dir/"; \
 	done
 	touch "$(DESTDIR)$(PREFIX)/share/icons/hicolor"
-	install -m 644 BETTER_AGENTS.md NOTICE.md LICENSE "$(DESTDIR)$(PREFIX)/share/doc/crumbwriter/"
+	install -m 644 docs/Pretty-Text-Format.txt data/unicode-LICENSE.txt BETTER_AGENTS.md NOTICE.md LICENSE "$(DESTDIR)$(PREFIX)/share/doc/crumbwriter/"
 	install -m 644 third_party/mythes/COPYING "$(DESTDIR)$(PREFIX)/share/doc/crumbwriter/COPYING-MyThes"
 	install -m 644 data/bsd-first-LICENSE "$(DESTDIR)$(PREFIX)/share/doc/crumbwriter/COPYING-BSD-first"
 

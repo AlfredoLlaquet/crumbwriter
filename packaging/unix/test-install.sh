@@ -50,7 +50,7 @@ case $(uname -s) in
         fixture="$packages/UpgradeFixture.pkg"
         prefix=/usr/local
         expected=$(pkg query -F "$release" '%v')
-        product_version=$expected
+        product_version=${expected%_*}
         test "$(basename "$release")" = "crumbwriter-$expected-FreeBSD-$major-amd64.pkg"
         install_package() { pkg install -y "$1"; }
         installed_version() { pkg query '%v' crumbwriter; }

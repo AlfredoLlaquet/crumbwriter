@@ -1,6 +1,7 @@
 #include "crumbmodel.h"
 #include "dailycount.h"
 #include "genericparagraph.h"
+#include "prettytext.h"
 #include "manuscripttext.h"
 #include "manuscriptcase.h"
 
@@ -222,25 +223,28 @@ struct CrumbModel::Data {
     {
         const auto &row = rows[line];
         if (row.blank) return ParagraphRole::Blank;
-        const int pending = provisionalMarker.isValid() ? provisionalMarker.blockNumber() : -1;
-        if (row.markerLevel) {
-            if (line != pending && GenericParagraph::markerAllowed(line - 1, row.markerLevel) &&
-                !rows[line - 1].blank && !rows[line - 1].markerLevel)
-                return ParagraphRole::TitleMarker;
-            return ParagraphRole::Body;
-        }
-        if (line + 1 == pending || line + 1 >= int(rows.size()) ||
-            !GenericParagraph::markerAllowed(line, rows[line + 1].markerLevel))
-            return ParagraphRole::Body;
-        return line == 0 ? ParagraphRole::DocumentTitle : ParagraphRole::ChapterTitle;
+        if (PrettyText::isRule(row.text))
+            return ParagraphRole::HorizontalRule;
+        const int style = PrettyText::heading(row.text);
+        if (style == -1)
+            return ParagraphRole::DocumentTitle;
+        return style ? ParagraphRole::ChapterTitle : ParagraphRole::Body;
     }
 
     void setRole(CrumbRecord &row, ParagraphRole role)
     {
-        // A run of marks is a single literal word until it attaches to a
-        // heading. Removing that heading restores the literal word again.
-        const int delta = int(row.role == ParagraphRole::TitleMarker) - int(role == ParagraphRole::TitleMarker);
-        markerCount -= delta;
+        auto syntaxWords = [&](ParagraphRole value) {
+            if (value == ParagraphRole::HorizontalRule)
+                return 1;
+            if (value == ParagraphRole::DocumentTitle)
+                return 1;
+            if (value == ParagraphRole::ChapterTitle) {
+                const int style = PrettyText::heading(row.text);
+                return style == 1 ? 0 : style; // The em dash already separates words in the C counter.
+            }
+            return 0;
+        };
+        const int delta = syntaxWords(row.role) - syntaxWords(role);
         fileWords += delta;
         row.fileWords += delta;
         row.words += delta;
@@ -279,7 +283,7 @@ struct CrumbModel::Data {
             auto &row = rows[i];
             const auto role = classify(i);
             const bool heading = role == ParagraphRole::ChapterTitle || role == ParagraphRole::DocumentTitle;
-            const int level = heading ? rows[i + 1].markerLevel : 0;
+            const int level = heading ? qMax(1, PrettyText::heading(row.text)) : 0;
             if (row.role != role || row.headingLevel != level) {
                 if (row.headingLevel != level) change.titlesChanged = true;
                 row.headingLevel = level;
@@ -571,6 +575,15 @@ const CrumbRecord &CrumbModel::record(int line) const
     return line >= 0 && line < int(d->rows.size()) ? d->rows[line] : empty;
 }
 
+QStringList CrumbModel::snapshotParagraphs() const
+{
+    QStringList paragraphs;
+    paragraphs.reserve(qsizetype(d->rows.size()));
+    for (const auto& row : d->rows)
+        paragraphs.append(row.text);
+    return paragraphs;
+}
+
 QVector<CrumbGenre> CrumbModel::genres() const
 {
     QVector<CrumbGenre> result;
@@ -593,39 +606,12 @@ ParagraphRole CrumbModel::paragraphRole(int line) const
 
 int CrumbModel::headingLevel(int line) const { return record(line).headingLevel; }
 
-void CrumbModel::deferTypedMarker(const QTextBlock &block)
-{
-    if (!isGeneric() || !block.isValid() || block == d->provisionalMarker) return;
-    const QChar first = d->document->characterAt(block.position());
-    if (!GenericParagraph::markerLevel(QStringView(&first, 1))) return;
-    const int level = GenericParagraph::markerLevel(block.text());
-    if (!GenericParagraph::markerAllowed(block.blockNumber() - 1, level)) return;
-    const auto previous = block.previous();
-    if (!previous.isValid()) return;
-    if (!GenericParagraph::canHaveMarker(previous.text())) return;
-    const auto &before = record(block.blockNumber());
-    if (before.role != ParagraphRole::TitleMarker || before.markerLevel != level)
-        d->provisionalMarker = block;
-}
-
+void CrumbModel::deferTypedMarker(const QTextBlock&) { }
 int CrumbModel::provisionalMarkerLine() const
 {
-    return d->provisionalMarker.isValid() ? d->provisionalMarker.blockNumber() : -1;
+    return -1;
 }
-
-void CrumbModel::confirmMarkerOutside(int caretLine)
-{
-    const int line = provisionalMarkerLine();
-    if (line < 0 || line == caretLine) return;
-    d->provisionalMarker = {};
-    if (!isGeneric() || !record(line).markerLevel) return;
-    CrumbChange change;
-    change.firstLine = change.lastLine = line;
-    d->refreshTitles(change, line, 0);
-    change.markerConfirmed = paragraphRole(line) == ParagraphRole::TitleMarker;
-    d->daily.setTotalWords(d->fileWords);
-    notify(change);
-}
+void CrumbModel::confirmMarkerOutside(int) { }
 
 QVector<int> CrumbModel::titleLines() const
 {

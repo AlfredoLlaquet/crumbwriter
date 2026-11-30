@@ -78,7 +78,6 @@ decode_text(const gchar *raw, gsize size, TextFormat *format, GError **error)
         if (counts[i] > counts[format->usual])
             format->usual = (LineEnding)i;
     format->text = g_string_free(normalized, FALSE);
-    cw_spacing_normalize(format->text);
     return TRUE;
 }
 
@@ -104,7 +103,15 @@ encode_text(const TextFormat *format, const gchar *text, gsize *length, GError *
     /* Compare clean logical lines when matching original separators. The raw
      * disk snapshot remains available for backups and conflict detection. */
     g_autofree gchar *clean = g_strdup(skip_signatures(text));
-    gsize text_length = cw_spacing_normalize(clean);
+    gchar *dst = clean;
+    for (const gchar *src = clean; *src; ++src) {
+        if (*src == '\r') {
+            if (src[1] == '\n') ++src;
+            *dst++ = '\n';
+        } else *dst++ = *src;
+    }
+    *dst = 0;
+    gsize text_length = dst - clean;
     text = clean;
 
     guint old_lines = format && format->endings ? format->endings->len : 0;
@@ -155,7 +162,7 @@ encode_text(const TextFormat *format, const gchar *text, gsize *length, GError *
 
 static CwFile *
 load_target(const gchar *path, gboolean allow_new, gboolean backup, const CwTargetStamp *stamp,
-            GError **error)
+            const gchar *encoding, GError **error)
 {
     gboolean exists;
     gchar *resolved = cw_disk_resolve(path, allow_new, &exists, error);
@@ -177,7 +184,16 @@ load_target(const gchar *path, gboolean allow_new, gboolean backup, const CwTarg
     }
     /* Save As may replace a confirmed destination of another format. Its
      * backup and conflict check still use every original byte. */
-    if (decode_text(file->disk.bytes, file->disk.size, &file->format,
+    g_autofree gchar *decoded = NULL;
+    gsize size = file->disk.size;
+    if (encoding && *encoding && g_ascii_strcasecmp(encoding, "UTF-8") != 0) {
+        decoded = g_convert(file->disk.bytes, size, "UTF-8", encoding, NULL, &size, error);
+        if (!decoded) {
+            cw_file_free(file);
+            return NULL;
+        }
+    }
+    if (decode_text(decoded ? decoded : file->disk.bytes, size, &file->format,
                      allow_new ? NULL : error) || allow_new) {
         if (!backup || (file->backup = cw_disk_backup(file->path, &file->disk, error)) != NULL)
             return file;
@@ -189,9 +205,16 @@ load_target(const gchar *path, gboolean allow_new, gboolean backup, const CwTarg
 CwFile *
 cw_file_open(const gchar *path, gboolean backup, gchar **text, GError **error)
 {
+    return cw_file_open_encoded(path, backup, NULL, text, error);
+}
+
+CwFile *
+cw_file_open_encoded(const gchar *path, gboolean backup, const gchar *encoding,
+                     gchar **text, GError **error)
+{
     g_return_val_if_fail(path != NULL && text != NULL, NULL);
     *text = NULL;
-    CwFile *file = load_target(path, FALSE, backup, NULL, error);
+    CwFile *file = load_target(path, FALSE, backup, NULL, encoding, error);
     if (file)
         *text = g_strdup(file->format.text);
     return file;
@@ -283,7 +306,7 @@ cw_file_save_as_guarded(const CwFile *source, const gchar *path, const gchar *te
             return NULL;
         }
     }
-    CwFile *file = load_target(path, TRUE, backup, stamp, error);
+    CwFile *file = load_target(path, TRUE, backup, stamp, NULL, error);
     if (file && !commit_bytes(file, source ? &source->format : &file->format, text, gate, error)) {
         cw_file_free(file);
         return NULL;

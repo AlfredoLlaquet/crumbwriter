@@ -1,5 +1,5 @@
 #include "documentformats.h"
-#include "genericparagraph.h"
+#include <QTextBoundaryFinder>
 #include "manuscripteditor.h"
 
 #include <QAbstractTextDocumentLayout>
@@ -12,7 +12,7 @@
 #include <QRegularExpression>
 #include <QSaveFile>
 #include <QStandardPaths>
-#include <QStringDecoder>
+
 #include <QTextDocument>
 #include <QtEndian>
 #include <glib.h>
@@ -35,56 +35,66 @@ QByteArray convert(const QByteArray &input, const QByteArray &from, const QByteA
     return bytes;
 }
 
-QString reflow(const QString &text, int width)
-{
-    static const QRegularExpression item(R"(^\s*(?:[-*]|\(\*\)|\(?[0-9A-Za-z]+[.)])\s)");
-    QStringList paragraphs;
-    QString previous;
-    for (const auto &line : text.split(u'\n')) {
-        const auto trimmed = line.trimmed();
-        const auto word = trimmed.section(u' ', 0, 0);
-        const bool wraps = !previous.isEmpty() && !trimmed.isEmpty() &&
-            (previous.size() + 1 + word.size() > width || previous.size() >= width - 1);
-        if (wraps && !line.front().isSpace() && !item.match(line).hasMatch() &&
-            !GenericParagraph::markerLevel(line) && !GenericParagraph::markerLevel(previous))
-            paragraphs.last() += u' ' + trimmed;
-        else paragraphs.append(line);
-        previous = trimmed;
-    }
-    return paragraphs.join(u'\n');
-}
-
 QString fixedWidth(QString text, int width)
 {
     text.replace(QRegularExpression(R"(\. (?! ))"), QStringLiteral(".  "));
     QStringList output;
-    for (const auto &paragraph : text.split(u'\n')) {
-        QString row;
-        int column = 0, lastSpace = -1;
-        QTextBoundaryFinder chars(QTextBoundaryFinder::Grapheme, paragraph);
-        int start = 0;
-        for (int next; (next = chars.toNextBoundary()) >= 0; start = next) {
-            const auto glyph = paragraph.mid(start, next - start);
-            if (column == width) {
-                if (glyph == " ") {
-                    output << row.trimmed();
-                    row.clear(); column = 0; lastSpace = -1;
-                    continue;
-                }
-                if (lastSpace >= 0) {
-                    output << row.left(lastSpace).trimmed();
-                    row = row.mid(lastSpace + 1);
-                    column = row.isEmpty() ? 0 : int(GenericParagraph::markerLength(row));
-                } else { output << row; row.clear(); column = 0; }
+    for (const auto& paragraph : text.split(u'\n')) {
+        int start = 0, column = 0, lastSpace = -1;
+        QTextBoundaryFinder glyphs(QTextBoundaryFinder::Grapheme, paragraph);
+        int pos = 0;
+        while (pos < paragraph.size()) {
+            const int next = int(glyphs.toNextBoundary());
+            const QStringView glyph = QStringView(paragraph).mid(pos, next - pos);
+            const int cells = displayColumns(glyph, column);
+            if (column > 0 && column + cells > width) {
+                const bool atSpace = glyph == u" ";
+                const int split = atSpace ? pos : lastSpace > start ? lastSpace : pos;
+                output << paragraph.mid(start, split - start).trimmed();
+                start = split;
+                while (start < paragraph.size() && paragraph[start] == u' ')
+                    ++start;
+                pos = start;
+                glyphs.setPosition(pos);
+                column = 0;
                 lastSpace = -1;
+                continue;
             }
-            if (glyph == " ") lastSpace = row.size();
-            row += glyph;
-            ++column;
+            if (glyph == u" ")
+                lastSpace = pos;
+            pos = next;
+            column += cells;
         }
-        output << row;
+        if (start < paragraph.size() || paragraph.isEmpty())
+            output << paragraph.mid(start);
     }
     return output.join(u'\n');
+}
+
+QString signatureEncoding(const QByteArray& bytes)
+{
+    for (const auto& pair : {std::pair{"fffe0000", "UTF-32LE"}, {"0000feff", "UTF-32BE"},
+             {"fffe", "UTF-16LE"}, {"feff", "UTF-16BE"}, {"efbbbf", "UTF-8"}})
+        if (bytes.startsWith(QByteArray::fromHex(pair.first)))
+            return QString::fromLatin1(pair.second);
+    return {};
+}
+
+QString decodeHtml(const QByteArray& bytes, QString* error)
+{
+    auto encoding = signatureEncoding(bytes);
+    if (encoding.isEmpty()) {
+        // Both <meta charset> and the older Content-Type declaration name
+        // actual iconv encodings, including code pages outside Qt's codecs.
+        static const QRegularExpression meta(
+            QStringLiteral(R"(<meta\b[^>]*?\bcharset\s*=\s*['"]?\s*([a-z0-9._:-]+))"),
+            QRegularExpression::CaseInsensitiveOption);
+        encoding = meta.match(QString::fromLatin1(bytes.left(16384))).captured(1);
+    }
+    if (!encoding.isEmpty())
+        return decode(bytes, encoding, error);
+    const auto utf8 = decode(bytes, "UTF-8", error);
+    return error->isEmpty() ? utf8 : decode(bytes, "Windows-1252", error);
 }
 
 bool canEmbed(const QFont &font)
@@ -98,9 +108,63 @@ bool canEmbed(const QFont &font)
 
 QString decode(const QByteArray &input, const QString &encoding, QString *error)
 {
-    auto text = QString::fromUtf8(convert(input, encoding.toLatin1(), "UTF-8", error));
-    if (text.startsWith(QChar::ByteOrderMark)) text.remove(0, 1);
+    error->clear();
+    const auto utf8 = convert(input, encoding.toLatin1(), "UTF-8", error);
+    if (!error->isEmpty())
+        return {};
+    if (utf8.contains('\0')) {
+        *error = QObject::tr("The decoded text contains a NUL character. Choose a different encoding.");
+        return {};
+    }
+    auto text = QString::fromUtf8(utf8);
+    if (text.startsWith(QChar::ByteOrderMark))
+        text.remove(0, 1);
     return text.replace("\r\n", "\n").replace(u'\r', u'\n');
+}
+
+TextInspection inspectText(const QByteArray& bytes)
+{
+    TextInspection result;
+    result.format = Format::Text;
+    result.encoding = QStringLiteral("UTF-8");
+    if (bytes.startsWith("%PDF-"))
+        result.format = Format::Pdf;
+    else if (bytes.startsWith("{\\rtf"))
+        result.format = Format::Rtf;
+    else if (bytes.startsWith("PK") && bytes.contains("word/document.xml"))
+        result.format = Format::Docx;
+    else if (bytes.startsWith("PK") && bytes.contains("content.xml")
+        && bytes.contains("application/vnd.oasis.opendocument.text"))
+        result.format = Format::Odt;
+    if (result.format != Format::Text)
+        return result;
+
+    const auto signature = signatureEncoding(bytes);
+    if (!signature.isEmpty() && signature != "UTF-8") {
+        result.encoding = signature;
+        result.encodingReason = QObject::tr("The byte-order mark identifies %1.").arg(signature);
+    }
+    QString error;
+    QString text = decode(bytes, result.encoding, &error);
+    if (!error.isEmpty() && result.encodingReason.isEmpty()) {
+        result.encodingReason = QObject::tr("The bytes are not valid UTF-8 manuscript text. Several encodings may fit; check the preview.");
+        for (const auto* candidate : {"Windows-1252", "ISO-8859-1"}) {
+            text = decode(bytes, QString::fromLatin1(candidate), &error);
+            if (error.isEmpty()) {
+                result.encoding = QString::fromLatin1(candidate);
+                break;
+            }
+        }
+    }
+    if (error.isEmpty()) {
+        static const QRegularExpression htmlStart(QStringLiteral(R"(^\s*(?:<!doctype\s+html\b|<html\b))"),
+            QRegularExpression::CaseInsensitiveOption);
+        if (htmlStart.match(text).hasMatch())
+            result.format = Format::Html;
+        else
+            result.wrapColumns = wrapWidth(text);
+    }
+    return result;
 }
 
 #ifndef Q_OS_MACOS
@@ -148,14 +212,21 @@ QString importFile(const QString &path, Format format, const TextOptions &option
     if (format == Format::Rtf) return fromRtf(bytes, error);
     QTextDocument document;
     if (format == Format::Html) {
-        const auto encoding = QStringConverter::encodingForHtml(bytes).value_or(QStringConverter::Utf8);
-        document.setHtml(QStringDecoder(encoding).decode(bytes));
-    } else if (format == Format::Markdown) document.setMarkdown(QString::fromUtf8(bytes));
-    else {
+        const QString html = decodeHtml(bytes, error);
+        if (!error->isEmpty()) return {};
+        if (auto own = fromPrettyHtml(html))
+            return *own;
+        document.setDefaultStyleSheet(QStringLiteral("h1,h2,h3,h4,h5,h6 { font-weight:normal }"));
+        document.setHtml(html);
+    } else if (format == Format::Markdown) {
+        const auto markdown = decode(bytes, options.encoding, error);
+        if (!error->isEmpty()) return {};
+        document.setMarkdown(markdown);
+    } else {
         const auto text = decode(bytes, options.encoding, error);
-        return format == Format::FixedText ? reflow(text, qMax(1, options.columns)) : text;
+        return importText(text, options.fixed || format == Format::FixedText);
     }
-    return fromRichText(document);
+    return fromRichText(document, format == Format::Markdown);
 }
 
 bool exportFile(const QString &path, Format format, const TextOptions &options, ManuscriptEditor *editor, QString *error)
@@ -167,14 +238,13 @@ bool exportFile(const QString &path, Format format, const TextOptions &options, 
     if (format == Format::Text || format == Format::FixedText) {
         QString text = editor->manuscriptText();
         if (format == Format::FixedText) text = fixedWidth(text, qMax(1, options.columns));
-        if (!text.isEmpty() && !text.endsWith(u'\n')) text += u'\n';
         const auto bytes = convert(text.toUtf8(), "UTF-8", options.encoding.toLatin1(), error);
         ok = error->isEmpty() && target.write(bytes) == bytes.size();
     } else {
         auto doc = formattedDocument(editor);
         switch (format) {
         case Format::Html: {
-            const auto html = doc->toHtml().toUtf8();
+            const auto html = toHtml(*doc);
             ok = target.write(html) == html.size();
             break;
         }

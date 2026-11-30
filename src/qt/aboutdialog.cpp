@@ -118,12 +118,13 @@ void MainWindow::showAbout()
         });
         heading->addWidget(badge);
         layout->addLayout(heading);
+        layout->addWidget(new QLabel(tr("The inaugural Pretty Text edition."), dialog));
         auto *statement = new QLabel(tr("This application was built and tested on BSD first to make it run well on as many operating systems as possible."), dialog);
         statement->setWordWrap(true);
         layout->addWidget(statement);
         layout->addWidget(new QLabel(tr("Created and directed by <b>Alfredo Llaquet-Alsina</b>. Implemented by <b>ChatGPT</b>."), dialog));
         layout->addWidget(new QLabel(tr("Qt %1").arg(qVersion()), dialog));
-        auto *notice = new QLabel(tr("The Unlicense dedicates Crumb Writer’s original code to the "
+        auto *notice = new QLabel(tr("The Unlicense dedicates Crumb Writer’s original code, documentation, and Pretty Text format reference to the "
                                      "public domain. The editor is provided “as is,” without "
                                      "warranty. Writers retain their rights to their manuscripts."), dialog);
         notice->setWordWrap(true);

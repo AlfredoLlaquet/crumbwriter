@@ -47,7 +47,7 @@ target_link_libraries(crumbgui PUBLIC crumbcore mythes_engine LibArchive::LibArc
 
 qt_add_executable(crumbwriter src/qt/main.cpp)
 target_link_libraries(crumbwriter PRIVATE crumbgui)
-set(notices LICENSE NOTICE.md BETTER_AGENTS.md)
+set(notices docs/Pretty-Text-Format.txt data/unicode-LICENSE.txt LICENSE NOTICE.md BETTER_AGENTS.md)
 if(WIN32)
     enable_language(RC)
     set(CRUMB_VERSION_PATCH 0)
@@ -100,11 +100,13 @@ if(BUILD_TESTING)
         add_test(NAME ${suite} COMMAND test-${suite})
     endforeach()
     foreach(suite IN ITEMS model documentstore bookmarks editor search navigation synonyms spelling window vi resize
-                           symbols synonymwriting appearance layout wordtools manuscriptoptions release31)
+                           symbols synonymwriting appearance layout wordtools manuscriptoptions release31 prettytext
+                           prettyediting smartlists titlespacing interchange writingcommands)
         add_executable(test-${suite} tests/qt/test-${suite}.cpp)
         target_link_libraries(test-${suite} PRIVATE crumbgui)
         add_test(NAME ${suite} COMMAND test-${suite})
     endforeach()
+    set_tests_properties(prettytext PROPERTIES WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}")
     # Run on a native desktop so the images show the controls people use.
     add_executable(test-gui-audit tests/qt/test-gui-audit.cpp tests/qt/gui-audit-windows.cpp)
     target_link_libraries(test-gui-audit PRIVATE crumbgui)

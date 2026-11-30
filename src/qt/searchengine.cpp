@@ -332,7 +332,7 @@ ReplacementPlan Pattern::plan(const QString &text, const QString &replacement,
         return int(std::upper_bound(lines.begin(), lines.end(), at) - lines.begin()) - 1;
     };
     int first = -1, last = -1, copied = 0, changes = 0;
-    qsizetype priorRemovals = 0;
+    qsizetype priorRemovals = 0, priorEdits = 0;
     QString output;
     auto flush = [&] {
         if (first < 0)
@@ -340,7 +340,7 @@ ReplacementPlan Pattern::plan(const QString &text, const QString &replacement,
         const int begin = lines[first];
         const int end = last + 1 < lines.size() ? lines[last + 1] - 1 : int(text.size());
         output.append(QStringView(text).mid(copied, end - copied));
-        QString after = normalize(std::move(output));
+        QString after = normalize ? normalize(std::move(output)) : std::move(output);
         output.clear();
         const auto before = QStringView(text).mid(begin, end - begin);
         if (before != after) {
@@ -352,7 +352,8 @@ ReplacementPlan Pattern::plan(const QString &text, const QString &replacement,
             if (suffix && before[before.size() - suffix].isLowSurrogate())
                 --suffix;
             const Span changed{begin + prefix, end - suffix};
-            plan.edits.append({changed, after.mid(prefix, after.size() - prefix - suffix)});
+            if (normalize)
+                plan.edits.append({changed, after.mid(prefix, after.size() - prefix - suffix)});
             plan.changes += changes;
             plan.affectedLines += lineAt(changed.end) - lineAt(changed.start) + 1;
             if (plan.examples.size() < 4) {
@@ -373,8 +374,10 @@ ReplacementPlan Pattern::plan(const QString &text, const QString &replacement,
         } else {
             // Normalization can make every textual edit on these lines a no-op.
             plan.removedMatches.resize(priorRemovals);
+            plan.edits.resize(priorEdits);
         }
         priorRemovals = plan.removedMatches.size();
+        priorEdits = plan.edits.size();
         first = last = -1;
         changes = 0;
     };
@@ -392,6 +395,9 @@ ReplacementPlan Pattern::plan(const QString &text, const QString &replacement,
             copied = lines[first];
         }
         last = lineAt(hit.end);
+        // Literal and styled writing keep each match independent. Combining
+        // two replacements could erase emphasis or whitespace between them.
+        if (!normalize) plan.edits.append({hit, expanded});
         output.append(QStringView(text).mid(copied, hit.start - copied));
         output.append(expanded);
         copied = hit.end;

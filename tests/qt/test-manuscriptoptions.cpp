@@ -77,7 +77,7 @@ int main(int argc, char **argv)
     editor.loadText("\n====\nBody.");
     options.setLineStyle(0);
     check(editor.manuscriptText() == "\n====\nBody.", "Regular Text preserves a literal marker after a blank line");
-    editor.loadText("Explicit.\n=\nBody.");
+    editor.loadText("━ Explicit.\nBody.");
     check(editor.model().paragraphRole(0) == ParagraphRole::DocumentTitle, "legacy sidecar cannot suppress an explicit heading");
     options.showSettings();
     auto *dialog = editor.findChild<QDialog *>("manuscriptSettingsDialog");

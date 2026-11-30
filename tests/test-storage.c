@@ -94,7 +94,7 @@ backup_and_format(Fixture *f, gconstpointer data)
     CwFile *first = cw_file_open(f->path, TRUE, &one, &error);
     g_assert_no_error(error);
     g_assert_nonnull(first);
-    g_assert_cmpstr(one, ==, "Crumb 1: Té: Body\nCrumb 2: :");
+    g_assert_cmpstr(one, ==, "Crumb 1: Té: Body\nCrumb 2: : ");
     CwFile *second = cw_file_open(f->path, TRUE, &two, &error);
     g_assert_no_error(error);
     g_assert_nonnull(second);
@@ -189,7 +189,7 @@ new_and_mixed(Fixture *f, gconstpointer data)
     expect_bytes(f->path, "a\nb", 3);
     g_assert_true(cw_file_save(fresh, "a\r \nb", &error));
     g_assert_no_error(error);
-    expect_bytes(f->path, "a\n\nb", 4);
+    expect_bytes(f->path, "a\n \nb", 5);
     cw_file_free(fresh);
 
     const gchar mixed[] = "alpha\r\nbeta\rgamma\ndelta";
@@ -231,11 +231,11 @@ manuscript_spacing(Fixture *f, gconstpointer data)
     (void)data;
     const gchar original[] = "\357\273\277Llibre//  Fulla 1: Vers\t\t#1:  Té\tverd /  cafè\u00a0 \t\r\n"
                              "Fulla 2:\t : dos\u202f  \r\t  \nFulla 4: : fi\t";
-    const gchar *first = "Llibre// Fulla 1: Vers #1: Té verd / cafè\u00a0";
-    const gchar *second = "Fulla 2: : dos\u202f";
-    const gchar *last = "Fulla 4: : fi";
-    g_autofree gchar *logical = g_strjoin("\n", first, second, "", last, NULL);
-    g_autofree gchar *disk = g_strconcat(first, "\r\n", second, "\r\r\n", last, NULL);
+    const gchar *first = "Llibre//  Fulla 1: Vers\t\t#1:  Té\tverd /  cafè\u00a0 \t";
+    const gchar *second = "Fulla 2:\t : dos\u202f  ";
+    const gchar *last = "Fulla 4: : fi\t";
+    g_autofree gchar *logical = g_strjoin("\n", first, second, "\t  ", last, NULL);
+    const gchar *disk = original + 3;
     put_bytes(f->path, original, sizeof original - 1);
 
     g_autofree gchar *text = NULL;
@@ -248,8 +248,8 @@ manuscript_spacing(Fixture *f, gconstpointer data)
 
     /* The new line adopts CRLF. The original CR survives separately from the
      * now-empty line's terminator, so reopening still yields four lines. */
-    g_autofree gchar *pasted = g_strconcat("Draft \t  line \t\r\n", text, " \t", NULL);
-    g_autofree gchar *expected = g_strconcat("Draft line\r\n", disk, NULL);
+    g_autofree gchar *pasted = g_strconcat("Draft \t  line \t\n", text, NULL);
+    g_autofree gchar *expected = g_strconcat("Draft \t  line \t\r\n", disk, NULL);
     g_autofree gchar *path = g_build_filename(f->directory, "copy.txt", NULL);
     CwFile *copy = cw_file_save_as_like(file, path, pasted, FALSE, &error);
     g_assert_no_error(error);
@@ -283,7 +283,7 @@ external_edits(Fixture *f, gconstpointer data)
     GError *error = NULL;
     CwFile *file = cw_file_open(f->path, FALSE, &text, &error);
     g_assert_no_error(error);
-    g_assert_cmpstr(text, ==, "Earl Grey");
+    g_assert_cmpstr(text, ==, "Earl  Grey");
 
 #ifdef G_OS_WIN32
     g_autofree gunichar2 *wide = g_utf8_to_utf16(f->path, -1, NULL, NULL, NULL);

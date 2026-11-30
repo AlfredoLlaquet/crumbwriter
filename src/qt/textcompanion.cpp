@@ -88,10 +88,19 @@ bool TextCompanion::write(const QByteArray &bytes, QString *error)
 {
     if (unreadable_)
         return fail(error, QStringLiteral("Reload %1 after correcting its read error.").arg(sidecarPath()));
-    if (!manuscript_.isEmpty() && !publish(bytes, error)) return false;
+    const auto state = manuscript_.isEmpty() ? Publication::Deferred :
+        preparePublication ? preparePublication(manuscript_, error) : Publication::Ready;
+    if (state == Publication::Failed || (state == Publication::Ready && !publish(bytes, error))) return false;
     bytes_ = bytes;
-    pending_ = manuscript_.isEmpty();
+    pending_ = state == Publication::Deferred;
     return true;
+}
+
+bool TextCompanion::writeRetaining(const QByteArray &bytes, QString *error)
+{
+    if (write(bytes,error)) return true;
+    if (!unreadable_) { bytes_ = bytes; pending_ = true; }
+    return false;
 }
 
 bool TextCompanion::flush(QString *error)
@@ -123,4 +132,21 @@ bool TextCompanion::saveAs(const QString &newPath, QString *error)
     baseline_.reset();
     pending_ = true;
     return flush(error);
+}
+
+void TextCompanion::appendSnapshot(QVector<FormatCompanion::Sidecar>& out) const
+{
+    if (pending_ || baseline_)
+        out.append({suffix_, baseline_, bytes_});
+}
+
+void TextCompanion::adoptSnapshot(const QString& path, const QVector<FormatCompanion::Sidecar>& written)
+{
+    for (const auto& entry : written) {
+        if (entry.suffix != suffix_) continue;
+        manuscript_ = absolutePath(path);
+        baseline_ = entry.value;
+        pending_ = bytes_ != entry.value;
+        break;
+    }
 }

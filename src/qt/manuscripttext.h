@@ -14,6 +14,7 @@ namespace ManuscriptText {
 // unit so manuscript offsets, undo, and clipboard positions stay identical.
 void load(QTextDocument *doc, const QString &text);
 void insert(QTextCursor &cursor, const QString &text);
+void updateBlock(const QTextBlock& block, const QString& original, const QString& replacement);
 QString documentText(const QTextDocument *doc);
 QString blockText(const QTextBlock &block);
 QString selectedText(const QTextCursor &cursor);
@@ -26,8 +27,9 @@ void replaceVisibleRange(QTextCursor &cursor, const QString &text);
 class VisibleText {
 public:
     QString reset(const QTextDocument *document, bool foldMarkers);
-    int sourcePosition(int visible) const;
+    int sourcePosition(int visible, bool afterHidden = false) const;
     int visiblePosition(int source) const;
+    bool hasHiddenCharacters() const { return !folds_.isEmpty(); }
 private:
     struct Fold { int source, visible, length; };
     QVector<Fold> folds_;

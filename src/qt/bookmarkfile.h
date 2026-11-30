@@ -1,6 +1,7 @@
 #ifndef CRUMBWRITER_BOOKMARKFILE_H
 #define CRUMBWRITER_BOOKMARKFILE_H
 
+#include "formatcompanion.h"
 #include "bookmarkanchors.h"
 
 #include <QtCore/QStringList>
@@ -9,7 +10,9 @@
 class BookmarkFile {
 public:
     explicit BookmarkFile(QTextDocument *document = nullptr) : anchors_(document) {}
-    bool openManuscript(const QString &path, QString *error = nullptr);
+    bool openManuscript(const QString& path, QString* error = nullptr, const QVector<int>* legacyLines = nullptr);
+    void appendSnapshot(QVector<FormatCompanion::Sidecar>& out) const;
+    void adoptSnapshot(const QString& path, const QVector<FormatCompanion::Sidecar>& written);
     bool saveAs(const QString &newPath, QString *error = nullptr);
     bool flush(QString *error = nullptr);
     void captureForSave();
@@ -54,6 +57,7 @@ private:
     std::optional<QByteArray> unreadableJson_; // Save As can still copy malformed text exactly.
     bool pending_ = false;
     bool readBlocked_ = false;
+    bool deferPublication_ = false;
     struct Snapshot {
         QByteArray bytes;
         quint64 revision;

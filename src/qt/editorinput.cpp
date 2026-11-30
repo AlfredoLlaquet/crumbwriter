@@ -3,6 +3,7 @@
 #include "textkeys.h"
 #include "committedpunctuation.h"
 #include "genericlist.h"
+#include "prettytext.h"
 #include "manuscripttext.h"
 #include "manuscriptspacing.h"
 #include "viselection.h"
@@ -35,75 +36,117 @@ QString ManuscriptEditor::normalizeInsertion(QString text, bool keepFinalSpace)
 
 void ManuscriptEditor::trackSeparator(const QTextCursor &cursor)
 {
-    model_->confirmMarkerOutside(cursor.blockNumber());
-    pendingSpace_ = {};
-    if (!cursor.hasSelection() && cursor.positionInBlock() > 0 &&
-        document()->characterAt(cursor.position() - 1) == u' ') {
+    if (showManuscriptMarkup_)
+        return;
+    settleSpacesAt(cursor, false);
+    if (!pendingSpace_.isNull() && !insidePendingSpaces(cursor.position())) {
+        const int position = pendingSpace_.position();
+        // Keep only an unfinished repeated run. An ordinary space between
+        // words is already final and needs no bookmark or later scan.
+        if (position > 1 && horizontal(document()->characterAt(position - 1))
+            && (horizontal(document()->characterAt(position - 2)) || horizontal(document()->characterAt(position))))
+            deferredSpaces_.append(pendingSpace_);
+        pendingSpace_ = {};
+    }
+    if (!cursor.hasSelection() && cursor.positionInBlock() > 0
+        && horizontal(document()->characterAt(cursor.position() - 1))) {
         pendingSpace_ = cursor;
         pendingSpace_.setKeepPositionOnInsert(true);
     }
+}
+
+void ManuscriptEditor::settleSpacesAt(const QTextCursor& cursor, bool moved)
+{
+    if (pendingSpace_.isNull() && deferredSpaces_.isEmpty())
+        return;
+    if (insidePendingSpaces(cursor.position()))
+        return;
+    const auto pendingBlock = pendingSpace_.isNull() ? deferredSpaces_.first().block() : pendingSpace_.block();
+    const int pos = cursor.position();
+    const bool betweenLetters = !cursor.atBlockStart() && !cursor.atBlockEnd()
+        && !document()->characterAt(pos - 1).isSpace() && !document()->characterAt(pos).isSpace();
+    if (cursor.block() != pendingBlock || betweenLetters || (moved && cursor.atBlockEnd()))
+        trimPending();
 }
 
 bool ManuscriptEditor::insidePendingSpaces(int position) const
 {
     if (pendingSpace_.isNull()) return false;
     int i = pendingSpace_.position();
-    while (i > position && document()->characterAt(i - 1) == u' ') --i;
-    while (i < position && document()->characterAt(i) == u' ') ++i;
+    while (i > position && horizontal(document()->characterAt(i - 1))) --i;
+    while (i < position && horizontal(document()->characterAt(i))) ++i;
     return i == position;
 }
 
 void ManuscriptEditor::trimPending(bool joinPrevious)
 {
-    if (pendingSpace_.isNull()) return;
-    auto p = pendingSpace_;
+    if (pendingSpace_.isNull() && deferredSpaces_.isEmpty())
+        return;
+    auto pending = std::move(deferredSpaces_);
+    deferredSpaces_.clear();
+    if (!pendingSpace_.isNull())
+        pending.append(pendingSpace_);
     pendingSpace_ = {};
-    int left = p.position(), right = left;
-    while (left > 0 && document()->characterAt(left - 1) == u' ') --left;
-    while (document()->characterAt(right) == u' ') ++right;
-    p.setPosition(right);
-    const int keep = p.atBlockEnd() ? 0 : 1;
-    if (right - left <= keep) return;
-    p.setPosition(left + keep, QTextCursor::KeepAnchor);
+    bool joined = false;
+    QTextCursor transaction(document());
     QScopedValueRollback<bool> guard(editing_, true);
-    if (joinPrevious)
-        p.joinPreviousEditBlock();
-    p.removeSelectedText();
-    if (joinPrevious)
-        p.endEditBlock();
+    for (auto p : pending) {
+        int left = p.position(), right = left;
+        while (left > 0 && horizontal(document()->characterAt(left - 1))) --left;
+        while (horizontal(document()->characterAt(right))) ++right;
+        p.setPosition(right);
+        const int keep = p.atBlockEnd() ? 0 : 1;
+        if (right == left || (right - left == keep && document()->characterAt(left) == u' '))
+            continue;
+        if (model_->isGeneric() && left - p.block().position() < PrettyText::prefixSize(PrettyText::heading(p.block().text())))
+            continue;
+        if (joinPrevious && !joined) {
+            transaction.joinPreviousEditBlock();
+            joined = true;
+        }
+        p.setPosition(left, QTextCursor::KeepAnchor);
+        if (keep) p.insertText(QStringLiteral(" "));
+        else p.removeSelectedText();
+    }
+    if (joined)
+        transaction.endEditBlock();
 }
 
 bool ManuscriptEditor::replaceAt(QTextCursor &cursor, const QString &input, Input kind)
 {
+    if (showManuscriptMarkup_) {
+        ManuscriptText::insert(cursor, input);
+        return true;
+    }
+    if (!input.isEmpty() && !input.contains(u'\n')) rememberSpacingLine(cursor);
+    if (kind == Input::Typed && input.contains(u'\n'))
+        trimPending(false);
     int first = cursor.selectionStart();
     int end = cursor.selectionEnd();
     const QChar right = document()->characterAt(end);
     const bool atEnd = end == document()->characterCount() - 1 || newline(right);
-    QString text = normalizeInsertion(input, kind == Input::Typed || !atEnd);
-    const bool leftSpace = first > 0 && horizontal(document()->characterAt(first - 1));
-
-    const bool editingGap = !atEnd && (kind == Input::Erase ||
-        (kind == Input::Typed && !input.isEmpty() && input.trimmed().isEmpty() &&
-         !input.contains(u'\n') && !input.contains(u'\r')));
-    if (editingGap && kind == Input::Typed) {
-        text = input;
+    const bool typedLine = kind == Input::Typed && !input.contains(u'\n') && !input.contains(u'\r');
+    QString text = typedLine ? input : normalizeInsertion(input, kind == Input::Typed || !atEnd);
+    if (typedLine && text.contains(u'\t'))
         text.replace(u'\t', u' ');
-    }
-    if (kind == Input::Typed && !text.isEmpty() && !text.front().isSpace()) {
-        while (first > 1 && horizontal(document()->characterAt(first - 1)) &&
-               horizontal(document()->characterAt(first - 2))) --first;
-        while (horizontal(document()->characterAt(end)) && horizontal(document()->characterAt(end + 1))) ++end;
-        // Remove the extra left separators while retaining one before the insertion.
-        if (first < cursor.selectionStart()) {
-            cursor.setPosition(first);
-            cursor.setPosition(end, QTextCursor::KeepAnchor);
+    const bool leftSpace = first > 0 && horizontal(document()->characterAt(first - 1));
+    const bool editingGap = kind == Input::Erase || typedLine;
+    if (typedLine && !text.isEmpty()) {
+        // Typing in the middle of a gap can divide it into two independent
+        // runs. Anchor either affected half before inserting the new text.
+        if (!horizontal(text.front()) && first > 1 && leftSpace && horizontal(document()->characterAt(first - 2))) {
+            auto left = at(first);
+            left.setKeepPositionOnInsert(true);
+            deferredSpaces_.append(left);
         }
+        if (!horizontal(text.back()) && horizontal(right) && horizontal(document()->characterAt(end + 1)))
+            deferredSpaces_.append(at(end));
     }
     if (leftSpace && !editingGap) {
         if (text.startsWith(u' '))
             text.remove(0, 1);
         // Typing and erasing can expose a separator at the active caret.
-        // trackSeparator keeps it for the next word and storage trims its copy.
+        // trackSeparator keeps it available until the paragraph is finished.
         const bool literal = kind == Input::Paste || kind == Input::Replacement;
         if (text.startsWith(u'\n') || (literal && text.isEmpty() && atEnd))
             --first;
@@ -115,9 +158,30 @@ bool ManuscriptEditor::replaceAt(QTextCursor &cursor, const QString &input, Inpu
     cursor.setPosition(first);
     cursor.setPosition(end, QTextCursor::KeepAnchor);
     if (text.isEmpty() && !cursor.hasSelection()) return false;
-    ManuscriptText::replaceVisibleRange(cursor, text);
-    if (kind == Input::Typed && smart_)
-        punctuation_->feed(document(), first, text, model_->isGeneric());
+    if (kind != Input::Typed || !insertWithEmphasis(cursor, text))
+        ManuscriptText::replaceVisibleRange(cursor, text);
+    if (typedLine && text.contains(QStringLiteral("  "))) {
+        // A single IME commit can contain several words and spaces. Remember
+        // only repeated runs inside that commit, just as for separate keys.
+        const int start = cursor.position() - int(text.size());
+        for (int i = 1; i < text.size(); ++i) {
+            if (text[i - 1] != u' ' || text[i] != u' ')
+                continue;
+            while (i + 1 < text.size() && text[i + 1] == u' ')
+                ++i;
+            if (i + 1 < text.size()) {
+                auto p = at(start + i + 1);
+                p.setKeepPositionOnInsert(true);
+                deferredSpaces_.append(p);
+            }
+        }
+    }
+    if (kind == Input::Typed && smart_ && !text.isEmpty()) {
+        // Formatting can insert an opening delimiter before the first letter.
+        // Feed the punctuation engine the actual source offset of committed text.
+        const int start = !text.contains(u'\n') ? qMax(0, cursor.position() - int(text.size())) : first;
+        punctuation_->feed(document(), start, text, model_->isGeneric());
+    }
     if ((kind == Input::Typed && !text.endsWith(u'\n')) || kind == Input::Erase)
         model_->deferTypedMarker(cursor.block());
     return true;
@@ -172,7 +236,8 @@ void ManuscriptEditor::insertListPrefix(QTextCursor &cursor, const QString &pref
 
 bool ManuscriptEditor::typeListItem(QTextCursor &cursor, const QString &text)
 {
-    if (!model_->isGeneric() || cursor.hasSelection() || text.isEmpty()) return false;
+    if (!smartLists_ || showManuscriptMarkup_ || !model_->isGeneric() || cursor.hasSelection() || text.isEmpty())
+        return false;
     const bool lineBreak = text == QStringLiteral("\n");
     if (lineBreak) {
         if (GenericList::selectEmptyGeneratedPrefix(cursor)) {
@@ -180,13 +245,36 @@ bool ManuscriptEditor::typeListItem(QTextCursor &cursor, const QString &text)
             declinedListParagraph_ = cursor.block();
             return true;
         }
-        // An item only continues into a new, empty paragraph. Ordinary Enter
-        // in the middle of a sentence still splits the existing prose.
-        if (!cursor.atBlockEnd()) return false;
+        // A heading opens ordinary prose. A split inside a body item creates
+        // a real sibling, while a split before its wording proposes one above.
+        if (PrettyText::heading(cursor.block().text()))
+            return false;
+        if (!cursor.atBlockEnd()) {
+            const QString prefix = GenericList::nextPrefix(cursor.block());
+            if (prefix.isEmpty())
+                return false;
+            const int start = GenericList::prefixLength(cursor.block());
+            if (cursor.positionInBlock() <= start) {
+                const auto before = GenericList::prefixBefore(cursor.block());
+                cursor.movePosition(QTextCursor::StartOfBlock);
+                cursor.insertBlock();
+                cursor.movePosition(QTextCursor::PreviousBlock);
+                setProposal(cursor.block(), before);
+                proposalInsertedBlock_ = true;
+            } else {
+                replaceAt(cursor, text, Input::Typed);
+                // The separator in the new label also separates its wording.
+                while (!cursor.atBlockEnd() && horizontal(document()->characterAt(cursor.position())))
+                    cursor.deleteChar();
+                cursor.insertText(prefix);
+            }
+            return true;
+        }
         const QString prefix = GenericList::nextPrefix(cursor.block());
         if (prefix.isEmpty()) return false;
         replaceAt(cursor, text, Input::Typed);
-        insertListPrefix(cursor, prefix);
+        setProposal(cursor.block(), prefix);
+        proposalInsertedBlock_ = true;
         return true;
     }
     // First committed text in an existing blank (or materialized virtual)
@@ -202,7 +290,8 @@ bool ManuscriptEditor::typeListItem(QTextCursor &cursor, const QString &text)
 
 void ManuscriptEditor::continueList()
 {
-    if (isReadOnly() || !model_->isGeneric() || textCursor().hasSelection() || rows_ > 1) return;
+    if (showManuscriptMarkup_ || isReadOnly() || !model_->isGeneric() || textCursor().hasSelection() || rows_ > 1)
+        return;
     auto cursor = textCursor();
     if (rows_) cursor.movePosition(QTextCursor::End);
     const bool openParagraph = rows_ || !cursor.block().text().isEmpty();
@@ -216,8 +305,11 @@ void ManuscriptEditor::continueList()
     clearAlignment();
     cursor.movePosition(QTextCursor::EndOfBlock);
     cursor.beginEditBlock();
+    const auto membership = GenericList::beforeEdit(cursor, QStringLiteral("\n"), smartLists_);
     if (openParagraph) replaceAt(cursor, QStringLiteral("\n"), Input::Typed);
-    insertListPrefix(cursor, prefix);
+    setProposal(cursor.block(), prefix);
+    proposalInsertedBlock_ = openParagraph;
+    priorList_ = membership;
     cursor.endEditBlock();
     setTextCursor(cursor);
     trackSeparator(cursor);
@@ -232,14 +324,37 @@ void ManuscriptEditor::typeText(const QString &text, int replaceStart, int repla
     QScopedValueRollback<bool> guard(editing_, true);
     clearAlignment();
     auto c = textCursor();
+    if (!replaceStart && !replaceLength && !c.hasSelection()) {
+        if (c.block() == proposalBlock_ && !text.contains(u'\n') && !text.contains(u'\r') && text.trimmed().isEmpty())
+            return; // The proposed separator is already visible; wait for its wording.
+        if (text == u" ") {
+            auto confirmed = c;
+            if (GenericList::selectEmptyGeneratedPrefix(confirmed)) return;
+        }
+    }
     const bool separate = replaceStart || replaceLength || text.contains(u'\n') || text.contains(u'\r');
     const auto run = separate ? EditRun::None : EditRun::Typing;
-    beginInputBlock(c, run);
+    if (proposalInsertedBlock_ && c.block() == proposalBlock_ && text != u"\n")
+        c.joinPreviousEditBlock();
+    else
+        beginInputBlock(c, run);
     if (rows_) {
         const int count = rows_;
         clearVirtual();
         c.movePosition(QTextCursor::End);
         ManuscriptText::insert(c, QString(count, u'\n'));
+    }
+    if (!c.hasSelection() && model_->isGeneric() && PrettyText::isRule(c.block().text()) && !text.isEmpty()) {
+        // A rule is one structural item. Start prose on the following line,
+        // never among its forty source characters.
+        c.movePosition(QTextCursor::EndOfBlock);
+        c.insertBlock();
+        if (text == u"\n") {
+            c.endEditBlock();
+            setTextCursor(c);
+            editRun_ = EditRun::None;
+            return;
+        }
     }
     QString selectionRemovedByIme;
     const int selectionStart = c.selectionStart();
@@ -268,13 +383,43 @@ void ManuscriptEditor::typeText(const QString &text, int replaceStart, int repla
         removed.insert(split, selectionRemovedByIme);
     }
     // A discarded duplicate space creates no undo command to join later.
-    const bool continued = !replaceStart && !replaceLength && typeListItem(c, text);
-    const bool changed = continued || replaceAt(c, text, Input::Typed);
-    if (changed && model_->isGeneric() && run == EditRun::Typing)
-        GenericList::resolveTypedPrefix(c);
+    bool changed = false;
+    const bool hasProposal = proposalBlock_.isValid() && proposalBlock_ == c.block();
+    const bool newTitle = !PrettyText::heading(c.block().text());
+    auto members = hasProposal && !priorList_.lines.isEmpty() ? priorList_ :
+        GenericList::beforeEdit(c, text, smartLists_ && model_->isGeneric() && !showManuscriptMarkup_, hasProposal ? pendingHeading_ : 0);
+    if (hasProposal && text == u"\n") {
+        declinedListParagraph_ = c.block();
+        clearProposal();
+    } else {
+        const int style = hasProposal ? pendingHeading_ : 0;
+        if (hasProposal) {
+            const QString suggestion = proposal_;
+            clearProposal();
+            if (style)
+                ManuscriptText::insert(c, PrettyText::prefix(style));
+            if (!suggestion.isEmpty() && !GenericList::suppliedPrefix(text, suggestion))
+                GenericList::insertPrefix(c, suggestion);
+        }
+        changed = (!hasProposal && !replaceStart && !replaceLength && typeListItem(c, text))
+            || replaceAt(c, text, Input::Typed);
+        if (changed && model_->isGeneric() && !showManuscriptMarkup_ && run == EditRun::Typing)
+            GenericList::resolveTypedPrefix(c);
+        if (newTitle && PrettyText::heading(c.block().text()) && model_->isGeneric()) {
+            c.setKeepPositionOnInsert(true);
+            surroundNewTitle(c.block());
+            c.setKeepPositionOnInsert(false);
+            c.clearSelection();
+        }
+        if (changed && proposalBlock_.isValid() && !hasProposal)
+            priorList_ = members;
+        else if (changed)
+            GenericList::recalculate(document(), members, numberHeadings_);
+    }
     if (changed) editRun_ = run;
     else if (editRun_ != run) editRun_ = EditRun::None;
-    recordEditForHash(c, text);
+    if (!showManuscriptMarkup_)
+        recordEditForHash(c, text);
     c.endEditBlock();
     setTextCursor(c);
     trackSeparator(c);
@@ -290,17 +435,51 @@ void ManuscriptEditor::insertSelection(const QString &text, Input kind)
     QScopedValueRollback<bool> guard(editing_, true);
     clearAlignment();
     auto c = textCursor();
-    c.beginEditBlock();
+    if (kind == Input::Paste && c.block() == proposalBlock_ && !c.hasSelection()) {
+        auto firstBreak = text.indexOf(u'\n');
+        const auto cr = text.indexOf(u'\r');
+        if (cr >= 0 && (firstBreak < 0 || cr < firstBreak)) firstBreak = cr;
+        if (QStringView(text).left(firstBreak < 0 ? text.size() : firstBreak).trimmed().isEmpty()) {
+            if (firstBreak < 0) return;
+            clearProposal(); // A blank first pasted paragraph has no title or list item to accept.
+        }
+    }
+    if (kind == Input::Paste && proposalInsertedBlock_ && c.block() == proposalBlock_)
+        c.joinPreviousEditBlock();
+    else
+        c.beginEditBlock();
     if (rows_) {
         const int count = rows_;
         clearVirtual();
         c.movePosition(QTextCursor::End);
         ManuscriptText::insert(c, QString(count, u'\n'));
     }
+    const bool activeProposal = proposalBlock_.isValid() && c.block() == proposalBlock_;
+    const auto members = activeProposal && !priorList_.lines.isEmpty() ? priorList_ :
+        GenericList::beforeEdit(c, text, smartLists_ && model_->isGeneric() && !showManuscriptMarkup_,
+                                activeProposal ? pendingHeading_ : 0);
+    const bool newTitle = !PrettyText::heading(c.block().text());
+    const int firstLine = c.blockNumber();
     const QString removed = removedSelection(c);
-    if (kind == Input::Paste && model_->isGeneric())
-        GenericList::replaceGeneratedPrefixForPaste(c, text);
+    if (!showManuscriptMarkup_ && proposalBlock_.isValid() && c.block() == proposalBlock_ && kind == Input::Paste) {
+        const int style = pendingHeading_;
+        const auto prefix = proposal_;
+        clearProposal();
+        if (style)
+            c.insertText(PrettyText::prefix(style));
+        if (!prefix.isEmpty() && !GenericList::suppliedPrefix(text, prefix))
+            GenericList::insertPrefix(c, prefix);
+    }
     replaceAt(c, text, kind);
+    if (activeProposal && kind == Input::Paste && newTitle && !showManuscriptMarkup_) {
+        auto created = document()->findBlockByNumber(firstLine);
+        if (PrettyText::heading(created.text())) {
+            c.setKeepPositionOnInsert(true);
+            surroundNewTitle(created);
+            c.setKeepPositionOnInsert(false);
+        }
+    }
+    GenericList::recalculate(document(), members, numberHeadings_);
     c.endEditBlock();
     setTextCursor(c);
     trackSeparator(c);
@@ -318,16 +497,28 @@ int ManuscriptEditor::replaceRangeLiteral(int start, int end, const QString &tex
     QScopedValueRollback<bool> guard(editing_, true);
     const QString removed = copyRemoval ? removedSelection(c) : QString();
     c.beginEditBlock();
+    const auto members = GenericList::beforeEdit(c, text, smartLists_ && model_->isGeneric() && !showManuscriptMarkup_);
     replaceAt(c, text, Input::Replacement);
+    GenericList::recalculate(document(), members, numberHeadings_);
     c.endEditBlock();
     copyRemovedText(removed);
     return c.position();
 }
 
+namespace {
+constexpr auto prettyClipboard = "application/x-crumbwriter-pretty-text";
+constexpr auto continuedCut = "application/x-crumbwriter-list-continuation";
+}
+
 void ManuscriptEditor::insertFromMimeData(const QMimeData *source)
 {
-    if (source && source->hasText())
-        insertLiteral(source->text());
+    if (!source || !source->hasText())
+        return;
+    auto text = !showManuscriptMarkup_ && source->hasFormat(prettyClipboard) ?
+                    QString::fromUtf8(source->data(prettyClipboard)) : source->text();
+    if (!showManuscriptMarkup_ && smartLists_ && model_->isGeneric() && source->hasFormat(continuedCut))
+        text = GenericList::placeCut(std::move(text), textCursor(), proposal_, numberHeadings_);
+    insertLiteral(text);
 }
 
 void ManuscriptEditor::insertLiteral(const QString &text)
@@ -339,7 +530,31 @@ void ManuscriptEditor::insertLiteral(const QString &text)
 QMimeData *ManuscriptEditor::createMimeDataFromSelection() const
 {
     auto *mime = new QMimeData;
-    mime->setText(ManuscriptText::selectedText(textCursor()));
+    const auto c = textCursor();
+    const auto visible = ManuscriptText::selectedText(c);
+    mime->setText(visible);
+    if (!showManuscriptMarkup_ && c.hasSelection()) {
+        // Other applications receive only the writing. A paste back into
+        // Crumb Writer can preserve a moved heading, rule or emphasized word.
+        QStringList lines;
+        const auto last = document()->findBlock(c.selectionEnd());
+        for (auto block = document()->findBlock(c.selectionStart()); block.isValid(); block = block.next()) {
+            const auto source = ManuscriptText::blockText(block);
+            const auto p = PrettyText::analyze(source, model().isGeneric(), literalGuillemets_);
+            const int lo = qMax(0, c.selectionStart() - block.position());
+            const int hi = qMin(int(source.size()), c.selectionEnd() - block.position());
+            const int start = p.visibleOffset(lo), end = p.visibleOffset(hi);
+            if (hi > lo && start == 0 && end == p.words.size())
+                lines.append(source);
+            else
+                lines.append(PrettyText::marked(QStringView(p.words).mid(start, end - start), p.styles.mid(start, end - start)));
+            if (block == last)
+                break;
+        }
+        const auto source = lines.join(u'\n');
+        if (source != visible)
+            mime->setData(prettyClipboard, source.toUtf8());
+    }
     return mime;
 }
 
@@ -347,8 +562,12 @@ void ManuscriptEditor::cut()
 {
     if (isReadOnly() || !textCursor().hasSelection())
         return;
-    if (!copyDeleted_) QGuiApplication::clipboard()->setMimeData(createMimeDataFromSelection());
+    auto* selection = createMimeDataFromSelection();
+    if (!showManuscriptMarkup_ && smartLists_ && model_->isGeneric()
+        && GenericList::cutContinuesList(textCursor(), numberHeadings_))
+        selection->setData(continuedCut, "1");
     insertSelection({}, Input::Erase);
+    QGuiApplication::clipboard()->setMimeData(selection);
 }
 
 void ManuscriptEditor::undo() { replayEdit(false); }
@@ -357,16 +576,61 @@ void ManuscriptEditor::redo() { replayEdit(true); }
 void ManuscriptEditor::removeByKey(bool backward, bool byWord)
 {
     auto c = textCursor();
+    if (backward && !byWord && proposalBlock_.isValid() && c.block() == proposalBlock_) {
+        if (pendingHeading_ && !proposal_.isEmpty()) {
+            proposal_.clear();
+            viewport()->update();
+        } else
+            clearProposal();
+        declinedListParagraph_ = c.block();
+        return;
+    }
     if (backward && !byWord && model_->isGeneric() && GenericList::selectEmptyGeneratedPrefix(c)) {
         declinedListParagraph_ = c.block();
         eraseSelection(c, EditRun::Backspace);
         return;
     }
+    if (smartLists_ && model_->isGeneric() && !byWord && !c.hasSelection()
+        && (backward ? c.atBlockStart() : c.atBlockEnd())) {
+        const auto left = backward ? c.block().previous() : c.block();
+        const auto right = backward ? c.block() : c.block().next();
+        const int prefix = GenericList::joinedPrefixSize(left, right);
+        if (prefix) {
+            c.setPosition(left.position() + left.length() - 1);
+            c.setPosition(right.position() + prefix, QTextCursor::KeepAnchor);
+            setTextCursor(c);
+            insertSelection(left.text().endsWith(u' ') ? QString() : QStringLiteral(" "), Input::Replacement);
+            return;
+        }
+    }
     if (!c.hasSelection()) {
         const auto op = backward ? (byWord ? QTextCursor::PreviousWord : QTextCursor::PreviousCharacter)
                                  : (byWord ? QTextCursor::NextWord : QTextCursor::NextCharacter);
-        if (!ManuscriptText::crossHiddenMarker(c, backward, QTextCursor::KeepAnchor))
+        if (onRule()) {
+            changeRule(false);
+            return;
+        }
+        const auto neighbor = backward ? c.block().previous() : c.block().next();
+        if ((backward ? c.atBlockStart() : c.atBlockEnd()) && neighbor.isValid()
+            && model_->isGeneric() && PrettyText::isRule(neighbor.text())) {
+            setTextCursor(QTextCursor(neighbor));
+            changeRule(false);
+            return;
+        }
+        const bool formatted = moveVisibleCharacter(c, backward, byWord, QTextCursor::KeepAnchor);
+        if (!formatted)
             c.movePosition(op, QTextCursor::KeepAnchor);
+        if (!formatted && byWord) {
+            const int origin = textCursor().position();
+            for (int i = origin; backward ? i > c.position() : i < c.position(); i += backward ? -1 : 1) {
+                if (document()->characterAt(backward ? i - 1 : i) == u'—') {
+                    const int stop = i == origin ? i + (backward ? -1 : 1) : i;
+                    c.setPosition(origin);
+                    c.setPosition(stop, QTextCursor::KeepAnchor);
+                    break;
+                }
+            }
+        }
     }
     const auto run = byWord || textCursor().hasSelection() ? EditRun::None
                           : backward ? EditRun::Backspace : EditRun::Delete;
@@ -396,7 +660,9 @@ void ManuscriptEditor::eraseSelection(QTextCursor c, EditRun run, bool wholeWord
     clearAlignment();
     beginInputBlock(c, run);
     const QString removed = run == EditRun::None ? removedSelection(c) : QString();
+    const auto members = GenericList::beforeEdit(c, {}, smartLists_ && model_->isGeneric() && !showManuscriptMarkup_);
     replaceAt(c, {}, wholeWord ? Input::WholeWord : Input::Erase);
+    GenericList::recalculate(document(), members, numberHeadings_);
     c.endEditBlock();
     setTextCursor(c);
     trackSeparator(c);
@@ -445,8 +711,48 @@ void ManuscriptEditor::showPreedit(QInputMethodEvent *event)
     event->setAccepted(display.isAccepted());
 }
 
+void ManuscriptEditor::commitRawText(const QString& text, int replaceStart, int replaceLength)
+{
+    if (isReadOnly())
+        return;
+    QScopedValueRollback<bool> editing(editing_, true);
+    auto c = textCursor();
+    const bool replacing = replaceStart || replaceLength;
+    const auto run = replacing || text.contains(u'\n') ? EditRun::None : EditRun::Typing;
+    beginInputBlock(c, run);
+    if (replacing) {
+        c.removeSelectedText();
+        const int start = clampPosition(c.position() + replaceStart);
+        c.setPosition(start);
+        c.setPosition(clampPosition(start + replaceLength), QTextCursor::KeepAnchor);
+    } else if (overwriteMode() && !c.hasSelection() && !text.contains(u'\n')) {
+        for (auto unit : text)
+            if (!unit.isLowSurrogate() && !c.atBlockEnd())
+                c.movePosition(QTextCursor::NextCharacter, QTextCursor::KeepAnchor);
+    }
+    ManuscriptText::insert(c, text);
+    c.endEditBlock();
+    setTextCursor(c);
+    editRun_ = run;
+}
+
 void ManuscriptEditor::inputMethodEvent(QInputMethodEvent *e)
 {
+    if (showManuscriptMarkup_) {
+        if (e->commitString().isEmpty() && !e->replacementLength()) {
+            QPlainTextEdit::inputMethodEvent(e);
+            return;
+        }
+        if (!textCursor().block().layout()->preeditAreaText().isEmpty()) {
+            QInputMethodEvent clear;
+            QPlainTextEdit::inputMethodEvent(&clear);
+        }
+        commitRawText(e->commitString(), e->replacementStart(), e->replacementLength());
+        QInputMethodEvent remaining(e->preeditString(), e->attributes());
+        QPlainTextEdit::inputMethodEvent(&remaining);
+        e->accept();
+        return;
+    }
     if (vi_->active()) {
         vi_->inputMethod(*e);
         e->accept();
@@ -472,7 +778,7 @@ void ManuscriptEditor::inputMethodEvent(QInputMethodEvent *e)
 
 bool ManuscriptEditor::event(QEvent *e)
 {
-    if (vi_ && vi_->active()) {
+    if (!showManuscriptMarkup_ && vi_ && vi_->active()) {
         if (e->type() == QEvent::InputMethodQuery) {
             QPlainTextEdit::event(e);
             vi_->inputMethodQuery(*static_cast<QInputMethodQueryEvent *>(e));
@@ -493,6 +799,11 @@ bool ManuscriptEditor::event(QEvent *e)
         const auto mods = key->modifiers() & ~Qt::KeypadModifier;
         if ((key->key() == Qt::Key_Tab || key->key() == Qt::Key_Backtab) &&
             (mods == Qt::NoModifier || mods == Qt::ShiftModifier)) {
+            if (showManuscriptMarkup_) {
+                if (mods == Qt::NoModifier)
+                    commitRawText(QStringLiteral("\t"));
+                return true;
+            }
             navigate(key->key() == Qt::Key_Backtab || mods == Qt::ShiftModifier, true);
             return true;
         }
@@ -500,11 +811,82 @@ bool ManuscriptEditor::event(QEvent *e)
     return QPlainTextEdit::event(e);
 }
 
+// A formatted paragraph has fewer caret stops than its source. Use Unicode
+// grapheme boundaries (or native Qt word movement) in the displayed string
+// and translate back only once, including at a physical paragraph boundary.
+bool ManuscriptEditor::moveVisibleCharacter(QTextCursor& c, bool backward, bool word, QTextCursor::MoveMode mode) const
+{
+    const auto block = c.block();
+    const auto structured = [this](const QTextBlock& b) {
+        if (!b.isValid())
+            return false;
+        const auto text = b.text();
+        return PrettyText::hasPresentation(text, model().isGeneric(), literalGuillemets_);
+    };
+    const bool structuredHere = structured(block);
+    const auto neighbor = backward ? block.previous() : block.next();
+    if (!structuredHere && !(backward ? c.atBlockStart() : c.atBlockEnd()))
+        return false;
+    if (!structuredHere && !structured(neighbor))
+        return false;
+    const auto parsed = PrettyText::analyze(block.text(), model().isGeneric(), literalGuillemets_);
+    const int pos = parsed.visibleOffset(c.positionInBlock());
+    if (backward ? pos == 0 : pos == parsed.words.size()) {
+        if (neighbor.isValid()) {
+            const auto next = PrettyText::analyze(neighbor.text(), model().isGeneric(), literalGuillemets_);
+            const int column = backward ? (next.source.isEmpty() ? 0 : next.source.last() + 1)
+                                        : next.source.value(0, 0);
+            c.setPosition(neighbor.position() + column, mode);
+        }
+        return true;
+    }
+    const QTextLayout visible(parsed.words);
+    const auto skip = word ? QTextLayout::SkipWords : QTextLayout::SkipCharacters;
+    int dest = backward ? visible.previousCursorPosition(pos, skip) : visible.nextCursorPosition(pos, skip);
+    if (word) {
+        for (int i = pos; backward ? i > dest : i < dest; i += backward ? -1 : 1) {
+            if (parsed.words[backward ? i - 1 : i] == u'—') {
+                dest = i == pos ? i + (backward ? -1 : 1) : i;
+                break;
+            }
+        }
+    }
+    if (dest != pos) {
+        const int column = backward ? parsed.source[dest] : parsed.source[dest - 1] + 1;
+        c.setPosition(block.position() + column, mode);
+    }
+    return true;
+}
+
 void ManuscriptEditor::keyPressEvent(QKeyEvent *e)
 {
     const int key = e->key();
     const auto mods = e->modifiers() & ~Qt::KeypadModifier;
     const bool enter = key == Qt::Key_Return || key == Qt::Key_Enter;
+    if (showManuscriptMarkup_) {
+        if (e->matches(QKeySequence::Cut)) {
+            cut();
+            return;
+        }
+        if (e->matches(QKeySequence::Undo)) { undo(); return; }
+        if (e->matches(QKeySequence::Redo)) { redo(); return; }
+        if (isComposedTextKey(*e) || (!e->text().isEmpty() && e->text().front().unicode() >= 0x20
+            && !(mods & (Qt::ControlModifier | Qt::AltModifier | Qt::MetaModifier)))) {
+            commitRawText(e->text());
+            return;
+        }
+        QPlainTextEdit::keyPressEvent(e);
+        return;
+    }
+    if (key == Qt::Key_Escape && proposalBlock_.isValid()) {
+        if (pendingHeading_ && !proposal_.isEmpty()) {
+            proposal_.clear();
+            viewport()->update();
+        } else
+            clearProposal();
+        declinedListParagraph_ = textCursor().block();
+        return;
+    }
     if (isComposedTextKey(*e)) { typeText(e->text()); return; }
 #ifdef Q_OS_MACOS
     if (mods == (Qt::ControlModifier | Qt::ShiftModifier) && key == Qt::Key_Space) {
@@ -526,14 +908,14 @@ void ManuscriptEditor::keyPressEvent(QKeyEvent *e)
         }
     }
 #endif
-    if ((key == Qt::Key_Left || key == Qt::Key_Right) &&
-        !(mods & ~(Qt::ControlModifier | Qt::ShiftModifier)) && !rows_) {
-        auto cursor = textCursor();
-        const bool extend = mods.testFlag(Qt::ShiftModifier);
-        if ((!cursor.hasSelection() || extend) &&
-            ManuscriptText::crossHiddenMarker(cursor, key == Qt::Key_Left, extend ? QTextCursor::KeepAnchor : QTextCursor::MoveAnchor)) {
-            setTextCursor(cursor);
-            return;
+    if ((key == Qt::Key_Left || key == Qt::Key_Right) && !(mods & ~(Qt::ShiftModifier | Qt::ControlModifier)) && !rows_) {
+        auto c = textCursor();
+        if (!c.hasSelection() || mods.testFlag(Qt::ShiftModifier)) {
+            const auto mode = mods.testFlag(Qt::ShiftModifier) ? QTextCursor::KeepAnchor : QTextCursor::MoveAnchor;
+            if (moveVisibleCharacter(c, key == Qt::Key_Left, mods.testFlag(Qt::ControlModifier), mode)) {
+                setTextCursor(c);
+                return;
+            }
         }
     }
     if (enter && mods == Qt::ControlModifier) { centerCurrentLine(); return; }
@@ -547,9 +929,8 @@ void ManuscriptEditor::keyPressEvent(QKeyEvent *e)
         case Qt::Key_1: copyHeader(); return;
         case Qt::Key_Y: deleteCrumb(); return;
         case Qt::Key_W: deleteWord(); return;
-        case Qt::Key_K:
-            if (model_->isGeneric()) { toggleGuillemets(); return; }
-            break;
+        case Qt::Key_B: toggleEmphasis(PrettyText::Bold); return;
+        case Qt::Key_K: toggleGuillemets(); return;
         case Qt::Key_N: appendCrumb(); return;
         case Qt::Key_Space: startViSelection(); return;
         default: break;
@@ -637,7 +1018,7 @@ int ManuscriptEditor::characterUnderPointer(const QPoint &point) const
 
 void ManuscriptEditor::mouseDoubleClickEvent(QMouseEvent *event)
 {
-    if (event->button() == Qt::LeftButton && event->modifiers() == Qt::NoModifier && !rows_) {
+    if (!showManuscriptMarkup_ && event->button() == Qt::LeftButton && event->modifiers() == Qt::NoModifier && !rows_) {
         const int position = characterUnderPointer(event->position().toPoint());
         if (position >= 0) {
             QPlainTextEdit::mouseDoubleClickEvent(event);
@@ -650,6 +1031,10 @@ void ManuscriptEditor::mouseDoubleClickEvent(QMouseEvent *event)
 
 void ManuscriptEditor::contextMenuEvent(QContextMenuEvent *event)
 {
+    if (showManuscriptMarkup_) {
+        QPlainTextEdit::contextMenuEvent(event);
+        return;
+    }
     QMenu menu(this);
     const bool keyboard = event->reason() == QContextMenuEvent::Keyboard;
     const int pos = keyboard ? (virtualRows() ? -1 : textCursor().position())
@@ -678,4 +1063,41 @@ void ManuscriptEditor::contextMenuEvent(QContextMenuEvent *event)
     menu.addSeparator();
     menu.addAction(tr("Select All"), this, &QPlainTextEdit::selectAll);
     menu.exec(event->globalPos());
+}
+
+void ManuscriptEditor::rememberListContext()
+{
+    if (model_->isGeneric() && suspendedLists_.lines.isEmpty())
+        suspendedLists_ = GenericList::wholeDocument(document());
+}
+
+void ManuscriptEditor::setSmartLists(bool body, bool headings)
+{
+    if ((smartLists_ && !body) || (numberHeadings_ && !headings))
+        rememberListContext();
+    smartLists_ = body;
+    numberHeadings_ = headings;
+    if (!body || (pendingHeading_ && !headings)) {
+        if (pendingHeading_) {
+            proposal_.clear();
+            priorList_ = {};
+            viewport()->update();
+        } else {
+            clearProposal();
+        }
+    }
+}
+
+void ManuscriptEditor::recalculateLists(bool wholeDocument)
+{
+    if (!smartLists_ || showManuscriptMarkup_ || isReadOnly() || !model_->isGeneric()) return;
+    if (suspendedLists_.lines.isEmpty()) return; // Visible jumps on open are deliberate starts.
+    finishTyping();
+    QScopedValueRollback<bool> editing(editing_, true);
+    auto caret = textCursor();
+    caret.beginEditBlock();
+    GenericList::recalculate(document(), suspendedLists_, numberHeadings_, wholeDocument ? QTextBlock{} : caret.block());
+    caret.endEditBlock();
+    setTextCursor(caret);
+    if (wholeDocument) suspendedLists_ = {};
 }

@@ -1,6 +1,8 @@
 # Crumb Writer credits and third-party software
 
-Created and directed by **Alfredo Llaquet-Alsina**. Implemented by **ChatGPT**. The Unlicense covers the original Crumb Writer code. Writers retain their rights to the documents they create.
+Created and directed by **Alfredo Llaquet-Alsina**. Implemented by **ChatGPT**. The Unlicense covers the original Crumb Writer code, documentation, and Pretty Text format reference. Writers retain their rights to the documents they create.
+
+The FreeBSD 15 test package includes the unmodified MyThes reader, the Unicode-derived symbol catalog, and the BSD first artwork. The project license and their original notices are available offline in **Help → Licenses**. Copies are installed under `/usr/local/share/doc/crumbwriter` as `LICENSE`, `COPYING-MyThes`, `unicode-LICENSE.txt`, and `COPYING-BSD-first`. The system supplies libarchive. FreeBSD packages supply Qt, GLib, Hunspell, its en_US dictionary, the English thesaurus data, and Poppler’s text extractor. Their respective packages retain their version-specific licenses.
 
 | Component | Use, origin, and redistribution terms |
 | --- | --- |
@@ -15,6 +17,6 @@ Created and directed by **Alfredo Llaquet-Alsina**. Implemented by **ChatGPT**. 
 | Unicode Consortium | Character names and code points come from UnicodeData.txt 15.0.0. The symbol catalog and the offline license viewer include the Unicode copyright and permission notice. |
 | BSD first | The badge by the BSD first project is dedicated under CC0. The light and dark PNGs render the official SVG on a transparent background. |
 
-The native installers carry their version-specific inventory and original notices in the third-party directory. Matching source archives, redistribution patches, recipes and checksums accompany the installers on the release page. Shared libraries can be replaced when rebuilding or repackaging the application. BSD and Linux resolve runtime dependencies through their package managers. System fonts are selected by family. DOCX, ODT and HTML reference that family. PDF export checks the selected font's embedding permissions.
+The native installers carry their version-specific inventory and original notices in the third-party directory. Matching source archives, redistribution patches, recipes and checksums accompany the installers on the release page. Shared libraries can be replaced when rebuilding or repackaging the application. BSD and Linux resolve runtime dependencies through their package managers. The zero-advance font used to conceal recognized Pretty Text signs in the writing view is original to Crumb Writer and is covered by the Unlicense. System fonts for visible prose are selected by family. DOCX, ODT and HTML reference that family. PDF export checks the selected font's embedding permissions.
 
 [Source and releases](https://github.com/AlfredoLlaquet/crumbwriter/releases) · [Qt](https://www.qt.io/licensing/open-source-lgpl-obligations) · [GLib](https://gitlab.gnome.org/GNOME/glib) · [Hunspell](https://github.com/hunspell/hunspell) · [SCOWL](https://github.com/en-wl/wordlist) · [MyThes and WordNet](https://github.com/hunspell/mythes) · [libarchive](https://www.libarchive.org/) · [Poppler](https://poppler.freedesktop.org/) · [BSD first](https://github.com/AlfredoLlaquet/bsd-first)

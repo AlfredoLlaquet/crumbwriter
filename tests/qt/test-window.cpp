@@ -758,8 +758,8 @@ void testWordCommandsAndStatus(const QTemporaryDir &tmp)
     QApplication::sendEvent(editor, &repeatPrefix);
     key(Qt::Key_Shift, Qt::ShiftModifier);
     commit("1");
-    CHECK(editor->model().headingLevel(1) == 1 && editor->manuscriptText() == text + "\n==========");
-    CHECK(editor->textCursor().position() == position);
+    CHECK(editor->model().headingLevel(2) == 1 && editor->manuscriptText() == "Book.\n\n— A heading.\n");
+    CHECK(editor->textCursor().position() == position + 3);
     editor->undo();
     CHECK(editor->manuscriptText() == text);
     editor->jumpTo(position, false);
@@ -858,6 +858,7 @@ void testManuscriptLinks(const QTemporaryDir &tmp)
 void testWritingTools(const QTemporaryDir &tmp)
 {
     const auto path = tmp.filePath("Writing.txt");
+    write(path + ".fmt", TitleSpacing().encode());
     write(path, QStringLiteral("A Book//Crumb 1: T: red—blue / fox.\nCrumb 2: U: end\n").toUtf8());
     write(path + ".characters", "\"Fox, Captain\", Red Fox\n");
     write(path + ".recurring", "red, scarlet\n");
@@ -970,6 +971,7 @@ void testGroupedLiveEdits(const QTemporaryDir &tmp)
     const QByteArray original = "The fox";
     write(path, original);
     Preferences prefs(tmp.filePath("live.ini"));
+    prefs.settings().setValue("editor/save-delay", 1);
     prefs.settings().setValue("editor/backup", false);
     MainWindow window(prefs);
     window.setAttribute(Qt::WA_DeleteOnClose, false);
@@ -978,7 +980,7 @@ void testGroupedLiveEdits(const QTemporaryDir &tmp)
     auto *ed = window.editor();
     CHECK(until([&] { return ed->hasFocus(); }));
     key(Qt::Key_A, {}, "a");
-    CHECK(until([&] { return published(ed) && readIfAvailable(path) == original + "a\n"; }));
+    CHECK(until([&] { return published(ed) && readIfAvailable(path) == original + "a"; }));
     key(Qt::Key_B, {}, "b");
     key(Qt::Key_Z, Qt::ControlModifier);
     CHECK(ed->manuscriptText() == original && !ed->document()->isUndoAvailable());
@@ -988,7 +990,7 @@ void testGroupedLiveEdits(const QTemporaryDir &tmp)
     key(Qt::Key_Space, Qt::ControlModifier);
     key(Qt::Key_Q, Qt::ShiftModifier, "Q");
     key(Qt::Key_F, {}, "f");
-    CHECK(until([&] { return published(ed) && readIfAvailable(path) == original + "ab\n"; }));
+    CHECK(until([&] { return published(ed) && readIfAvailable(path) == original + "ab"; }));
     CHECK(status->text().contains("Qf") && ed->viSelectionActive());
     key(Qt::Key_O, {}, "o");
     key(Qt::Key_X, {}, "x");
@@ -1040,11 +1042,13 @@ void testGenericWindow(const QTemporaryDir &tmp)
 {
     const QString path = tmp.filePath("Moon.txt");
     const QByteArray bytes = "Cartography\n\nThe Arrival\n-----------\nA goose counted twice.\nThe moon waited.\n";
+    const QByteArray converted = "Cartography\n\n– – The Arrival\nA goose counted twice.\nThe moon waited.\n";
     write(path, bytes);
     write(path + ".bookmarks",
           R"({"version":1,"bookmarks":[{"category":"Scenes","name":"Arrival","line":3}]})");
     Preferences prefs(tmp.filePath("generic.ini"));
     prefs.settings().setValue("editor/backup", false);
+    prefs.settings().setValue("editor/save-delay", 1);
     MainWindow window(prefs);
     window.setAttribute(Qt::WA_DeleteOnClose, false);
     CHECK(window.loadDocument(path));
@@ -1085,9 +1089,9 @@ void testGenericWindow(const QTemporaryDir &tmp)
         auto rows = json.value("bookmarks").toArray();
         return rows.isEmpty() ? -1 : rows.first().toObject().value("line").toInt();
     };
-    CHECK(until([&] { return published(window.editor()) && readIfAvailable(path) == "Preface.\n" + bytes && savedLine() == 4; }));
+    CHECK(until([&] { return published(window.editor()) && readIfAvailable(path) == "Preface.\n" + converted && savedLine() == 4; }));
     ed->undo();
-    CHECK(until([&] { return published(window.editor()) && readIfAvailable(path) == bytes && savedLine() == 3; }));
+    CHECK(until([&] { return published(window.editor()) && readIfAvailable(path) == converted && savedLine() == 3; }));
     stats->close();
     CHECK(window.close());
 }

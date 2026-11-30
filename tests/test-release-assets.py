@@ -2,6 +2,7 @@
 
 import hashlib
 from pathlib import Path
+import re
 import subprocess
 import sys
 import tempfile
@@ -24,11 +25,18 @@ class ReleaseAssets(unittest.TestCase):
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
         notes = subprocess.check_output([sys.executable, assets.__file__, "notes", "owner/project",
                                          f"v{self.version}"], text=True)
+        # The table describes published binaries. Development test packages may
+        # precede the first public release of their source version.
+        table = readme.split("## Download Crumb Writer", 1)[1].split("\n## ", 1)[0]
+        published = re.search(r"/releases/download/v([0-9.]+)/", table).group(1)
+        for name in assets.installers(published).values():
+            self.assertIn(f"/releases/download/v{published}/{name})", table)
         for name in self.names.values():
-            with self.subTest(name=name):
-                link = f"/releases/download/v{self.version}/{name})"
-                self.assertIn(link, readme)
-                self.assertIn(link, notes)
+            self.assertIn(f"/releases/download/v{self.version}/{name})", notes)
+        if published != self.version:
+            # FreeBSD pkg revision numbers distinguish rebuilds of the same editor version.
+            package = rf"crumbwriter-{re.escape(self.version)}(?:_[1-9][0-9]*)?-FreeBSD-15-amd64\.pkg"
+            self.assertRegex(table, rf"(?m)^pkg install \./{package}$")
 
     def test_packaged_bytes(self):
         with tempfile.TemporaryDirectory() as temp:

@@ -11,7 +11,7 @@
 
 # Crumb Writer
 
-**Crumb Writer lets you write with the ease of a word processor and saves your work directly as a plain text file.** If you’re at home in Microsoft Word, LibreOffice Writer, Google Docs, or Apple Pages, the experience will feel familiar. Choose a typeface you enjoy reading. Your headings stand out, your italics show, and your lists continue as you type. Open the same `.txt` file in any text editor and your whole document is there.
+**Crumb Writer 4 lets you write prose in a what-you-see-is-what-you-get (WYSIWYG) editor and saves the manuscript as Pretty Text.** You see your chosen proportional font, titles at different sizes, bold, and italics as you write. Smart punctuation supplies curly quotes, apostrophes, em dashes, and ellipses. Smart lists prepare the next number and adjust later items as you edit. Open the saved UTF-8 file in any plain text editor with word wrap and you can read the manuscript as it stands.
 
 That choice pays off long after the first draft. Your files stay small. You can search a folder full of documents for a half-remembered sentence or compare two drafts to see exactly which words changed. A publishing tool can use your chapter headings to build an ebook’s table of contents or turn each chapter into a page on a website. When you revise a sentence, it’s already in the source for the next edition. A separate export from DOCX or ODT is a step you can skip.
 
@@ -19,8 +19,11 @@ Crumb Writer is free for FreeBSD, OpenBSD, Linux, Windows, and macOS.
 
 Created and directed by **Alfredo Llaquet-Alsina**. Implemented by **ChatGPT**.
 
+The [Pretty Text guide](#pretty-text) shows the same passage in both views. **Help → Keyboard Shortcuts** (**F1**) lists the keys for your operating system. The [format specification](docs/Pretty-Text-Format.txt) is also in **Help → Pretty Text Format Specification**. For writing controls, see [direct text editing](#editing-pretty-text-directly), [title spacing](#title-spacing), [opening an earlier manuscript](#opening-an-earlier-manuscript), and [smart lists](#smart-lists).
+
 ## Contents
 
+- [Pretty Text](#pretty-text) · [Editing Pretty Text directly](#editing-pretty-text-directly) · [Format specification](docs/Pretty-Text-Format.txt) · [Title spacing and manuscript settings](#title-spacing) · [Earlier manuscripts](#opening-an-earlier-manuscript) · [Smart lists](#smart-lists)
 - [Writing prose](#from-a-page-of-notes-to-a-whole-book) · [Finding words](#find-the-word-you-mean) · [Tracking characters and places](#keep-track-of-the-world-inside-your-writing)
 - [Document files](#what-travels-with-your-document) · [Writing your own crumbs](#write-your-own-crumbs)
 - [Downloads and installation](#download-crumb-writer) · [Verifying a download](#verify-a-download)
@@ -33,9 +36,7 @@ Created and directed by **Alfredo Llaquet-Alsina**. Implemented by **ChatGPT**.
 
 **Generic mode** is where you write novels, short stories, memoirs, essays, and articles. The same tools suit a lecture series, a speech, a research journal, interview notes, meeting minutes, a project proposal, a software specification, a technical manual, or the checklist you need this afternoon.
 
-Type a chapter name, put a single hyphen on the line below it, and move on. The name becomes a heading on screen and appears in the **Titles** outline. Four heading levels give a long work room for parts, chapters, sections, and subsections. Each paragraph wraps to the width of the window and stays on one line in the file, so a program preparing your book for publication can tell exactly where the paragraph ends.
-
-Select the word *borrowed* in “I borrowed the moon” and press **Ctrl+K**. On screen you read “I *borrowed* the moon.” In the file, `«borrowed»` preserves the emphasis. Lists are just as direct. Press **Enter** after a numbered item and the next number is ready for you. Bullets, letters, Roman numerals, and multilevel outlines continue as you write, right down to `1.9.` becoming `1.10.`. Every item remains ordinary editable text.
+Choose a title style on any line to put it in the **Titles** outline. Select *borrowed* and press **Ctrl+K** for italics, or select a name and press **Ctrl+B** for bold. Use the **B** checkbox beside Font to toggle explicit bold. Empty selections set the style for the next text you type.
 
 ## Find the word you mean
 
@@ -61,7 +62,8 @@ The writing itself lives in one file. As you use the editor’s other tools, Cru
 | `Harbor.txt.recurring` | Recurring subjects and their alternate names |
 | `Harbor.txt.bookmarks` | Named places to return to, organized by category |
 | `Harbor.txt.dictionary` | Words you want the spelling checker to recognize in this document |
-| `Harbor.txt.config` | This document’s preferences, such as whether guillemets mark italics or dialogue |
+| `Harbor.txt.config` | This document’s preference for literal dialogue guillemets |
+| `Harbor.txt.fmt` | Four title-spacing switches and four heights saved with this manuscript |
 
 Send `Harbor.txt` to someone who wants to read it. Take the companions along when you move to another computer and want your names, vocabulary, and bookmarks to come with you. By default, Crumb Writer saves as you work and makes a dated backup when you open an existing document.
 
@@ -75,7 +77,13 @@ Alfredo’s collection is one example of what that plain text file can become. I
 
 ## Download Crumb Writer
 
-Choose the package for your operating system and processor. The filenames and links below all refer to **version 3.3**. For a newer edition, open the [latest release](https://github.com/AlfredoLlaquet/crumbwriter/releases/latest).
+The **Crumb Writer 4 development package** is for FreeBSD 15 amd64. After downloading `crumbwriter-4.0_1-FreeBSD-15-amd64.pkg`, close Crumb Writer and run the following command as root in the download directory. The package revision `4.0_1` upgrades an installation of the earlier 4.0 test build. **Help → About Crumb Writer** shows the application version, 4.0.
+
+~~~sh
+pkg install ./crumbwriter-4.0_1-FreeBSD-15-amd64.pkg
+~~~
+
+The downloads below are from the published **3.3** release. Public releases and their signed assets are listed on the [releases page](https://github.com/AlfredoLlaquet/crumbwriter/releases/latest).
 
 | Intended compatibility | Release checks | Download |
 | --- | --- | --- |
@@ -96,7 +104,7 @@ On Windows 11 on Arm, the installer runs the x64 build through Windows emulation
 
 ### License and warranty
 
-Crumb Writer’s original code is dedicated to the public domain. Anyone may use, copy, modify, sell, or redistribute it. The software is provided “as is,” without warranty. To the fullest extent permitted by applicable law, the authors disclaim liability for claims or damages arising from its use. The BSD first badge has a separate CC0 dedication, included with the app. You retain your rights to your writing. [Full text of the Unlicense](LICENSE)
+Crumb Writer’s original code, documentation, and Pretty Text format reference are dedicated to the public domain under the Unlicense. Anyone may use, copy, modify, sell, or redistribute it. The software is provided “as is,” without warranty. To the fullest extent permitted by applicable law, the authors disclaim liability for claims or damages arising from its use. The BSD first badge has a separate CC0 dedication, included with the app. You retain your rights to your writing. [Full text of the Unlicense](LICENSE)
 
 The bundled libraries, spelling dictionary, and WordNet thesaurus data have their own licenses. The Windows installation folder and the Mac app’s `Contents/Resources` folder contain `third-party/README.txt` and the individual notices. Corresponding library sources and build recipes are available alongside the installers on each release page. Inside the editor, **About Crumb Writer → View License** opens the full Crumb Writer license offline.
 
@@ -159,7 +167,7 @@ The installer has no Windows publisher certificate. SmartScreen may display **Wi
 
 ### Verify a download
 
-GitHub Actions creates a signed build record, called an **artifact attestation**, for every downloadable package and the checksum list. With GitHub CLI installed and signed in, run the command for the file just downloaded, in the folder containing it.
+GitHub Actions creates a signed build record, called an **artifact attestation**, for each published release package and its checksum list. With GitHub CLI installed and signed in, run the command for the file just downloaded, in the folder containing it.
 
 ~~~text
 gh attestation verify crumbwriter-3.3-FreeBSD-15-amd64.pkg --repo AlfredoLlaquet/crumbwriter
@@ -188,10 +196,10 @@ For a source installation on FreeBSD 14.x or 15.x, install the dependencies as r
 pkg install git pkgconf glib qt6-base hunspell en-hunspell en-mythes poppler-utils
 ~~~
 
-Get the source as your desktop account.
+For the version 4 development source, clone this branch as your desktop account.
 
 ~~~sh
-git clone https://github.com/AlfredoLlaquet/crumbwriter.git
+git clone --branch development https://github.com/AlfredoLlaquet/crumbwriter.git
 cd crumbwriter
 ~~~
 
@@ -218,7 +226,38 @@ In the updated directory, repeat the original installation command and prefix. F
 
 ## Build and run on OpenBSD
 
-The 8.0 amd64 package is built with the OpenBSD ports infrastructure. Install the base and X sets and use the **8.0 release** ports tree. The tree belongs in `/usr/ports`. With a fresh tree, run the following as root.
+### Build the version 4 development source
+
+On OpenBSD 8.0, install the base and X sets and the build dependencies. Run this command as root.
+
+~~~sh
+pkg_add git cmake-core ninja qt6-qtbase glib2 libarchive hunspell poppler-utils python3
+~~~
+
+As your desktop account, build the executable and fetch the pinned English dictionaries and their original notices.
+
+~~~sh
+git clone --branch development https://github.com/AlfredoLlaquet/crumbwriter.git
+cd crumbwriter
+cmake -S . -B build -G Ninja -DBUILD_TESTING=OFF -DQt6_DIR="$(pkg_info -L qt6-qtbase | sed -n 's|/Qt6Config\.cmake$||p')"
+cmake --build build
+python3 packaging/shared/stage.py --destination "$PWD/build/word-data"
+~~~
+
+In the same checkout, install the application and its word data as root.
+
+~~~sh
+cmake --install build --prefix /usr/local
+install -d /usr/local/share/crumbwriter /usr/local/share/doc/crumbwriter/third-party
+cp -R build/word-data/dictionaries build/word-data/thesaurus /usr/local/share/crumbwriter/
+cp -R build/word-data/third-party/MyThes build/word-data/third-party/SCOWL /usr/local/share/doc/crumbwriter/third-party/
+~~~
+
+Launch `crumbwriter` in your desktop session. Run `crumbwriter --smoke-test` to check the installed program, dictionaries, and PDF tools.
+
+### Build the published 3.3 port
+
+The published OpenBSD 8.0 amd64 package uses the ports infrastructure. Install the base and X sets and use the **8.0 release** ports tree. The tree belongs in `/usr/ports`. With a fresh tree, run the following as root.
 
 ~~~sh
 cd /tmp
@@ -249,7 +288,7 @@ The release includes native Ubuntu 24.04 LTS, Ubuntu 26.04 LTS, and Debian 13 pa
 ~~~sh
 sudo apt update
 sudo apt install git build-essential pkgconf qt6-base-dev qt6-wayland libglib2.0-dev libhunspell-dev libarchive-dev poppler-utils hunspell-en-us mythes-en-us libxcb-cursor0
-git clone https://github.com/AlfredoLlaquet/crumbwriter.git
+git clone --branch development https://github.com/AlfredoLlaquet/crumbwriter.git
 cd crumbwriter
 sudo make install
 ~~~
@@ -258,17 +297,19 @@ Open the desktop application menu, search for **Crumb Writer**, and press **Ente
 
 ## Import and export
 
-**File → Import** opens a converted document in a new, editable, untitled tab. Use **Save As** to give that manuscript a name. The supported inputs are Word (DOCX), OpenDocument (ODT), Markdown, HTML, RTF, PDF with a text layer, and plain text. An image-only PDF needs OCR before import. Headings, paragraphs, lists and italics are converted where the source supplies them. Page artwork, complex page layouts and PDF reading order may need attention after conversion.
+**File → Import** opens an editable, untitled copy. The supported inputs are DOCX, ODT, Markdown, HTML, RTF, PDF with a text layer, and ordinary or fixed-column text in a choice of encodings. Headings, paragraphs, emphasis, and lists are recovered where the source supplies them. A scanned PDF needs OCR first. Check the reading order of a PDF that uses several columns.
 
-For plain text, select an encoding and check the preview. Choose **Fixed-width text** for a file hard-wrapped at 80 columns or enter its actual line width. The importer joins wrapped prose while preserving blank lines and new list items.
+When opening a text file, Crumb Writer offers import if more than half of the eligible prose lines show a common wrap width, the bytes suggest another encoding, or a file signature identifies a different format. The prompt says what it found. Choose **Import…** to examine the preview, **Open as text** to keep the original line breaks, or **Cancel** to return to the current document. When bytes admit more than one interpretation, choose the encoding that makes the words in the preview read correctly. Opening non-UTF-8 text this way preserves its physical lines. Subsequent native saves write UTF-8. Import creates a new manuscript and leaves the input file intact.
 
-**File → Export** writes a separate copy. DOCX, ODT, HTML and PDF use the selected writing font, size, heading hierarchy and italics. The receiving device needs the selected font for editable formats. PDF export checks that the selected font allows embedding. For legacy text, choose a code page. If it cannot represent a character, the export stops before replacing the destination. **Fixed-width text** wraps at 80 columns and expands one space after a period to two. Ordinary **Save** keeps the native UTF-8 manuscript and companion files.
+In the text import dialog, **Fixed cols.** joins consecutive wrapped lines into one paragraph. Blank paragraphs, marked headings, horizontal rules, separate list items, and Crumb records keep their boundaries. Leave the box clear to preserve deliberate breaks in verse. An underline made of three or more matching strokes beneath a title can supply its style. For example, an underline of equals signs produces a Main Title, while hyphens produce Title 1. Review the converted text before saving it under a new name.
+
+**File → Export** writes a separate copy. DOCX, ODT, HTML, and PDF use the writing font and size, heading hierarchy, bold, italics, and horizontal rules, even when **Show pretty text** is active. The receiving device needs the selected font for editable formats. PDF export checks the font’s embedding permissions. For legacy text, choose a code page. If it cannot represent a character, the export stops before replacing the destination. **Fixed-width text** defaults to 80 columns. Enter another width in **Columns** when required. At export, one space after a period expands to two. Ordinary **Save** keeps the native UTF-8 manuscript and its companion files.
 
 ## Plain text file format
 
 Crumb Writer saves documents in both modes as **UTF-8 without a byte order mark (BOM)**. UTF-8 keeps accents, curly quotes, and symbols such as ♫ in the text itself. If you open a UTF-8 file that begins with a BOM, the editor omits that mark the next time it writes the file. The startup backup preserves the original bytes, including any BOM.
 
-One file line holds a paragraph in Generic mode or a piece in Crumb mode. The text wraps to the width of the writing area on screen. Resizing the window never inserts line breaks into the file. A saved nonempty document ends with one line ending. Empty lines between paragraphs are preserved, extra blank lines at the end are trimmed, and an empty document saves as an empty file.
+One file line holds a paragraph in Generic mode or a piece in Crumb mode. The text wraps to the width of the writing area on screen. Resizing the window never inserts line breaks into the file. Deliberate blank lines survive wherever you put them, including before the first paragraph and after the last. A final line ending is optional. Saving preserves existing line endings where possible, and an empty document saves as an empty file.
 
 The first line determines the mode. A `//` outside a web address switches the editor to Crumb mode. All other first lines, including a blank line or `https://www.thecrumbs.org/`, select Generic mode. To open an older collection that begins with `Crumb 1:` in Crumb mode, insert the collection title and `//` before that first header. The mode updates as you edit and appears at the right end of the status bar.
 
@@ -296,51 +337,92 @@ See how line 1 of Alfredo Llaquet-Alsina’s `Crumbs.txt` becomes *The Game* in 
 
 Press **Enter** when you finish a paragraph. Put the next paragraph on the next line. A long paragraph wraps as you write and reflows when you resize the window. A blank line can mark a pause in an essay or a scene break in a novel. The same plain text file can take a book from its first draft through editing to publication.
 
-Here are the first six lines of `Harbor.txt`.
+### Pretty Text
+
+Pretty Text is markup for writing prose that looks like ordinary writing. Each paragraph occupies one physical line. The following passage shows the literal source.
 
 ~~~text
-The Harbor of Borrowed Tides
-============================
-The Night Clerk
----------------
-At dusk the harbor clerk signed for a tide that had arrived in six wooden crates.
-By dawn the water had learned the shape of the pier.
+━ The Ferry
+— Last crossing
+“Don’t lose the «red» case,” she said. “It’s ‹fragile›.”
 ~~~
 
-**Giving the document a title.** Put a line of `=` characters directly below the first line, or choose **Main Title** from **Style**. This is a Title 1 at the beginning of the file and uses the editor’s largest font. Moving that heading down gives it the usual Title 1 size. An unmarked first line is regular text, whatever its capitalization or punctuation. Blank lines use ordinary spacing throughout the document. If an older manuscript relied on automatic title detection, choose **Main Title** once to mark it.
+In the writing view it reads as follows, with the Main Title larger than Title 1.
 
-**Organizing a book.** Write the heading on its own line. On the following line, type one of these characters at the left edge.
+> # The Ferry
+>
+> ## Last crossing
+>
+> “Don’t lose the **red** case,” she said. “It’s *fragile*.”
 
-| Marker | Level | An example use |
+Any line can be Regular Text, Main Title or Title 1–5. Choose **Format → Style**, use the toolbar, or press **Ctrl+Shift+K**, release the keys, and press **0**, **M**, **1**, **2**, **3**, **4** or **5**. A manuscript can contain several Main Titles. Main Title keeps the largest type wherever you put it and shares the top outline level with Title 1. The writing view hides each prefix. In the file, the following six lines show all heading styles.
+
+~~~text
+━ Main Title
+— Title 1
+– – Title 2
+– – – Title 3
+– – – – Title 4
+– – – – – Title 5
+~~~
+
+Double guillemets enclose bold and single guillemets enclose italics. Both `«‹quietly›»` and `‹«quietly»›` give the same words both styles. Paired emphasis stays within one paragraph. Empty, crossed, and unmatched pairs remain literal. With a selection, **Ctrl+B** or **Ctrl+K** adds the style to the selection, or removes it if the entire selection already has it. With only a caret, the command sets the style of the next text typed. Crumb Writer preserves the author's inline-footnotes such as `‹{a note}›`.
+
+Copying formatted writing into another plain text editor gives you the words you see. Cutting or copying a passage and pasting it back into Crumb Writer’s formatted view also preserves its headings, rules, bold, and italics.
+
+**Edit → Insert horizontal line** (**Ctrl+Shift+H**) draws a line across the writing area. Its checkbox follows Style. An empty paragraph becomes the rule. On the last visual row of a paragraph, the rule goes after the paragraph. Otherwise it goes before it. Insert again on a rule to add another. The caret can stop on each rule separately. Typing there starts prose immediately below it. **Edit → Delete horizontal line**, Delete, Backspace, or clearing the checkbox removes the current rule. The source of one rule is exactly forty two-em dashes.
+
+~~~text
+⸺⸺⸺⸺⸺⸺⸺⸺⸺⸺⸺⸺⸺⸺⸺⸺⸺⸺⸺⸺⸺⸺⸺⸺⸺⸺⸺⸺⸺⸺⸺⸺⸺⸺⸺⸺⸺⸺⸺⸺
+~~~
+
+### Editing Pretty Text directly
+
+**View → Show pretty text** (**Ctrl+Shift+F9**) opens the same manuscript in a word-wrapped monospaced view. The typing, selection, clipboard, Find, and Replace commands use literal characters. Tabs, repeated spaces, trailing spaces, straight quotes, and blank paragraphs survive saving and switching views. List, punctuation, and formatting automation is suspended. Choose the source typeface and size under **Tools → Settings → Writing → Pretty Text font**. It starts at 12 pt in DejaVu Sans Mono on BSD and Linux, Consolas on Windows, and Menlo on macOS, with the system fixed-width font as fallback. The writing font controls disappear from the toolbar, and Bold, Italics, Style, and Horizontal line are unavailable. Press Enter after `1. Apples` to insert a plain line break. Type `--` and two spaces and they stay exactly as entered. Switch back to see the same passage formatted again. Switching keeps your selection and undo history. Rich exports use the writing-view presentation.
+
+The complete [Technical Specifications of the Pretty Text Format](docs/Pretty-Text-Format.txt) are also available offline under **Help → Pretty Text Format Specification**. Open it to find or copy literal examples.
+
+### Title spacing
+
+When a new heading acquires its first words in the writing view, the editor inserts real blank paragraphs. You can enter them, write on them, add more, or delete them. Each switch and height under **Tools → Settings → Writing → Title spacing** is independent.
+
+| Placement | Insert a blank line | Extra visual margin |
 | --- | --- | --- |
-| `=` | 1 | Part |
-| `-` | 2 | Chapter |
-| `~` | 3 | Section |
-| `.` | 4 | Subsection |
+| Before the title | On, 10 pt | Off, 10 pt |
+| After the title | On, 6 pt | Off, 6 pt |
 
-One character is enough. When you leave the marker line, the editor repeats that character to match the visible length of the heading, including spaces. *The Night Clerk* takes 15 hyphens. Accents and emoji count as the characters you see. While you’re on the line, you can still type a hyphen, a space, and `Buy coffee` to make a list item, even if the editor saves in the meantime. A marker contains only repetitions of its own character. A period at the end of a sentence stays part of the sentence.
+A title can touch either neighbor. If a blank line and a margin are both enabled on a side, their heights add. Changing a height redraws the writing view. Changing insertion affects newly created headings. Reopening, changing an existing title’s level, and switching views preserve the physical blank lines.
 
-Use the toolbar’s **Style** list or **Format → Style** to change the current line. On line one, choose **Main Title** or **Regular Text**. On later lines, choose **Regular Text** or **Title 1** through **Title 4**. Press **Ctrl+Shift+K**, release it, then press **M**, **0**, or **1–4**, respectively. On line one, **1** also applies Main Title. Type the heading text before applying its style. The status bar shows the available keys while the editor waits for your choice. **Escape** cancels. Choosing Regular Text removes the heading marker.
+**General** supplies the initial values for new manuscripts. When all eight values match, **Current manuscript** is unchecked and its fields are grayed out. Check the box to make a local change. A different value, even the height of a disabled margin, keeps the box checked after Apply. Clear it to copy all eight General values to this manuscript. **Restore defaults** restores the factory values in that group. The manuscript keeps its saved values when General changes. Applying only spacing settings to a named current manuscript updates its `.fmt` companion independently of the prose.
 
-In the normal writing view, headings use size, weight and spacing. A confirmed marker takes up no line in the editor. The caret moves directly from the heading to the next paragraph, and selecting, copying or searching across them includes only the writing. The saved text keeps the marker. **View → Show manuscript markup** (**Ctrl+Shift+F9**) reveals the marker rows, italic delimiters and the on-screen heading underlines. Once you leave a marker row, its repeated characters span the visible width of the heading, including in a proportional font. Link and spelling underlines keep their usual meanings. Each empty line in the body leaves one line of space. A paragraph surrounded by blank lines stays ordinary prose. A blank line you just opened at the end stays available for typing through an autosave.
+### Opening an earlier manuscript
 
-**Writing in italics.** Enclose a passage in guillemets, the angled quotation marks in `«the other moon»`. The words appear in italics. You can see the marks while the cursor is in the passage, and they disappear from view when you move away. **Ctrl+K** inserts the opening or closing mark. With text selected, it adds or removes the pair in one undo step. Each pair belongs to one paragraph. If you use guillemets for dialogue, open **Manuscript Settings** and select **Display guillemets literally**. This setting travels with the document in `Harbor.txt.config`.
+Crumb Writer looks beside the exact filename. A matching `.fmt` identifies a Pretty Text manuscript. A recognized `.config`, `.characters`, `.recurring`, `.dictionary`, or `.bookmarks` file with no `.fmt` identifies an earlier manuscript. With none of these companions, the editor opens ordinary text as written. **File → Open as Pretty Text** and **File → Open as earlier Crumb Writer manuscript** choose the interpretation explicitly.
 
-**Writing lists.** Start a new paragraph after `1. Buy coffee` and it begins with `2. `. Bullets, lettered lists, Roman numerals, and multilevel lists such as `1.9.` → `1.10.` continue the same way. Press **Enter** on an empty item to end the list, or **Backspace** immediately after creating it to remove the suggested prefix. You can edit any prefix. An ordinary sentence beginning with *I* stays prose. Use **Continue list** (**Ctrl+Shift+Enter**) when you mean to start a list and the first item could be read either way. If you type the proposed marker yourself or paste an item that already begins with a marker, the line gets one prefix. Pasting an explicitly numbered item keeps its supplied number.
+When opening explicitly as an earlier manuscript, the file-type selector lets you identify a known original edition. Choose **Crumb Writer 3.0–3.2** to apply that edition’s inferred first-title rule and its manuscript preference. The default preserves an ambiguous unmarked first line.
 
-**Finding your place.** **Ctrl+Up** and **Ctrl+Down** move between visible manuscript lines. **Tab** and **Shift+Tab** jump between headings. **Ctrl+Shift+4** focuses **Titles**. Type part of a title and press **Enter** to go there. **Shift+F7** switches between document order and alphabetical order. Document order shows the headings as a tree. Alphabetical order shows a flat index with parent headings for context. The outline follows the section you’re writing. The main title and other Title 1 headings appear at the same level. **End of document** is the last entry in either order and takes you to the end of the last paragraph. **Ctrl+Shift+3** searches the full text of visited paragraphs, which appear under their opening words. The right panel shows the day’s net word count. Deleting 150 more words than you add shows −150.
+Earlier native title markers below the wording become prefixes on the same line. For example, equals signs identify the first-line Main Title or a later Title 1. A previously italic `«quietly»` becomes `‹quietly›`. A manuscript that displayed dialogue guillemets literally keeps that preference and its original punctuation. Real blank lines and inline-footnotes survive conversion. Bookmarks follow their passages when a marker row disappears.
 
-**Using the file outside the editor.** To find the passage about the crates, run this command in the folder containing the book.
+Opening prepares the conversion in memory. **Save** commits it even without further edits. **Save As** writes a converted copy with its companion files and preserves the originals. If the matching `.fmt` is damaged, Crumb Writer reports the problem, uses General for display, and preserves the companion.
 
-~~~sh
-grep -nF 'six wooden crates' Harbor.txt
-~~~
+### Smart lists
 
-The result starts with `5:At dusk` and includes the full paragraph. Compare two drafts line by line and you can see which paragraph changed. A script can also recognize a heading by looking one line ahead for its `=`, `-`, `~`, or `.` marker. All of those cues are readable at a glance when you open the file in another editor.
+**Tools → Settings → Writing → Smart lists** enables continuation and recalculation. **Number headings in smart lists** extends it to headings. Enter after an item proposes the next label. Typing accepts it, and typing or pasting a marked item uses its marker once. Enter or Backspace dismisses an unused proposal. **Edit → Continue list** (**Ctrl+Shift+Enter**) can request one continuation manually.
 
-The same book can become a print edition, a website, or an ebook that reflows on a reader’s screen. A publishing script can turn the book title into an HTML `<h1>`, *The Night Clerk* into an `<h2>`, and the two prose lines into separate `<p>` elements. Each edition can have its own margins, typefaces, and page sizes. Correct the sentence about the crates once in `Harbor.txt` and the next edition can pick up that change. Years later, you can still read the file in any text editor.
+Bullets repeat their original marker. Numbered lists keep their punctuation, capitalization, and minimum digit width. For example, `(09)` continues as `(10)`, `Z.` as `AA.`, and `iii.` as `iv.`. A line of ordinary prose or a blank line ends a body list. A new heading, rule, or incompatible marker also ends it. Opening a document preserves its written numbering. Clear **Smart lists** to suspend both forms of automatic numbering, or clear only **Number headings in smart lists** to continue body lists on their own.
 
-For the rules the editor uses to recognize a document’s mode and save its text, see the [plain text file format](#plain-text-file-format).
+| Edit | Resulting labels |
+| --- | --- |
+| Insert between 2 and 3 in 1, 2, 3, 4 | 1, 2, 3, 4, 5 |
+| Delete item 3 from 1, 2, 3, 4, 5 | 1, 2, 3, 4 |
+| After 1, 2, 3, supply 1 and add another | 1, 2, 3, 1, 2 |
+| Insert above the first item in 1, 2, 3 | 1, 1, 2, 3 |
+
+A numbered Title 2 reading `2. Clocks` can give its first Title 3 the number `2.1.`. The following Title 2 gets `3.`. After a Title 3 numbered `3.1.`, apply Title 3 to a blank line to see `3.2.` suggested, or apply it to an existing paragraph to put `3.2.` before its words. Escape dismisses the suggested number on a blank title. An explicit new starting number begins a separate sequence. Undo restores an edit and its renumbering together. Saved numbers, bullets, and smart punctuation are ordinary UTF-8 characters.
+
+Deleting the first item of a sequence passes its starting value to the next surviving item. Splitting an item inside its text creates a sibling. To start over in the middle, type the new number in place of the proposed one. A parent’s number travels with its children. If `2. Clocks` becomes `3. Clocks`, its child `2.1. Springs` becomes `3.1. Springs`. An unnumbered heading begins its own section.
+
+After editing with numbering suspended, **Edit → Recalculate branch** closes gaps in the current body list or heading section using its earlier numbering. **Edit → Recalculate whole document** extends this to the manuscript. Both preserve deliberate restarts. On a fresh open, the numbers in the file establish each starting value, including jumps you previously saved.
 
 ## How Words Are Counted
 
@@ -370,7 +452,9 @@ By default the next launch restores the windows, tab order, selected tab, caret 
 
 When inserting between two words, you can temporarily leave extra spaces around the caret. The editor tidies the gap once you finish editing it. In `first—second`, **Ctrl+Right** and **Ctrl+Left** stop on each side of the em dash.
 
-On a Mac, **Ctrl** means the physical **Control** key and **Alt** means **Option**. The usual **Command** shortcuts also work for New Window, Open, Save, Save As, Find, Select All, Cut, Copy, Paste, Undo, and Redo. **Command+,** opens Settings, **Command+W** closes the current window, and **Command+Q** quits the editor through its normal save confirmation. **Control+Shift+Space** starts movement selection when **Control+Space** switches input sources. **Control+Shift+B** opens Bookmarks, and **Control+Shift+W** toggles Wrap in Find, leaving Option available for typing special characters. On keyboards whose top row controls media, hold **Fn** for function keys such as **F1**.
+In `north—south`, **Ctrl+Backspace** just after *south* deletes *south*, leaving the dash. Press it again immediately after the dash to remove the dash itself. **Ctrl+Delete** does the same on the right. Extending word movement with Shift selects to those same boundaries.
+
+On a Mac, **Ctrl** means the physical **Control** key and **Alt** means **Option**. The usual **Command** shortcuts also work for New Window, Open, Save, Save As, Find, Select All, Cut, Copy, Paste, Undo, and Redo. **Command+,** opens Settings, **Command+W** closes the current window, and **Command+Q** quits the editor through its normal save confirmation. **Control+Shift+Space** starts movement selection when **Control+Space** switches input sources. **Control+Shift+B** adds a bookmark, **Control+Shift+F7** opens Bookmarks, and **Control+Shift+W** toggles Wrap in Find, leaving Option available for typing special characters. On keyboards whose top row controls media, hold **Fn** for function keys such as **F1**.
 
 | Shortcut | Action |
 | --- | --- |
@@ -409,7 +493,14 @@ On a Mac, **Ctrl** means the physical **Control** key and **Alt** means **Option
 | Ctrl+Shift+1 / Ctrl+Shift+2 | Search Characters / Recurring |
 | F8 / Shift+F8 | Next / previous spelling issue |
 | Ctrl+Shift+D / Ctrl+Shift+I | Open Manuscript Dictionary / Manuscript Statistics for the current document |
-| Ctrl+B / Alt+B | Add a bookmark / open the separate Bookmarks window |
+| Ctrl+B / Ctrl+K | Toggle bold / italics |
+| Ctrl+Shift+B / Alt+B | Add a bookmark / open Bookmarks (Ctrl+Shift+F7 to open on macOS) |
+| Ctrl+Shift+C | Add the selected name directly to Characters |
+| Ctrl+Shift+F8 | Confirm adding a flagged word to this manuscript’s dictionary |
+| Ctrl+Shift+H | Insert a horizontal line |
+| Ctrl+Shift+F9 | Switch between the writing view and literal Pretty Text |
+| Ctrl+Shift+K, then 0 / M / 1–5 | Apply Regular Text / Main Title / Title 1–5 |
+| Ctrl+Shift+Enter | Request a list continuation |
 | Ctrl+S / Ctrl+Shift+S | Save / Save As |
 | Ctrl+Z / Ctrl+Shift+Z | Undo / redo a run of typing, Backspaces, or forward Deletes |
 | Ctrl+Shift+N / Alt+W | Open a new window / close the current window from the writing area |
@@ -420,7 +511,7 @@ Press **Ctrl+,** and choose **Appearance** to follow the desktop or select **Lig
 
 A faint tint of your desktop accent color follows the current crumb or paragraph across all its wrapped lines. When another window becomes active, the writing area turns a softer gray. You can use the panels or search field and keep the active writing colors. Change the writing font and size in **Settings**. The middle of the status bar links to **Read Alfredo Llaquet-Alsina’s Crumbs at TheCrumbs.org**. In a narrow window or during a movement command, the writing status takes that space. You can also reach the site through **Help → Open TheCrumbs.org**.
 
-Smart punctuation writes curly quotes and apostrophes, em dashes, and ellipses into the file as you type. Pasting turns tabs and repeated spaces into single spaces and trims trailing spaces in one undo step. When you backspace over the last word of a line, the space before it stays at the cursor so you can type a replacement, even through an autosave. The saved file omits trailing spaces.
+Smart punctuation starts enabled under **Tools → Settings → Writing**. Straight quotes become opening and closing quotation marks in dialogue. For example, `don't` becomes `don’t`, `north--south` becomes `north—south`, and `Wait...` becomes `Wait…`. A single hyphen in *well-read* stays a hyphen. Pasted punctuation is preserved. Pasting turns tabs and repeated spaces into single spaces and trims trailing spaces in one undo step. When you backspace over the last word of a line, the space before it stays at the cursor so you can type a replacement, even through an autosave. Leaving the paragraph settles pending spaces in the writing view. Show pretty text preserves the whitespace you enter.
 
 Consecutive typing forms one undo step, including spaces, pauses, automatic punctuation, and live saves. Repeated presses of **Backspace** or of **Delete** each form one step as well. Moving the cursor, pressing **Enter**, pasting, or switching between typing and deletion starts another step.
 
@@ -479,6 +570,10 @@ Search starts case-insensitive, with wrap enabled. Regular expressions prefer th
 
 ## Characters, Recurring, and spelling
 
+Select a name in one paragraph and press **Ctrl+Shift+C** to add it to Characters, even with the panel hidden. Selecting a bold *Nora Vale* in the writing view adds the visible name. Selecting `«Nora Vale»` in Show pretty text includes the guillemets. A name already listed under any of a character’s names is recognized on a second invocation. **Ctrl+Shift+F8** shows the flagged word at the caret and asks whether to add it to this manuscript’s dictionary. **Add** accepts that spelling throughout this manuscript. **Cancel** or Escape leaves it untouched.
+
+In Crumb mode, **Tools → Shuffle genres** gives the alphabetical view a random order for this manuscript during this session. Filtering, changing tabs, and switching to numerical order and back preserve that order. Clear the option to restore the alphabetic list. Selecting it again draws a fresh order. Crumb and genre numbers stay as written.
+
 **View → Characters** shows or hides the Characters list. Its initial state is hidden in Generic mode and shown in Crumb mode. Each mode remembers its own choice. Right-click a sidebar entry to act on that entry. Character and recurring entries offer editing, deletion, finding all occurrences and insertion at the writing caret. Titles, genres and visit history offer the operations that apply to those entries.
 
 Use **Ctrl+Shift+1** for **Search Characters** or **Ctrl+Shift+2** for **Search Recurring**. Type part of any name in an entry. The first match is highlighted, and all entries stay visible. **Up** and **Down** move between matches. From the search field or the list, **Enter** finds passages containing any of the entry’s names. To insert at the manuscript caret, press **Ctrl+Enter**, left-click the entry, or choose **Insert at caret** from its sidebar menu. A single name goes straight into the text. With several names, click the one you want or use the arrow keys and **Enter**. **Escape** closes the choice and returns you to the same place. Finding or inserting clears the sidebar search field.
@@ -521,7 +616,9 @@ In Crumb mode the daily counter tracks how many of today’s new crumbs remain. 
 
 ## Bookmarks and saves
 
-**Ctrl+B** bookmarks the current line. Choose a category and give the bookmark a name, or press **Enter** to use the next number in the last category. **Alt+B** opens your bookmarks as a searchable tree or list. Each one shows its line number and crumb title or the start of its paragraph. A category with one bookmark opens that bookmark directly. Insert a paragraph above a bookmarked line 200 and the bookmark moves to 201. Delete the bookmarked line and it points to the following line. At the end of the file it moves to the last remaining line, or line 1 in an empty document. Undo and Redo move bookmarks with the edit.
+Live saving starts enabled at **300 seconds**. In **Tools → Settings → Writing**, enter **3600** for one hour or **7200** for two hours. The field accepts whole seconds from 1 through 2,147,483,647. The interval counts from the first unsaved edit, including while you continue typing. **Ctrl+S** saves immediately. **Copy deleted text to the clipboard** starts off. Explicit Cut still copies.
+
+**Ctrl+Shift+B** bookmarks the current line. Choose a category and give the bookmark a name, or press **Enter** to use the next number in the last category. **Alt+B** (**Ctrl+Shift+F7** on macOS) opens your bookmarks as a searchable tree or list. Each one shows its line number and crumb title or the start of its paragraph. A category with one bookmark opens that bookmark directly. Insert a paragraph above a bookmarked line 200 and the bookmark moves to 201. Delete the bookmarked line and it points to the following line. At the end of the file it moves to the last remaining line, or line 1 in an empty document. Undo and Redo move bookmarks with the edit.
 
 For `Harbor.txt`, bookmarks live in `Harbor.txt.bookmarks` in the same folder. Older bookmarks open at their recorded line numbers, up to the end of the document. Newer bookmarks also record clues from the surrounding text, so the editor can find a passage even after you edit it in another program. If the passage and its neighbors have disappeared, the editor uses the nearest valid line to the saved number. **Save As** carries the bookmarks, names, dictionary, and document settings to the new filename.
 
@@ -533,4 +630,4 @@ By default, Crumb Writer makes a dated backup beside the document before you sta
 
 ## Licenses and credits
 
-**Help → Licenses** opens the project license, artwork and data notices, and the component inventory offline. The OpenBSD package includes original notices for its bundled word data. Windows and macOS also carry the notices for the libraries and tools they distribute. Their matching source archives and build recipes accompany the installers. [Third-party notices](NOTICE.md) · [Release downloads](https://github.com/AlfredoLlaquet/crumbwriter/releases)
+**Help → Licenses** opens the project license, artwork and data notices, and the component inventory offline. The FreeBSD 15 test package ships the unmodified MyThes reader, the Unicode-derived symbol catalog, and the BSD first artwork with their notices. The FreeBSD package manager supplies Qt, GLib, Hunspell, the English spelling dictionary and thesaurus data, and the PDF extraction tool separately. The installed documentation is in `/usr/local/share/doc/crumbwriter`. The OpenBSD packaging recipe also includes notices for its bundled word data. The published Windows and macOS installers include notices for the libraries and tools they distribute. Matching source archives and build recipes accompany those installers. [Third-party notices](NOTICE.md) · [Release downloads](https://github.com/AlfredoLlaquet/crumbwriter/releases)

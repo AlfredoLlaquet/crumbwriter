@@ -365,7 +365,7 @@ public:
         updateButtons();
         if (!first)
             message(notice, file.entries().isEmpty()
-                    ? QStringLiteral("No bookmarks. Ctrl+B in the manuscript adds one.")
+                    ? QStringLiteral("No bookmarks. Ctrl+Shift+B in the manuscript adds one.")
                     : QStringLiteral("No matching bookmarks."));
         else if (newFilter)
             message(notice, {});
@@ -647,9 +647,9 @@ Bookmarks::Bookmarks(QWidget *owner, std::function<int()> currentLine,
 
 Bookmarks::~Bookmarks() = default;
 
-bool Bookmarks::openManuscript(const QString &path, QString *error)
+bool Bookmarks::openManuscript(const QString& path, QString* error, const QVector<int>* legacyLines)
 {
-    const bool ok = dialogs_->file.openManuscript(path, error);
+    const bool ok = dialogs_->file.openManuscript(path, error, legacyLines);
     dialogs_->changedManuscript();
     return ok;
 }
@@ -709,4 +709,14 @@ void Bookmarks::refresh()
 {
     if (dialogs_->manager && dialogs_->manager->isVisible() && !dialogs_->refreshTimer.isActive())
         dialogs_->refreshTimer.start();
+}
+
+void Bookmarks::appendSnapshot(QVector<FormatCompanion::Sidecar>& out) const
+{
+    dialogs_->file.appendSnapshot(out);
+}
+
+void Bookmarks::adoptSnapshot(const QString& path, const QVector<FormatCompanion::Sidecar>& written)
+{
+    dialogs_->file.adoptSnapshot(path, written);
 }

@@ -505,3 +505,28 @@ QStringList SynonymPanel::allAliases() const
 }
 
 void SynonymPanel::showCharacters(bool visible) { characters_->setVisible(visible); }
+
+QString SynonymPanel::addCharacter(const QString& name)
+{
+    for (const auto& entry : characters_->file.groups())
+        if (entry.aliases.contains(name, Qt::CaseInsensitive))
+            return tr("%1 is already listed in Characters.").arg(name);
+    QString error;
+    const bool saved = characters_->file.add(SynonymFile::format({ name }), false, &error);
+    if (!saved && !characters_->file.hasPending()) return error;
+    characters_->updateList();
+    changed();
+    return saved ? tr("Added %1 to Characters.").arg(name) : error;
+}
+
+void SynonymPanel::appendSnapshot(QVector<FormatCompanion::Sidecar>& out) const
+{
+    characters_->file.appendSnapshot(out);
+    recurring_->file.appendSnapshot(out);
+}
+
+void SynonymPanel::adoptSnapshot(const QString& path, const QVector<FormatCompanion::Sidecar>& written)
+{
+    characters_->file.adoptSnapshot(path, written);
+    recurring_->file.adoptSnapshot(path, written);
+}

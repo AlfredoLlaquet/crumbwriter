@@ -22,8 +22,10 @@ void ManuscriptSession::finishCommand(QChar choice)
     choice = choice.toUpper();
     if (prefix == CommandPrefix::Style) {
         if (choice == u'M') host_->applyLineStyle(-1);
-        else if (choice >= u'0' && choice <= u'4') host_->applyLineStyle(choice.unicode() - '0');
-        else showNavigationStatus(tr("Style canceled. Use M, 0, or 1–4."));
+        else if (choice >= u'0' && choice <= u'5')
+            host_->applyLineStyle(choice.unicode() - '0');
+        else
+            showNavigationStatus(tr("Style canceled. Use M, 0, or 1–5."));
     } else {
         if (choice == u'D') words_->openWeb(WordTools::Reference::Dictionary);
         else if (choice == u'S') words_->openWeb(WordTools::Reference::Synonyms);
@@ -51,7 +53,8 @@ bool ManuscriptSession::handleCommandInput(QEvent *event)
     const auto mods = key.modifiers() & ~Qt::KeypadModifier;
     CommandPrefix prefix = CommandPrefix::None;
     if (mods == (Qt::ControlModifier | Qt::ShiftModifier)) {
-        if (key.key() == Qt::Key_K && editor_->model().isGeneric()) prefix = CommandPrefix::Style;
+        if (key.key() == Qt::Key_K && editor_->model().isGeneric() && !editor_->showManuscriptMarkup())
+            prefix = CommandPrefix::Style;
         if (key.key() == Qt::Key_L) prefix = CommandPrefix::WebLookup;
     }
     if (!commandPending() && prefix == CommandPrefix::None) return false;
@@ -63,8 +66,8 @@ bool ManuscriptSession::handleCommandInput(QEvent *event)
         if (!key.isAutoRepeat()) {
             commandPrefix_ = prefix;
             setStatusMessage(prefix == CommandPrefix::Style
-                ? tr("Style: M for Main Title, 0 for Regular Text, 1–4 for section titles")
-                : tr("Merriam-Webster — D Dictionary · S Synonyms · T Thesaurus · Esc Cancel"));
+                    ? tr("Style: M for Main Title, 0 for Regular Text, 1–5 for section titles")
+                    : tr("Merriam-Webster — D Dictionary · S Synonyms · T Thesaurus · Esc Cancel"));
         }
         return true;
     }

@@ -334,22 +334,22 @@ void controlsAndReplace()
 void hiddenHeadingMarkers()
 {
     Fixture f;
-    const QString source = "Heading\n=======\nThe body.\n\nEnd.";
+    const QString source = "━ Heading\nThe body.\n\nEnd.";
     f.editor->loadText(source);
     f.editor->jumpTo(0);
     f.search->find(false);
-    f.query->setText("===");
+    f.query->setText("━");
     check(!f.editor->textCursor().hasSelection(), "hidden markers cannot be found in the writing view");
     f.query->setText("body");
-    check(f.isAt(2, "body"), "visible match after a folded marker maps to the source");
+    check(f.isAt(1, "body"), "visible match after a folded marker maps to the source");
     f.editor->setShowManuscriptMarkup(true);
-    f.query->setText("===");
-    check(f.isAt(1, "==="), "markup view includes literal marker characters in Find");
+    f.query->setText("━");
+    check(f.isAt(0, "━"), "markup view includes literal marker characters in Find");
     f.editor->setShowManuscriptMarkup(false);
     f.search->goToNumber();
     f.number->setText("2");
     f.search->repeat();
-    check(f.isAt(2), "Go To Line counts only paragraphs in the current view");
+    check(f.isAt(1), "Go To Line counts physical paragraphs");
     f.key(Qt::Key_H, Qt::ControlModifier);
     f.key(Qt::Key_R, Qt::ControlModifier);
     f.query->setText(QStringLiteral("ing\\nThe"));
@@ -357,8 +357,8 @@ void hiddenHeadingMarkers()
     auto *all = f.button("cw-replace-all");
     all->click();
     all->click();
-    check(f.editor->manuscriptText() == "Head for the body.\n=======\n\nEnd.",
-          "multiline replacement edits visible writing and preserves the leading heading style");
+    check(f.editor->manuscriptText() == "━ Head for the body.\n\nEnd.",
+        "multiline replacement edits visible writing and preserves the leading heading style");
     f.editor->undo();
     check(f.editor->manuscriptText() == source, "undo restores the raw heading marker in one step");
 }

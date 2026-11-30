@@ -1,4 +1,5 @@
 #include "manuscripteditor.h"
+#include "prettytext.h"
 #include "editorcolors.h"
 
 #include <QtCore/QScopedValueRollback>
@@ -46,13 +47,13 @@ void ManuscriptEditor::applyPaper()
 
 QColor ManuscriptEditor::paperAtCaret() const
 {
-    return activePaper_ && activeLine_ == textCursor().blockNumber()
+    return !showManuscriptMarkup_ && activePaper_ && activeLine_ == textCursor().blockNumber()
         ? EditorColors::currentPaper(palette()) : palette().base().color();
 }
 
 void ManuscriptEditor::paintCrumbBackground(QPainter &p)
 {
-    if (activeLine_ < 0 || !activePaper_)
+    if (showManuscriptMarkup_ || activeLine_ < 0 || !activePaper_)
         return;
     auto block = firstVisibleBlock();
     if (!block.isValid() || block.blockNumber() > activeLine_)
@@ -86,30 +87,32 @@ void ManuscriptEditor::paintEvent(QPaintEvent *event)
             paintCrumbBackground(p);
         }
         QPlainTextEdit::paintEvent(event);
-        if (showManuscriptMarkup() && model_->isGeneric()) {
+        if (!showManuscriptMarkup() && model_->isGeneric()) {
             QPainter painter(viewport());
             painter.setClipRect(event->rect());
-            painter.setFont(font());
             painter.setPen(palette().text().color());
-            const QFontMetricsF metrics(font(), viewport());
             for (auto block = firstVisibleBlock(); block.isValid(); block = block.next()) {
                 const auto bounds = blockBoundingGeometry(block).translated(contentOffset());
                 if (bounds.top() > event->rect().bottom()) break;
-                if (bounds.bottom() < event->rect().top() || block.blockNumber() == activeLine_ ||
-                    model_->paragraphRole(block.blockNumber()) != ParagraphRole::TitleMarker) continue;
-                const auto title = block.previous();
-                const auto *lines = title.layout();
-                qreal width = 0;
-                for (int i = 0; i < lines->lineCount(); ++i)
-                    width = qMax(width, lines->lineAt(i).naturalTextWidth());
-                const QString marks(GenericParagraph::markerLength(title.text(), literalGuillemets()), block.text().front());
-                const qreal advance = metrics.horizontalAdvance(marks);
-                if (advance <= 0 || width <= 0) continue;
-                painter.save();
-                painter.translate(bounds.left() + document()->documentMargin(), bounds.top() + metrics.ascent());
-                painter.scale(width / advance, 1);
-                painter.drawText(QPointF(), marks);
-                painter.restore();
+                if (bounds.bottom() < event->rect().top())
+                    continue;
+                if (PrettyText::isRule(block.text())) {
+                    const int margin = qRound(document()->documentMargin());
+                    painter.setPen(palette().text().color());
+                    painter.drawLine(margin, qRound(bounds.center().y()), viewport()->width() - margin,
+                        qRound(bounds.center().y()));
+                }
+                if (block == proposalBlock_ && !proposal_.isEmpty()) {
+                    const auto box = cursorRect(QTextCursor(block));
+                    painter.fillRect(box, paperAtCaret());
+                    painter.setFont(font());
+                    painter.setPen(palette().color(QPalette::PlaceholderText));
+                    painter.drawText(box.left(), box.top() + fontMetrics().ascent(), proposal_);
+                    if (hasFocus()) {
+                        const int x = box.left() + fontMetrics().horizontalAdvance(proposal_);
+                        painter.fillRect(QRect(x, box.top(), qMax(1, cursorWidth()), box.height()), palette().text());
+                    }
+                }
             }
         }
     }
@@ -292,7 +295,7 @@ void ManuscriptEditor::resizeEvent(QResizeEvent *e)
 
 void ManuscriptEditor::mousePressEvent(QMouseEvent *e)
 {
-    if (e->button() == Qt::LeftButton && e->modifiers() == Qt::NoModifier) {
+    if (!showManuscriptMarkup_ && e->button() == Qt::LeftButton && e->modifiers() == Qt::NoModifier) {
         const int y = qFloor(e->position().y());
         int rows = 0;
         if (virtualTop_) {

@@ -2,6 +2,8 @@
 #define CRUMBWRITER_MANUSCRIPTEDITOR_H
 
 #include "crumbmodel.h"
+#include "genericlist.h"
+#include "titlespacing.h"
 #include <QtGui/QTextBlock>
 #include <QtWidgets/QPlainTextEdit>
 #include <functional>
@@ -35,6 +37,37 @@ public:
     bool literalGuillemets() const { return literalGuillemets_; }
     std::function<void()> onLiteralGuillemetsChanged;
     void toggleGuillemets();
+    void toggleEmphasis(int bit);
+    Qt::CheckState emphasisState(int bit) const;
+    void applyHeading(int style);
+    void changeRule(bool insert);
+    bool onRule() const;
+    void setViewFonts(const QFont& writing, const QFont& raw);
+    QFont writingFont() const
+    {
+        return writingFont_;
+    }
+    void setTitleSpacing(const TitleSpacing& spacing);
+    int titleSpacingSide(const QTextBlock& block) const;
+    void rememberSpacingLine(const QTextCursor& cursor);
+    const TitleSpacing& titleSpacing() const
+    {
+        return spacing_;
+    }
+    void setSmartLists(bool body, bool headings);
+    bool smartListsEnabled() const { return smartLists_; }
+    bool hasListProposal() const { return proposalBlock_.isValid(); }
+    void recalculateLists(bool wholeDocument);
+    int pendingHeading() const
+    {
+        return pendingHeading_;
+    }
+    QString selectionText() const;
+    QString suggestion() const
+    {
+        return proposal_;
+    }
+
     void setCopyDeletedText(bool enabled);
     bool copiesDeletedText() const { return copyDeleted_; }
     void copyRemovedText(const QString &text);
@@ -112,18 +145,23 @@ private:
     void copyField(bool header);
     void onCursorMoved();
     bool insidePendingSpaces(int position) const;
+    void settleSpacesAt(const QTextCursor& cursor, bool moved);
     void trimPending(bool joinPrevious = true);
     void replayEdit(bool forward);
     void trackSeparator(const QTextCursor &cursor);
     void typeText(const QString &text, int replaceStart = 0, int replaceLength = 0);
     bool typeListItem(QTextCursor &cursor, const QString &text);
     void insertListPrefix(QTextCursor &cursor, const QString &prefix);
+    void commitRawText(const QString& text, int replaceStart = 0, int replaceLength = 0);
     void showPreedit(QInputMethodEvent *event);
     void removeByKey(bool backward, bool byWord);
     void beginInputBlock(QTextCursor &cursor, EditRun run);
     void eraseSelection(QTextCursor cursor, EditRun run = EditRun::None, bool wholeWord = false);
     void insertSelection(const QString &text, Input kind);
     bool replaceAt(QTextCursor &cursor, const QString &text, Input kind);
+    int emphasisStart(const QTextBlock& block) const;
+    bool insertWithEmphasis(QTextCursor& cursor, const QString& text);
+    bool moveVisibleCharacter(QTextCursor& cursor, bool backward, bool word, QTextCursor::MoveMode mode) const;
     void recordEditForHash(QTextCursor &cursor, const QString &text);
     void applyPaper();
     void refreshBand();
@@ -149,6 +187,24 @@ private:
     bool activePaper_ = true;
     bool loadingText_ = false;
     bool smart_ = true;
+    bool smartLists_ = true, numberHeadings_ = true;
+    int pendingHeading_ = 0;
+    int typingMask_ = -1;
+    QTextBlock proposalBlock_;
+    bool proposalInsertedBlock_ = false;
+    QString proposal_;
+    GenericList::Membership priorList_, suspendedLists_;
+    void rememberListContext();
+    QFont writingFont_, rawFont_;
+    QTextCursor rawCaret_;
+    int projectedAnchor_ = -1, projectedCaret_ = -1;
+    int projectionRevision_ = -1;
+    void refreshExtraSelections();
+    TitleSpacing spacing_;
+    void clearProposal();
+    void setProposal(const QTextBlock& block, const QString& value, int style = 0);
+    void surroundNewTitle(QTextBlock block);
+
     bool showManuscriptMarkup_ = false;
     bool literalGuillemets_ = false;
     bool copyDeleted_ = false;
@@ -157,6 +213,7 @@ private:
     bool replaying_ = false;
     int activeLine_ = -1;
     QTextCursor pendingSpace_;
+    QList<QTextCursor> deferredSpaces_;
     QTextBlock declinedListParagraph_;
     int rows_ = 0;
     int virtualTop_ = 0;

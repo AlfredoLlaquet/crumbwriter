@@ -16,11 +16,18 @@
 
 #include <QLabel>
 #include <QSplitter>
+#include <QScopedValueRollback>
+
+void ManuscriptSession::companionChanged()
+{
+    if (!loading_ && !syncingCompanions_ && options_->pendingLegacy) store_->markEdited();
+    changed();
+}
 
 void ManuscriptSession::connectWritingTools()
 {
-    bookmarks_->onChanged = [this] { changed(); };
-    spelling_->onChanged = [this] { changed(); };
+    bookmarks_->onChanged = [this] { companionChanged(); };
+    spelling_->onChanged = [this] { companionChanged(); };
     spelling_->onNotice = [this](const QString &message) { showNotice(message); };
     side_->genreOccurrences = [this](const QString &genre) { return synonyms_->showGenreOccurrences(genre); };
     editor_->model().observe(synonyms_, [this](const CrumbChange &change) {
@@ -37,7 +44,7 @@ void ManuscriptSession::connectWritingTools()
     synonyms_->onChanged = [this] {
         spelling_->setAliases(synonyms_->allAliases());
         synonymWriting_->listsChanged();
-        changed();
+        companionChanged();
     };
     synonymWriting_->jumpTo = [this](int position) { jump(position); };
     synonymWriting_->onNotice = [this](const QString &message) { showNavigationStatus(message); };
@@ -75,6 +82,9 @@ bool ManuscriptSession::companionsPending() const
 
 bool ManuscriptSession::updateCompanions(CompanionAction action, const QString &manuscript)
 {
+    // Reloading and copying lists emits the same UI refresh notifications as
+    // modifying one. Only the latter should dirty a pending conversion.
+    QScopedValueRollback<bool> publishing(syncingCompanions_, true);
     QStringList errors;
     auto update = [&](auto *companion) {
         QString error;
@@ -91,7 +101,12 @@ bool ManuscriptSession::updateCompanions(CompanionAction action, const QString &
     };
     // Relocated bookmarks describe the edited text. Publish those positions
     // after the matching manuscript save succeeds, including during live save.
-    if (action != CompanionAction::Flush || !store_->isDirty()) update(bookmarks_);
+    if (action == CompanionAction::Open && options_->pendingLegacy) {
+        QString error;
+        if (!bookmarks_->openManuscript(manuscript, &error, &legacyLines_))
+            errors.append(error);
+    } else if (action != CompanionAction::Flush || !store_->isDirty())
+        update(bookmarks_);
     update(synonyms_);
     update(spelling_);
     if (action == CompanionAction::SaveAs) {

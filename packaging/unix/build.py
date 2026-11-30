@@ -72,8 +72,9 @@ def build_pkg(stage, work, destination, version):
         "name": "crumbwriter", "origin": "editors/crumbwriter", "version": version,
         "comment": SUMMARY, "desc": DESCRIPTION, "maintainer": CONTACT, "www": WEBSITE,
         "prefix": "/usr/local", "categories": ["editors"], "deps": dependencies,
-        "licenses": ["UNLICENSE", "MyThes", "CC0-1.0"], "licenselogic": "and",
+        "licenses": ["Unlicense", "MyThes", "CC0-1.0", "Unicode-DFS-2016"], "licenselogic": "and",
         "abi": output("pkg", "config", "ABI"),
+        "annotations": {"FreeBSD_version": output("uname", "-U")},
     }
     (meta / "+MANIFEST").write_text(json.dumps(manifest), encoding="utf-8")
     prefix = stage / "usr/local"
@@ -103,11 +104,18 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("destination", type=Path)
     parser.add_argument("--upgrade-fixture", action="store_true", help="also build a CI-only, earlier package")
+    parser.add_argument("--freebsd-revision", type=int, default=0, metavar="N",
+                        help="append a FreeBSD package revision, e.g. 4.0_1; the application stays at 4.0")
     args = parser.parse_args()
     build, prefix, target = native_target()
     version = project_version()
-    filename = installers(version)[target]
+    if args.freebsd_revision < 0 or (args.freebsd_revision and build is not build_pkg):
+        parser.error("--freebsd-revision requires a nonnegative revision on FreeBSD")
     package_version = f"{version}-{target}" if build is build_deb else version
+    filename_version = version
+    if args.freebsd_revision:
+        package_version = filename_version = f"{version}_{args.freebsd_revision}"
+    filename = installers(filename_version)[target]
     args.destination.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory() as temp:
         work = Path(temp)

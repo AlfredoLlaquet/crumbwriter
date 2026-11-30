@@ -173,8 +173,8 @@ int main(int argc, char **argv)
     check(history->topLevelItemCount() == 4, "redo brings back the new visits");
 
     const QString longParagraph = QString(95, u'x') + QStringLiteral("🦋 the hidden word.");
-    const QString novel = "Night Inventory\n===============\nA crow passed.\nWind\n----\n" + longParagraph +
-                          "\nThe seat was empty.\n\nDawn\n----\nA visitor knocked.\nNo one answered.\n\nWind\n----\nThe bell rang.";
+    const QString novel = "━ Night Inventory\n\nA crow passed.\n– – Wind\n\n" + longParagraph
+        + "\nThe seat was empty.\n\n– – Dawn\n\nA visitor knocked.\nNo one answered.\n\n– – Wind\n\nThe bell rang.";
     editor.loadText(novel);
     panel.reset();
     const auto block = [&](int line) { return editor.document()->findBlockByNumber(line); };
@@ -249,8 +249,8 @@ int main(int argc, char **argv)
     editor.startViSelection();
     key(&editor, Qt::Key_J, {}, "j");
     key(&editor, Qt::Key_2, {}, "2");
-    check(editor.textCursor().blockNumber() == 3 && displayedNames(history) == QStringList{"Night Inventory"},
-          "live movement previews leave visit history intact");
+    check(editor.textCursor().blockNumber() == 2 && displayedNames(history) == QStringList { "Night Inventory" },
+        "live movement previews leave visit history intact");
     key(&editor, Qt::Key_Escape);
     check(editor.textCursor().blockNumber() == 0 && history->topLevelItemCount() == 1,
           "canceling a movement creates no visit");
@@ -258,8 +258,8 @@ int main(int argc, char **argv)
     key(&editor, Qt::Key_J, {}, "j");
     key(&editor, Qt::Key_2, {}, "2");
     key(&editor, Qt::Key_Return);
-    check(displayedNames(history) == QStringList{"Wind", "Night Inventory"},
-          "accepting a movement records only the committed destination");
+    check(displayedNames(history) == QStringList { "A crow passed.", "Night Inventory" },
+        "accepting a movement records only the committed destination");
 
     QTextCursor prefix(block(0));
     prefix.insertText("Book//");
@@ -274,8 +274,8 @@ int main(int argc, char **argv)
     check(today->parentWidget()->height() < crumbInformationHeight,
           "Generic mode gives the freed information-panel space to its navigation lists");
 
-    editor.loadText("The book\n========\nPart A\n======\nChapter A\n---------\nSection A\n~~~~~~~~~\n"
-                    "Detail A\n........\nSome text.\nPart B\n======\nChapter A\n---------\nLast.");
+    editor.loadText("━ The book\n\n— Part A\n\n– – Chapter A\n\n– – – Section A\n\n"
+                    "– – – – Detail A\n\nSome text.\n— Part B\n\n– – Chapter A\n\nLast.");
     if (!order->isChecked()) panel.toggleGenreOrder();
     auto *book = list->topLevelItem(0);
     auto *part = list->topLevelItem(1);
@@ -304,10 +304,10 @@ int main(int argc, char **argv)
     genreSearch->setText("The book");
     check(list->currentItem()->text(0) == "The book", "a parent context does not mask a title match");
     key(genreSearch, Qt::Key_Return);
-    check(editor.textCursor().position() == 0 && editor.hasFocus(),
-          "the main title uses ordinary heading navigation");
+    check(editor.textCursor().positionInBlock() == 2 && editor.hasFocus(),
+          "the main title lands at its first visible character");
 
-    editor.loadText("The «Moon»\n=\nThe «sound» of snow\n=====\nA final «line».");
+    editor.loadText("━ The «Moon»\n\n— The «sound» of snow\n\nA final «line».");
     check(list->findItems("The Moon", Qt::MatchExactly).size() == 1 &&
           history->topLevelItem(0)->text(0) == "A final line.",
           "paired emphasis marks disappear from the title index and paragraph visits");
@@ -317,7 +317,7 @@ int main(int argc, char **argv)
           "literal guillemets immediately appear in the outline and existing visits");
     editor.setLiteralGuillemets(false);
 
-    editor.loadText("An opening sentence.\nOnly section\n=====\nEnd.");
+    editor.loadText("An opening sentence.\n— Only section\n\nEnd.");
     editor.jumpTo(0, false);
     check(!list->currentItem() && editor.textCursor().position() == 0,
           "prose before the first real heading does not select an unrelated title or the end command");
@@ -345,12 +345,12 @@ int main(int argc, char **argv)
     key(value, Qt::Key_Return);
     check(today->text() == "-42" && !dialog->isVisible(), "Enter applies a signed generic count");
     QApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
-    editor.loadText("Novel\nEnd title\n---------\n\n");
+    editor.loadText("Novel\n– – End title\n\n");
     panel.focusGenres();
     genreSearch->setText("end of document");
     key(genreSearch, Qt::Key_Return);
-    check(editor.textCursor().blockNumber() == 1 && editor.textCursor().positionInBlock() == 9,
-          "end destination excludes trailing blanks and the closing title marker");
+    check(editor.textCursor().blockNumber() == 1 && editor.textCursor().positionInBlock() == 13,
+        "end destination excludes trailing blanks and the closing title marker");
     editor.loadText("Manuscript//Crumb 1: Title: Words.");
     panel.showTodayCountDialog();
     dialog = panel.findChild<QDialog *>("todayCountDialog");

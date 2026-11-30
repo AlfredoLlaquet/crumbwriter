@@ -35,11 +35,15 @@ CwFile *cw_file_save_as_guarded(const CwFile *source, const gchar *path,
                                const gchar *text, gboolean backup, const CwTargetStamp *stamp,
                                CwWriteGate *gate, GError **error);
 
-/* The editor receives clean spacing and LF line endings. All manuscript writes
- * clean horizontal spacing and use UTF-8 without a BOM. Physical line endings
+/* The editor receives literal spacing and LF line endings. All manuscript writes
+ * use UTF-8 without a BOM. Physical line endings
  * and any terminal newline survive. A startup backup preserves every original
  * byte, including a BOM, in a uniquely named sibling. */
 CwFile *cw_file_open(const gchar *path, gboolean backup, gchar **text, GError **error);
+/* A chosen decoder affects the working text. Disk identity, conflict checks and
+ * the startup backup still refer to the unmodified original bytes. */
+CwFile *cw_file_open_encoded(const gchar *path, gboolean backup, const gchar *encoding,
+                             gchar **text, GError **error);
 gboolean cw_file_save(CwFile *file, const gchar *text, GError **error);
 CwFile *cw_file_save_as(const gchar *path, const gchar *text, gboolean backup, GError **error);
 CwFile *cw_file_save_as_like(const CwFile *source, const gchar *path, const gchar *text,

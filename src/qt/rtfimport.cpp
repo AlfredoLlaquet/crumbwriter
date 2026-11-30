@@ -7,7 +7,7 @@
 QString DocumentFormats::fromRtf(const QByteArray &data, QString *error)
 {
     if (!data.startsWith("{\\rtf")) { *error = QObject::tr("The file is not an RTF document."); return {}; }
-    struct State { bool skip = false, italic = false; int fallback = 1, codepage = 1252; };
+    struct State { bool skip = false, italic = false, bold = false; int fallback = 1, codepage = 1252; };
     State current;
     QList<State> stack;
     QTextDocument document;
@@ -18,10 +18,11 @@ QString DocumentFormats::fromRtf(const QByteArray &data, QString *error)
         if (current.skip) return;
         QTextCharFormat fmt;
         fmt.setFontItalic(current.italic);
+        fmt.setFontWeight(current.bold ? QFont::Bold : QFont::Normal);
         cursor.insertText(s, fmt);
     };
     auto flush = [&] {
-        if (!text.isEmpty() && !current.skip) insert(decode(text, "CP" + QString::number(current.codepage), error));
+        if (!text.isEmpty() && !current.skip && error->isEmpty()) insert(decode(text, "CP" + QString::number(current.codepage), error));
         text.clear();
     };
     auto byte = [&](char value) { if (remaining) --remaining; else if (!current.skip) text += value; };
@@ -66,12 +67,13 @@ QString DocumentFormats::fromRtf(const QByteArray &data, QString *error)
         if (word == "bin") { i += qBound(qsizetype(0), qsizetype(value), data.size()-i); continue; }
         if (current.skip) continue;
         if (word == "i") current.italic = value != 0;
-        else if (word == "plain") current.italic = false;
+        else if (word == "b") current.bold = value != 0;
+        else if (word == "plain") current.italic = current.bold = false;
         else if (word == "ansicpg") current.codepage = value;
         else if (word == "uc") current.fallback = qBound(0,value,32);
         else if (word == "u") { insert(QString(QChar(quint16(value)))); remaining = current.fallback; }
         else if (word == "par" || word == "line") cursor.insertBlock();
-        else if (word == "tab") insert(" ");
+        else if (word == "tab") insert("\t");
         else if (word == "emdash") insert(QString(QChar(0x2014)));
         else if (word == "endash") insert(QString(QChar(0x2013)));
         else if (word == "bullet") insert("*");

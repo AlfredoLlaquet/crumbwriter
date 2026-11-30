@@ -299,13 +299,13 @@ void restoreViewport(ManuscriptEditor &ed)
 
 void foldedHeadings(ManuscriptEditor &ed)
 {
-    const QString text = "Book\n====\nBody.\nLast\n----";
+    const QString text = "Book\nBody.\nLast";
     ed.loadText(text);
     auto move = [&](int from, const QString &motion, int expected) {
         ed.jumpTo(from, false);
         start(ed);
         type(ed, motion);
-        check(ed.textCursor().position() == expected, "Vi selection moves over visible manuscript lines");
+        check(ed.textCursor().position() == expected, "Vi selection moves over physical manuscript lines");
         key(ed, Qt::Key_Return);
     };
     const int body = text.indexOf("Body.");

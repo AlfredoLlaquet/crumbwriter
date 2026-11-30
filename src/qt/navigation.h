@@ -38,6 +38,7 @@ public:
     void focusHistory();
     void focusGenres();
     void toggleGenreOrder();
+    void setShuffle(bool enabled);
     void showTodayCountDialog();
     std::function<void(int)> jumpTo;
     std::function<bool(const QString &)> genreOccurrences;
@@ -53,6 +54,7 @@ private:
     bool isVisitLine(int row) const;
     void updateVisit(QTreeWidgetItem *item);
     void updateGenres();
+    void filterShuffledGenres();
     bool openVisit();
     bool openGenreOrTitle(bool occurrences);
     ManuscriptEditor *editor_;
@@ -72,6 +74,8 @@ private:
     PanelSearch *genresSearch_;
     QHash<int, QTreeWidgetItem *> visitedLines_;
     TitleOutline outline_;
+    bool shuffle_ = false;
+    QStringList shuffled_;
     int previousBlockCount_ = 1;
 };
 

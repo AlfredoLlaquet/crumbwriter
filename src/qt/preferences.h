@@ -17,12 +17,13 @@ public:
     QSettings &settings() { return settings_; }
     bool enabled(const QString &key) const;
     int saveDelay() const;
+    QFont rawFont() const;
     QFont manuscriptFont() const;
     QPalette applyControlTheme() const;
     SynonymWritingSettings synonymSettings() const;
     QString lastDocument() const;
     void remember(const QString &path);
-    void show(QWidget *parent);
+    void show(QWidget *parent, std::function<void(QWidget *)> editSpacing = {});
     void setWritingFont(const QFont &font);
     std::function<void()> changed;
 private:

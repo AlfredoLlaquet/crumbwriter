@@ -1,0 +1,119 @@
+━ Technical Specifications of the Pretty Text Format
+
+Pretty Text is a UTF-8 manuscript format for prose. The same file can be read in a plain text editor with word wrap or displayed with proportional type, styled headings, bold, italics, and horizontal rules. This document is itself written in Pretty Text.
+
+— What the format defines
+
+The format has six parts. They are UTF-8 encoding, continuous-line paragraphs, heading markers, bold markers, italic markers, and horizontal-rule markers. The main body of this specification defines how to read and write them. Appendix A describes optional behavior for prose editors.
+
+A reader can interpret the file from its text alone. A numbered item, a bullet, a curly quotation mark, and an ellipsis are ordinary characters. The file records the author's words and punctuation. It carries no instructions to create a list, recalculate a number, or substitute punctuation.
+
+— A miniature manuscript
+
+The following six lines can be copied into an empty text file and read on their own. The first is a Main Title, the second is a Title 1, and the final two lines show a Title 2 and its paragraph.
+
+━ The Ferry
+— The last crossing
+“Don’t lose the «red» case,” she said. “It’s ‹fragile›.”
+⸺⸺⸺⸺⸺⸺⸺⸺⸺⸺⸺⸺⸺⸺⸺⸺⸺⸺⸺⸺⸺⸺⸺⸺⸺⸺⸺⸺⸺⸺⸺⸺⸺⸺⸺⸺⸺⸺⸺⸺
+– – The harbor gate
+The porter whispered «‹This way.›»
+
+— Encoding and paragraphs
+
+Encode the file as valid UTF-8. Writers should use LF for a line ending and omit the byte-order mark. Readers must accept LF and CRLF and may also accept a lone CR as a line ending. Treat a UTF-8 byte-order mark at the start of a file as an encoding signature. A different encoding needs conversion before it can be read as Pretty Text. RFC 3629 defines UTF-8. https://www.rfc-editor.org/rfc/rfc3629
+
+Each paragraph occupies one physical line, however long it is. Word wrap is a display choice. It never inserts a stored line break. Two adjacent nonempty lines are two separate paragraphs, including when neither has a blank line around it. Preserve the number and order of stored blank lines, including leading and trailing blank paragraphs. A final line terminator is optional. For example, one paragraph followed by a single LF is one paragraph. A second LF records an empty paragraph after it.
+
+Interpret structural characters by their Unicode code points. A dash that looks similar in a particular typeface is still a different character. Read the entire physical line when identifying a heading or rule. A change of window width cannot change its meaning.
+
+— Heading markers
+
+A heading occupies one line. In column one, place the complete marker, one ordinary space (U+0020), and the heading text. The text must start with a nonblank character. The spaces within a compound marker are also single U+0020 characters. Match the entire marker. Each of the next six lines is a heading and an example of its own style.
+
+━ The House of Clocks
+— The west wing
+– – The clockmaker
+– – – A drawer of springs
+– – – – The brass spring
+– – – – – A hairline crack
+
+Main Title uses one heavy horizontal stroke (U+2501). Title 1 uses one em dash (U+2014). Titles 2, 3, 4, and 5 use exactly two, three, four, and five en dashes (U+2013), respectively. A lone en dash, six en dashes, indentation before a marker, or a marker with no following title text has no heading meaning. A line that fails recognition remains ordinary text.
+
+Any line may be a Main Title, and a manuscript may contain more than one. Capitalization, terminal punctuation, and adjacent blank lines play no part in recognizing a heading. A heading may touch neighboring prose or have blank lines above it, below it, or on both sides. Only the actual blank paragraphs appear in the file. A formatted reader chooses its own display spacing. The marker determines the style. A number such as 3.1. at the beginning of the title belongs to its wording. An em dash followed immediately by a word, as in —Wait here, also remains ordinary text.
+
+— Bold and italics
+
+For bold, place a left double guillemet (U+00AB) before the passage and a right double guillemet (U+00BB) after it. For italics, use a left single guillemet (U+2039) and a right single guillemet (U+203A). The following sentence demonstrates both pairs.
+
+Keep the «red key» and return the ‹blue ledger›.
+
+The two styles can be nested in either order. Both «‹turn slowly›» and ‹«turn slowly»› describe the same emphasis. In «keep the ‹small› key», the whole phrase is bold and only the word in the inner pair is also italic. Emphasis can occur in the words of a heading. Its structural prefix remains outside the span.
+
+Only a nonempty, properly closed span within a single paragraph carries emphasis. Close an inner span before closing its outer span. Render unmatched delimiters and crossed spans literally. An independent, well-formed span elsewhere retains its meaning. An empty pair remains visible as written. Rendering matched emphasis hides the enclosing marks. Reading or copying the source preserves their exact characters.
+
+— Horizontal rules
+
+A horizontal rule occupies a whole physical line containing exactly forty consecutive two-em dashes (U+2E3A). The following line is one complete rule.
+
+⸺⸺⸺⸺⸺⸺⸺⸺⸺⸺⸺⸺⸺⸺⸺⸺⸺⸺⸺⸺⸺⸺⸺⸺⸺⸺⸺⸺⸺⸺⸺⸺⸺⸺⸺⸺⸺⸺⸺⸺
+
+A formatted reader may draw a line across the available writing width. A plain text reader shows the forty characters themselves. Thirty-nine or forty-one characters, a leading or trailing space, and two adjacent em dashes in place of a two-em dash all fail the test. Two consecutive valid rule lines represent two rules.
+
+— Reading a manuscript
+
+Read each physical line in order. First recognize an exact horizontal rule, then a complete heading prefix, then any inline emphasis in the remaining wording. Ordinary paragraphs can contain the same inline emphasis as headings. Preserve the other text as it stands. Pretty Text defines no special meaning for tables, numbering fields, bullets, braces, or hard-wrapped columns.
+
+The following heading contains a literal number. Its three en dashes establish Title 3. Its digits and periods are part of the title and will still say 3.1. when a reader opens the file tomorrow.
+
+– – – 3.1. A clock that strikes thirteen
+
+These three lines are regular paragraphs. A reader can display them exactly as written.
+
+1. Wind the clock.
+2. Set the hands.
+1. Start a separate list.
+
+— Appendix A — Recommendations for prose editors
+
+This appendix recommends writing aids for applications such as Crumb Writer. A reader can implement the complete file format without implementing any of them. A writer using an ordinary text editor can produce the same manuscript by typing the characters directly.
+
+– – Spaces in prose
+
+In the normal writing view, keep committed prose free of tabs, repeated ordinary spaces, and spaces at the end of a paragraph. When a tab is entered as text, substitute one ordinary space. Collapse an internal run to one space and remove trailing spaces when the writer finishes the paragraph. Retain deliberate blank paragraphs. An editor can leave a temporary gap while someone is composing or inserting a word. Cleanup should preserve the caret and the writer’s next keystroke. Existing whitespace in an opened file remains readable and does not invalidate the format.
+
+– – Smart punctuation
+
+In the normal writing view, offer to turn familiar keystrokes into typographic punctuation while the writer works. For example, a straight apostrophe in Don't can become Don’t, three periods can become an ellipsis (…), and two typed hyphens can become an em dash (—). Use context for opening and closing quotation marks. Let the writer turn this assistance off. The saved file holds the actual characters that the writer accepted.
+
+– – Smart lists
+
+An editor can continue a bullet, advance a numbered item, or suggest a number for a heading. With smart lists enabled, inserting or deleting an item updates later members of the same sequence. A deliberately entered starting value opens a separate sequence. Inserting an item before an existing 1 preserves that original start. For example, inserting before 1, 2, 3 produces 1, 1, 2, 3. Inserting between 2 and 3 in the original sequence instead produces 1, 2, 3, 4.
+
+An editor can offer 3.2. for a Title 3 after a Title 3 numbered 3.1. A Title 3 under a Title 2 numbered 2. can begin at 2.1. The next Title 2 can then begin at 3. Show a suggestion on an empty heading. On a populated heading, insert the number before the existing words. If a parent number changes, update the inherited portion of its children’s numbers. Authors should be able to decline a suggestion, enter a different starting value, and undo a renumbering together with the edit that caused it.
+
+Store the visible bullets, digits, letters, periods, and spaces as ordinary UTF-8 text. A program that simply opens, copies, or displays the manuscript should reproduce them as written. Crumb Writer Help’s Smart lists topic gives commands and worked examples.
+
+– – Blank lines and visual margins around titles
+
+In Crumb Writer’s normal writing view, creating a title inserts one real blank line before it and one after it by default. The factory heights are 10 pt before and 6 pt after. The caret can enter those lines. The writer can type on them, add more lines, or delete them. Existing titles retain the blank paragraphs the writer chose.
+
+Additional visual margins are a separate preference. Crumb Writer’s factory margin heights are 10 pt before a title and 6 pt after it. Both margin switches start off, so the initial extra visual margin is zero on either side. Each of the four switches and each of the four heights is independently adjustable. A blank line and a visual margin can contribute space on the same side. Only actual blank lines travel in the UTF-8 manuscript.
+
+– – Editing Pretty Text directly
+
+When an editor offers direct source editing, it should behave like an ordinary plain text editor with word wrap. Crumb Writer calls this view Show pretty text. Use one regular monospaced font and one size. Show the title prefixes, guillemets, and rule characters as written. Each blank line occupies an ordinary text row, including immediately beside a title.
+
+In this view a tab stays a tab, repeated and trailing spaces survive, and straight quotes, two hyphens, and three periods remain as typed. Enter inserts a line break. Typing or pasting a marked title preserves the surrounding lines. Disable smart punctuation, smart lists, whitespace cleanup, automatic title spacing, and formatting commands. Keep ordinary text editing, search, undo, and saving available. Returning to the formatted view changes the presentation and preserves the literal edits.
+
+– – Crumb Writer companion files and earlier manuscripts
+
+Crumb Writer stores the current manuscript’s eight spacing values in a separate companion such as Harbor.txt.fmt. It compares all eight with General, including heights whose switches are off. A manuscript retains its saved values if General later changes. The companion is an application convention. The UTF-8 manuscript alone contains everything needed to read Pretty Text.
+
+Crumb Writer also recognizes Alfredo Llaquet-Alsina’s inline-footnotes, for example ‹{the pilot’s note}›. It displays the guillemets, braces, and wording as written. This is an authoring convention of that editor. A general Pretty Text implementation does not need a footnote feature.
+
+Crumb Writer also uses this companion when opening earlier manuscripts. A matching .fmt identifies current text, even if its spacing values cannot be read. A recognized earlier companion beside the exact filename, without a matching .fmt, identifies a manuscript for legacy conversion. A text file with no companions opens as written. Crumb Writer translates the titles and italics recognized by the earlier editor, preserves intentional blanks and literal dialogue, and records the conversion on save. Crumb Writer Help’s Opening an earlier manuscript topic explains the choices when opening and saving.
+
+— Publication
+
+Crumb Writer distributes this original reference under the Unlicense. Its canonical repository path is docs/Pretty-Text-Format.txt. Help → Pretty Text Format Specification opens the same text offline. The project’s LICENSE file contains the full dedication and warranty disclaimer.

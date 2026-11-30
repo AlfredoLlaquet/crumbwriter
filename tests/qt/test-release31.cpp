@@ -15,7 +15,9 @@
 #include <QJsonArray>
 #include <QKeyEvent>
 #include <QLabel>
+#include <QLineEdit>
 #include <QListView>
+#include <QListWidget>
 #include <QMenu>
 #include <QMenuBar>
 #include <QMouseEvent>
@@ -26,6 +28,7 @@
 #include <QTabWidget>
 #include <QTemporaryDir>
 #include <QTextBlock>
+#include <QTextBrowser>
 #include <QTextDocument>
 #include <QThread>
 #include <QToolButton>
@@ -33,10 +36,15 @@
 #include <cstdlib>
 
 namespace {
-void check(bool ok, const QString &detail)
+void checkAt(int where, bool ok, const QString& detail)
 {
-    if (!ok) { std::fprintf(stderr, "3.1 regression: %s\n", qPrintable(detail)); std::exit(1); }
+    if (!ok) {
+        std::fprintf(stderr, "Regression at line %d: %s\n", where, qPrintable(detail));
+        std::exit(1);
+    }
 }
+
+#define check(value, detail) checkAt(__LINE__, (value), (detail))
 
 void writeFile(const QString &path, const QByteArray &data)
 {
@@ -76,6 +84,55 @@ void leftClick(QWidget *widget, const QPoint &pos)
     QApplication::processEvents();
 }
 
+void offlineHelp(MainWindow &window)
+{
+    auto *editor = window.editor();
+    key(editor, Qt::Key_A, {}, "A");
+    editor->selectAll();
+    const auto savedText = editor->manuscriptText();
+    const auto selection = editor->textCursor();
+    const auto previousUndo = editor->document()->availableUndoSteps();
+    for (auto *action : window.findChildren<QAction *>()) {
+        if (action->text() == "Crumb Writer Help") action->trigger();
+    }
+    auto *guide = window.findChild<QDialog *>("helpBrowser");
+    check(guide, "integrated guide opens from Help menu");
+    auto *topics = guide->findChild<QListWidget *>();
+    auto *page = guide->findChild<QTextBrowser *>();
+    check(topics->currentItem()->text() == "Crumb Writer" && page->toPlainText().contains("Pretty Text"),
+          "Help opens on the Pretty Text introduction");
+    auto link = page->document()->find("format specification");
+    check(!link.isNull(), "the guide home links to the offline specification");
+    link.setPosition(link.selectionStart() + 2);
+    page->setTextCursor(link);
+    page->ensureCursorVisible();
+    const QPoint click = page->cursorRect(link).center();
+    check(page->anchorAt(click) == "docs/Pretty-Text-Format.txt", "home-page format link target");
+    leftClick(page->viewport(), click);
+    auto *reference = window.findChild<QDialog *>("prettyTextReference");
+    check(reference, "format reference opens inside the editor from the offline home page");
+    auto *source = reference->findChild<QTextBrowser *>();
+    auto *find = reference->findChild<QLineEdit *>();
+    QFile bundled(":/help/Pretty-Text-Format.txt");
+    check(source->isReadOnly() && source->lineWrapMode() == QTextEdit::WidgetWidth &&
+          bundled.open(QIODevice::ReadOnly) && source->toPlainText() == QString::fromUtf8(bundled.readAll()),
+          "read-only wrapped format viewer exposes the complete literal reference");
+    const QString query = "Recommendations for prose editors";
+    find->setText(query);
+    key(find, Qt::Key_Return);
+    check(source->textCursor().selectedText() == query, "Find selects the appendix title");
+    source->copy();
+    check(QApplication::clipboard()->text() == query, "reference text can be copied");
+    reference->close();
+    guide->findChild<QLineEdit *>()->setText("Smart lists");
+    check(topics->currentItem() && topics->currentItem()->text() == "Smart lists" &&
+          page->toPlainText().contains("1, 1, 2, 3"), "filtered Help shows the searchable Smart lists topic");
+    guide->close();
+    check(editor->manuscriptText() == savedText && editor->textCursor().anchor() == selection.anchor() &&
+          editor->textCursor().position() == selection.position() &&
+          editor->document()->availableUndoSteps() == previousUndo, "Help preserves manuscript, selection and undo");
+}
+
 void type(QWidget *widget, const QString &text)
 {
     for (const auto c : text) key(widget, c.toUpper().unicode(), {}, QString(c));
@@ -90,7 +147,9 @@ void editing()
     check(ed.manuscriptText() == "one   two", "inter-word spaces remain editable");
     ed.jumpTo(5, false);
     type(&ed, "and");
-    check(ed.manuscriptText() == "one and two", ed.manuscriptText());
+    check(ed.manuscriptText() == "one  and two", "the caret beside a space keeps the open gap editable");
+    ed.jumpTo(7, false);
+    check(ed.manuscriptText() == "one and two", "moving between two letters settles the affected gap");
 
     ed.loadText(QStringLiteral("first—second"));
     ed.jumpTo(0, false);
@@ -128,7 +187,7 @@ void formats(const QDir &tmp)
     auto font = QFontDatabase::systemFont(QFontDatabase::GeneralFont);
     font.setPointSize(17);
     ed.setFont(font);
-    ed.loadText(QStringLiteral("A Book\n======\nDivision\n========\nSection\n-------\nAn «italic» word. Next.\n* one"));
+    ed.loadText(QStringLiteral("━ A Book\n— Division\n– – Section\nAn ‹italic› word. Next.\n* one"));
     const auto rich = formattedDocument(&ed);
     const auto mainTitle = rich->begin();
     const auto division = mainTitle.next();
@@ -147,9 +206,9 @@ void formats(const QDir &tmp)
         if (kind == Format::Pdf)
             check(text.trimmed().endsWith("* one"), "PDF must contain only the manuscript text");
         else
-            check(text.startsWith(QStringLiteral("A Book\n======\nDivision\n========\nSection\n-------")) &&
-                  text.contains(QStringLiteral("An «italic» word.")),
-                  QString(suffix) + ": heading and emphasis / " + text);
+            check(text.startsWith(QStringLiteral("━ A Book\n— Division\n– – Section"))
+                    && text.contains(QStringLiteral("An ‹italic› word.")),
+                QString(suffix) + ": heading and emphasis / " + text);
     }
     auto path = tmp.filePath("proof.txt");
     TextOptions latin{"Windows-1252", 80};
@@ -162,9 +221,10 @@ void formats(const QDir &tmp)
     writeFile(path, "One fine\nmorning.\n\n* one\n* two");
     check(importFile(path, Format::FixedText, {"UTF-8", 10}, &error) == "One fine morning.\n\n* one\n* two", error);
     writeFile(path, "# A Book\n\n*italic* text\n");
-    check(importFile(path, Format::Markdown, {}, &error).contains(QStringLiteral("«italic» text")), error);
+    check(importFile(path, Format::Markdown, {}, &error).contains(QStringLiteral("‹italic› text")), error);
     writeFile(path, R"({\rtf1\ansi Caf\'e9 \i yes\i0 .\par End})");
-    check(importFile(path, Format::Rtf, {}, &error) == QStringLiteral("Café «yes». \nEnd").replace(". \n", ".\n"), error);
+    check(importFile(path, Format::Rtf, {}, &error) == QStringLiteral("Café ‹yes›. \nEnd").replace(". \n", ".\n"),
+        error);
 }
 
 void controls(const QTemporaryDir &tmp)
@@ -188,7 +248,7 @@ void controls(const QTemporaryDir &tmp)
         ed->jumpTo(0, false);
         auto *style = w.findChild<QComboBox *>("lineStyle");
         auto *characters = w.findChild<QListView *>("charactersList");
-        check(style && style->count() == 2, "first-line style choices");
+        check(style && style->count() == 7, "first-line style choices");
         check(characters && !characters->isVisible(), "Characters hidden in Generic mode");
         for (auto *action : w.findChildren<QAction *>()) {
             if (action->text() == "Characters") action->trigger();
@@ -257,21 +317,22 @@ void controls(const QTemporaryDir &tmp)
         setStyle(0);
         check(ed->model().paragraphRole(0) == ParagraphRole::Body, "explicit regular first line");
         setStyle(-1);
-        check(ed->model().paragraphRole(0) == ParagraphRole::DocumentTitle, "main title");
-        check(ed->manuscriptText().startsWith("A Book\n======\n"), "Main Title writes a level-one marker");
+        check(ed->model().titleLines().size() == 1, "main title");
+        check(ed->manuscriptText().contains("━ A Book\n"), "Main Title writes a level-one marker");
         setStyle(0);
-        check(ed->manuscriptText().startsWith("A Book\nBody."), "Regular Text removes only the main marker");
+        check(ed->manuscriptText().contains("A Book\n") && !ed->manuscriptText().contains(u'━'),
+            "Regular Text removes only the main marker");
         ed->undo();
-        check(ed->model().paragraphRole(0) == ParagraphRole::DocumentTitle, "one undo restores the main heading");
+        check(ed->model().titleLines().size() == 1, "one undo restores the main heading");
         auto paragraph = ed->document()->find("Body.");
         ed->jumpTo(paragraph.selectionStart(), false);
-        check(style->count() == 5, "later-line style choices");
+        check(style->count() == 7, "later-line style choices");
         setStyle(3);
-        check(ed->manuscriptText().contains("Body.\n~~~~~"), ed->manuscriptText());
+        check(ed->manuscriptText().contains("– – – Body."), ed->manuscriptText());
         ed->setFocus();
         key(ed, Qt::Key_K, Qt::ControlModifier | Qt::ShiftModifier);
         key(ed, Qt::Key_2, {}, "2");
-        check(ed->manuscriptText().contains("Body.\n-----"), "keyboard line style");
+        check(ed->manuscriptText().contains("– – Body."), "keyboard line style");
         check(w.findChild<QSpinBox *>("writingFontSize")->accessibleName() == "Font size", "unlabeled size is accessible");
         auto *family = w.findChild<QComboBox *>("writingFont");
         auto *size = w.findChild<QSpinBox *>("writingFontSize");
@@ -319,10 +380,7 @@ void controls(const QTemporaryDir &tmp)
         check(w.tabCount() == 4 && w.editor() != ed && w.path().isEmpty() && w.editor()->manuscriptText().isEmpty(),
               "File > New File opens a fresh untitled tab in the same window");
         check(receivesFocus(w.editor()), "File > New File returns keyboard focus to the new manuscript");
-        for (auto *action : w.findChildren<QAction *>()) {
-            if (action->text() == "Crumb Writer Help") action->trigger();
-        }
-        check(w.findChild<QDialog *>("helpBrowser") != nullptr, "integrated guide");
+        offlineHelp(w);
     }
     MainWindow reopened(prefs);
     reopened.setAttribute(Qt::WA_DeleteOnClose, false);

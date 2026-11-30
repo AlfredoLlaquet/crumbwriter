@@ -7,6 +7,9 @@ class SynonymFile {
 public:
     explicit SynonymFile(const QString &suffix) : companion_(suffix) {}
     bool openManuscript(const QString &path, QString *error = nullptr);
+    void appendSnapshot(QVector<FormatCompanion::Sidecar>& out) const { companion_.appendSnapshot(out); }
+    void adoptSnapshot(const QString& path, const QVector<FormatCompanion::Sidecar>& written)
+    { companion_.adoptSnapshot(path, written); }
     bool saveAs(const QString &path, QString *error = nullptr);
     bool flush(QString *error = nullptr) { return companion_.flush(error); }
     bool hasPending() const { return companion_.hasPending(); }
@@ -24,7 +27,7 @@ public:
 
 private:
     bool decode(QString *error);
-    bool store(QList<SynonymEntry> groups, QString *error);
+    bool store(QList<SynonymEntry> groups, QString *error, bool adding = false);
     TextCompanion companion_;
     QList<SynonymEntry> groups_;
     bool readable_ = true;

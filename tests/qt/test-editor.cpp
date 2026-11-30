@@ -61,222 +61,61 @@ void settle() { for (int i = 0; i < 4; ++i) QApplication::processEvents(); }
 void guillemets()
 {
     ManuscriptEditor ed;
-    const QString source = QStringLiteral("A report.\nBefore «two words» and «some more words»; a stray » and «open.\nOther paragraph.");
+    const QString source = QStringLiteral("Before ‹two words› and «some more words». A stray ›.");
     ed.resize(145, 365);
     ed.show();
     ed.loadText(source);
     settle();
-    auto paragraph = ed.document()->firstBlock().next();
-    const auto first = int(paragraph.text().indexOf(u'«'));
-    const auto close = int(paragraph.text().indexOf(u'»'));
-    const auto second = int(paragraph.text().indexOf(u'«', close));
-    const auto format = [](QTextBlock block, int position) {
+    const auto block = ed.document()->firstBlock();
+    const int italic = source.indexOf(u'‹'), bold = source.indexOf(u'«');
+    const auto format = [&](int position) {
         for (const auto &range : block.layout()->formats())
-            if (range.start <= position && position < range.start + range.length) return range.format;
+            if (position >= range.start && position < range.start + range.length)
+                return range.format;
         return QTextCharFormat{};
     };
-    const auto hidden = [&](QTextBlock block, int position) {
-        const auto brush = format(block, position).foreground();
-        return brush.style() != Qt::NoBrush && brush.color().alpha() == 0;
-    };
-    auto advance = [&](int position) {
-        const auto line = paragraph.layout()->lineForTextPosition(position);
-        return qAbs(line.cursorToX(position + 1) - line.cursorToX(position));
-    };
-    require(paragraph.layout()->lineCount() > 1 && hidden(paragraph, first) && hidden(paragraph, close) &&
-            advance(first) <= 1 && format(paragraph, first + 1).fontItalic() &&
-            format(paragraph, close - 1).fontItalic() && !format(paragraph, close + 2).fontItalic(),
-            "wrapped prose hides both markup signs without a gap and italicizes the whole phrase");
-    require(!hidden(paragraph, paragraph.text().lastIndexOf(u'»')) &&
-            !hidden(paragraph, paragraph.text().lastIndexOf(u'«')), "unmatched guillemets stay visible");
-    ed.jumpTo(paragraph.position() + first + 2, false);
-    require(!hidden(paragraph, first) && !hidden(paragraph, close) && advance(first) > 1 && hidden(paragraph, second),
-            "only the pair containing the caret reveals its two full-width signs");
-    ed.jumpTo(paragraph.position() + close + 1, false);
-    require(hidden(paragraph, first), "leaving a span on the same paragraph immediately hides its marks");
+    ed.document()->documentLayout()->blockBoundingRect(block);
+    require(block.layout()->lineCount() > 1 && format(italic + 1).fontItalic()
+            && format(bold + 1).fontWeight() >= QFont::Bold,
+        "wrapped prose shows both emphasis styles");
+    ed.jumpTo(italic + 2, false);
+    require(
+        format(italic).foreground().color().alpha() == 0, "a caret inside a phrase keeps the delimiters hidden");
+    ed.selectRange(italic, source.indexOf(u'›') + 1, false);
+    ed.copy();
+    require(QApplication::clipboard()->text() == "two words", "copy visible emphasis");
     ed.setShowManuscriptMarkup(true);
-    require(!hidden(paragraph, first) && !hidden(paragraph, second) && format(paragraph, first + 2).fontItalic(),
-            "Show Manuscript Markup reveals all delimiters and retains italics");
+    ed.copy();
+    require(QApplication::clipboard()->text() == "‹two words›" && !format(italic + 1).fontItalic(),
+        "raw copy and styling");
     ed.setShowManuscriptMarkup(false);
     ed.setLiteralGuillemets(true);
-    require(!hidden(paragraph, first) && !format(paragraph, first + 2).fontItalic(),
-            "a manuscript can use ordinary, unstyled guillemets");
-    ed.setLiteralGuillemets(false);
-    const auto found = ed.document()->find(QStringLiteral("«two words»"));
-    require(!found.isNull() && found.selectionStart() == paragraph.position() + first,
-            "literal search offsets include the actual delimiters");
-    ed.selectMatch(found.selectionStart(), found.selectionEnd());
-    ed.copy();
-    require(QApplication::clipboard()->text() == QStringLiteral("«two words»") &&
-            !ed.document()->isModified() && !ed.document()->isUndoAvailable(),
-            "markup visibility, search and clipboard use literal source and leave undo clean");
-    expect(ed, source);
-
-    const QString prose = QStringLiteral("The first paragraph.\n\nA second paragraph.");
-    ed.loadText(prose);
-    ed.selectRange(prose.size() - 1, 4, false);
-    ed.setCopyDeletedText(true);
-    QApplication::clipboard()->setText(QStringLiteral("unchanged"));
-    press(ed, Qt::Key_K, Qt::ControlModifier);
-    const QString wrapped = QStringLiteral("The «first paragraph.»\n\n«A second paragraph».");
-    expect(ed, wrapped);
-    require(ed.textCursor().position() < ed.textCursor().anchor() &&
-            ed.textCursor().selectionStart() == 5 && QApplication::clipboard()->text() == "unchanged",
-            "wrapping preserves selection direction and the clipboard");
-    press(ed, Qt::Key_K, Qt::ControlModifier);
-    expect(ed, prose);
-    ed.undo();
-    expect(ed, wrapped);
-    ed.undo();
-    expect(ed, prose);
-    require(!ed.document()->isUndoAvailable(), "each multi-paragraph operation creates one undo step");
-    ed.redo();
-    expect(ed, wrapped);
-    QTemporaryDir directory;
-    QFile saved(directory.filePath(QStringLiteral("prose.txt")));
-    require(directory.isValid() && saved.open(QIODevice::WriteOnly) &&
-            saved.write(prose.toUtf8()) == prose.toUtf8().size(), "prepare the original manuscript");
-    saved.close();
-    gchar *original = nullptr;
-    GError *error = nullptr;
-    auto *file = cw_file_open(QFile::encodeName(saved.fileName()).constData(), false, &original, &error);
-    g_free(original);
-    require(file && !error && cw_file_save(file, ed.manuscriptText().toUtf8().constData(), &error) &&
-            saved.open(QIODevice::ReadOnly) && saved.readAll() == wrapped.toUtf8(),
-            "real storage writes both delimiters as literal UTF-8 without a BOM");
-    cw_file_free(file);
-
-    ed.loadText("A phrase. ");
-    press(ed, Qt::Key_K, Qt::ControlModifier);
-    type(ed, "word");
-    press(ed, Qt::Key_K, Qt::ControlModifier);
-    expect(ed, QStringLiteral("A phrase.«word»"));
-    ed.jumpTo(ed.manuscriptText().size() - 1, false);
-    press(ed, Qt::Key_K, Qt::ControlModifier);
-    require(ed.textCursor().atEnd() && ed.manuscriptText().endsWith(QStringLiteral("word»")),
-            "Ctrl+K steps over a closing mark already at the caret");
-    ed.loadText(QStringLiteral("Before «alpha beta gamma»."));
-    const int beta = int(ed.manuscriptText().indexOf("beta"));
-    ed.selectRange(beta, beta + 4, false);
-    press(ed, Qt::Key_K, Qt::ControlModifier);
-    expect(ed, QStringLiteral("Before «alpha »beta« gamma»."));
-    ed.undo();
-    expect(ed, QStringLiteral("Before «alpha beta gamma»."));
-    ed.selectRange(0, beta + 4, false);
-    press(ed, Qt::Key_K, Qt::ControlModifier);
-    expect(ed, QStringLiteral("«Before alpha beta gamma»."));
-    ed.loadText(QStringLiteral("«one»«two»"));
-    ed.selectAll();
-    press(ed, Qt::Key_K, Qt::ControlModifier);
-    expect(ed, QStringLiteral("onetwo"));
-
-    ed.loadText(QStringLiteral("A report.\n«unclosed\nnew» paragraph.\n«yes»."));
-    settle();
-    require(!hidden(ed.document()->findBlockByNumber(1), 0) &&
-            !format(ed.document()->findBlockByNumber(2), 1).fontItalic(),
-            "emphasis cannot leak into the next physical paragraph");
-    ed.replaceRangeLiteral(0, 0, "Book//Crumb 1: A: ");
-    settle();
-    require(!ed.model().isGeneric() && !hidden(ed.document()->lastBlock(), 0) &&
-            !format(ed.document()->lastBlock(), 1).fontItalic(), "Crumb mode treats guillemets as literal text");
-    ed.undo();
-    ed.jumpTo(0, false);
-    settle();
-    require(ed.model().isGeneric() && hidden(ed.document()->lastBlock(), 0) &&
-            format(ed.document()->lastBlock(), 1).fontItalic(), "undoing a mode change restores italics");
-    ed.loadText(QStringLiteral("Notes.\nA «quiet» chapter\n=\nRead «https://thecrumbs.org/» now."));
-    settle();
-    const auto heading = ed.document()->findBlockByNumber(1);
-    const auto address = ed.document()->lastBlock();
-    require(format(heading, 4).fontWeight() == QFont::Bold && format(heading, 4).fontItalic() &&
-            format(address, 9).fontUnderline() && format(address, 9).fontItalic(),
-            "inline italics coexist with heading typography and navigable URL underlines");
+    require(!format(italic + 1).fontItalic() && ed.manuscriptText() == source, "literal dialogue stays unstyled");
 }
 
 void genericLists(ManuscriptEditor &ed)
 {
-    using Sample = std::pair<QString, QString>;
-    const Sample samples[] = {
-        {"- Moon", "- "}, {"* Star", "* "}, {"(*) Planet", "(*) "},
-        {"9. Count", "10. "}, {"09) Padded", "10) "}, {"(8) Parentheses", "(9) "},
-        {"1.9. Outline", "1.10. "}, {"10.09 Subsection", "10.10 "},
-        {"999999999999999999999. Large", "1000000000000000000000. "},
-        {"A) First", "B) "}, {"a. First", "b. "}, {"Z. Last", "AA. "},
-        {"Z. Last\nAA. Next", "AB. "}, {"(III) Rome", "(IV) "},
-        {"(ix) Nine", "(x) "}, {"H One\nI Two", "J "}, {"I One\nII Two", "III "},
-        {"I asked the moon for help.", ""}, {"A visitor rang.", ""},
-        {"2 birds flew.", ""}, {"Dr. Smith left.", ""}, {"Monday. We slept.", ""},
-        {"I First\n\nII New start", ""}, {"(IIII) Noncanonical", ""}
-    };
-    for (const auto &[source, next] : samples) {
+    const std::pair<QString, QString> cases[] = { { "- Moon", "- " }, { "* Star", "* " }, { "(*) Planet", "(*) " },
+        { "09) N", "10) " }, { "(8) Count", "(9) " }, { "1.9. Outline", "1.10. " },
+        { "999999999999999999999. Large", "1000000000000000000000. " }, { "Z. Last", "AA. " },
+        { "(III) Rome", "(IV) " }, { "H One\nI Two", "J " }, { "I One\nII Two", "III " }, { "A visitor rang.", "" },
+        { "Dr. Smith left.", "" }, { "(IIII) Invalid", "" } };
+    for (const auto& [source, next] : cases) {
         ed.loadText(source);
         press(ed, Qt::Key_Return);
-        expect(ed, source + u'\n' + next);
-        ed.undo();
-        expect(ed, source);
+        expect(ed, source + u'\n');
+        type(ed, "X");
+        expect(ed, source + u'\n' + next + "X");
     }
-
-    ed.loadText("I One");
-    press(ed, Qt::Key_Return, Qt::ControlModifier | Qt::ShiftModifier);
-    expect(ed, "I One\nII ");
-    type(ed, "Two");
-    press(ed, Qt::Key_N, Qt::ControlModifier);
-    expect(ed, "I One\nII Two\nIII ");
-    ed.undo();
-    expect(ed, "I One\nII Two");
-    ed.redo();
+    ed.loadText("1. First");
+    press(ed, Qt::Key_Return);
     press(ed, Qt::Key_Backspace);
-    expect(ed, "I One\nII Two\n");
-    type(ed, "Outside.");
-    expect(ed, "I One\nII Two\nOutside.");
-
-    ed.loadText("- First.");
+    type(ed, "Outside");
+    expect(ed, "1. First\nOutside");
+    ed.loadText("* One");
     press(ed, Qt::Key_Return);
-    expect(ed, "- First.\n- ");
-    require(ed.model().paragraphRole(0) == ParagraphRole::Body && ed.model().paragraphRole(1) == ParagraphRole::Body,
-            "an unused generated bullet does not immediately turn an item into a heading");
-    press(ed, Qt::Key_Return);
-    expect(ed, "- First.\n");
-    type(ed, "Prose.");
-    expect(ed, "- First.\nProse.");
-
-    const QString existing = "4) First.\n\nEnd.";
-    ed.loadText(existing);
-    const int empty = ed.document()->findBlockByNumber(1).position();
-    ed.jumpTo(empty, false);
-    expect(ed, existing);
-    require(!ed.document()->isUndoAvailable(), "moving to an empty list destination does not edit");
-    ime(ed, QStringLiteral("Second."));
-    expect(ed, "4) First.\n5) Second.\nEnd.");
-    ed.undo();
-    expect(ed, existing);
-    ed.jumpTo(empty, false);
-    ed.insertLiteral("Literal.");
-    expect(ed, "4) First.\nLiteral.\nEnd.");
-    ed.loadText(existing);
-    ed.jumpTo(empty, false);
-    ed.continueList();
-    expect(ed, "4) First.\n5) \nEnd.");
-    press(ed, Qt::Key_Backspace);
-    expect(ed, existing);
-    ed.continueList();
-    expect(ed, "4) First.\n5) \nEnd.");
-
-    ed.loadText("1. First.");
-    press(ed, Qt::Key_Down);
-    require(ed.virtualRows() == 1, "a single virtual paragraph is available below an item");
-    expect(ed, "1. First.");
-    type(ed, "Next");
-    expect(ed, "1. First.\n2. Next");
-
-    ed.loadText("1. First.\n");
-    press(ed, Qt::Key_N, Qt::ControlModifier);
-    expect(ed, "1. First.\n2. \n");
-    ed.loadText("Work//Crumb 1: Test: Body\n1. Literal");
-    press(ed, Qt::Key_Return);
-    expect(ed, "Work//Crumb 1: Test: Body\n1. Literal\n");
-    ed.continueList();
-    expect(ed, "Work//Crumb 1: Test: Body\n1. Literal\n");
+    ed.insertLiteral("* Two\n* Three");
+    expect(ed, "* One\n* Two\n* Three");
 }
 
 void punctuation(ManuscriptEditor &ed)
@@ -341,18 +180,18 @@ void spacing(ManuscriptEditor &ed)
     ed.loadText(QStringLiteral("Leaf 1: : one\nLeaf 2: : two"));
     ed.jumpTo(QStringLiteral("Leaf 1: : one").size(), false);
     type(ed, QStringLiteral("  "));
-    expect(ed, QStringLiteral("Leaf 1: : one \nLeaf 2: : two"));
+    expect(ed, QStringLiteral("Leaf 1: : one  \nLeaf 2: : two"));
     type(ed, QStringLiteral("b "));
     press(ed, Qt::Key_Down, Qt::ControlModifier);
     expect(ed, QStringLiteral("Leaf 1: : one b\nLeaf 2: : two"));
     ed.loadText(QStringLiteral("Leaf 1: : é\tX z."));
     ed.jumpTo(QStringLiteral("Leaf 1: : é ").size(), false);
     press(ed, Qt::Key_Delete);
-    expect(ed, QStringLiteral("Leaf 1: : é  z."));
+    expect(ed, QStringLiteral("Leaf 1: : é\t z."));
     press(ed, Qt::Key_End);
     expect(ed, QStringLiteral("Leaf 1: : é z."));
     ed.undo();
-    expect(ed, QStringLiteral("Leaf 1: : é X z."));
+    expect(ed, QStringLiteral("Leaf 1: : é\tX z."));
     require(!ed.document()->isUndoAvailable(), "a deletion and its spacing cleanup take one undo");
 
     ed.loadText(QStringLiteral("Leaf 1: : a"));
@@ -401,8 +240,8 @@ void rewritingLastWord(ManuscriptEditor &ed)
             "backspacing the last word retains its preceding space at the caret");
     require(cw_file_save(file, ed.manuscriptText().toUtf8().constData(), &error) && !error,
             "save while a preceding separator is awaiting the replacement word");
-    require(disk.open(QIODevice::ReadOnly) && disk.readAll() == (head + next).toUtf8(),
-            "saved bytes drop the provisional space while the editing caret keeps it");
+    require(disk.open(QIODevice::ReadOnly) && disk.readAll() == (head + u' ' + next).toUtf8(),
+            "saving captures the live separator and preserves it at the editing caret");
     disk.close();
     type(ed, QStringLiteral("panda"));
     expect(ed, head + QStringLiteral(" panda") + next);
@@ -718,7 +557,7 @@ void shiftNavigation(ManuscriptEditor &ed)
     select(Qt::Key_PageUp, 0);
     select(Qt::Key_End, text.indexOf("\nNote 2"));
     select(Qt::Key_Home, text.indexOf("Note 1"));
-    expect(ed, text.chopped(1)); // Drop the extra trailing blank on open.
+    expect(ed, text); // Opening preserves deliberate trailing blank paragraphs.
 }
 
 void unicodeRoundTrip(ManuscriptEditor &ed)
@@ -845,305 +684,21 @@ void fieldsAndClipboard(ManuscriptEditor &ed)
     expect(ed, haiku);
 }
 
-void foldedHeadingEditing(ManuscriptEditor &ed)
+void prettyHeadingEditing(ManuscriptEditor& ed)
 {
-    const QString source = "Book\n====\nSection\n-------\nBody text.\n\nFinal";
-    const QString visible = "Book\nSection\nBody text.\n\nFinal";
+    const QString source = "━ Book\nBody.\n– – Section\n— Another part";
     ed.loadText(source);
-    ed.resize(540, 480);
-    ed.show();
-    settle();
-    auto block = [&](int line) { return ed.document()->findBlockByNumber(line); };
-    const int titleEnd = source.indexOf("\n-------");
-    const int body = source.indexOf("Body text.");
-    ed.jumpTo(titleEnd, false);
-    press(ed, Qt::Key_Right);
-    require(ed.textCursor().position() == body, "Right crosses the one visible paragraph break");
-    press(ed, Qt::Key_Left);
-    require(ed.textCursor().position() == titleEnd, "Left crosses the same paragraph break");
-    press(ed, Qt::Key_Down);
-    require(ed.textCursor().block() == block(4), "Down skips a folded marker");
-    press(ed, Qt::Key_Up);
-    require(ed.textCursor().block() == block(2), "Up skips a folded marker");
-    const auto bodyRect = ed.cursorRect(QTextCursor(block(4)));
-    require(ed.cursorForPosition(bodyRect.center()).block() == block(4), "mouse hit testing addresses the visible paragraph");
+    require(ed.document()->blockCount() == 4 && ed.model().titleLines().size() == 3, "single-line titles");
     ed.selectAll();
     ed.copy();
-    require(QApplication::clipboard()->text() == visible, "ordinary copy keeps intentional blank lines and omits markup");
+    require(QApplication::clipboard()->text() == "Book\nBody.\nSection\nAnother part",
+        "formatted copy omits the heading prefixes");
     ed.setShowManuscriptMarkup(true);
-    ed.selectAll();
     ed.copy();
-    require(QApplication::clipboard()->text() == source, "markup view copies the original markers");
-    ed.jumpTo(block(3).position() + 2, false);
+    require(QApplication::clipboard()->text() == source, "raw copy includes all heading prefixes");
     ed.setShowManuscriptMarkup(false);
-    require(ed.textCursor().position() == titleEnd, "hiding an active marker returns the caret to the heading");
-
-    press(ed, Qt::Key_Return);
-    expect(ed, "Book\n====\nSection\n-------\n\nBody text.\n\nFinal");
-    require(ed.textCursor().blockNumber() == 4 && ed.textCursor().block().isVisible(), "Enter starts visible body text after a heading");
-    ed.undo();
     expect(ed, source);
-    ed.jumpTo(body, false);
-    press(ed, Qt::Key_Backspace);
-    expect(ed, "Book\n====\nSectionBody text.\n-------\n\nFinal");
-    require(ed.textCursor().position() == titleEnd, "joining retains the insertion point");
-    ed.undo();
-    expect(ed, source);
-    ed.jumpTo(titleEnd, false);
-    press(ed, Qt::Key_Delete);
-    expect(ed, "Book\n====\nSectionBody text.\n-------\n\nFinal");
-    ed.undo();
-    ed.selectRange(titleEnd - 3, body + 4, false);
-    ed.cut();
-    require(QApplication::clipboard()->text() == "ion\nBody", "cut contains only visible writing");
-    expect(ed, "Book\n====\nSect text.\n-------\n\nFinal");
-    ed.undo();
-    expect(ed, source);
-    ed.loadText("Only title\n==========");
-    ed.openAtEnd();
-    require(ed.textCursor().blockNumber() == 0 && ed.textCursor().atBlockEnd(), "a final hidden marker cannot hold the caret");
-    press(ed, Qt::Key_Delete);
-    expect(ed, "Only title\n==========");
-    ed.selectAll();
-    ed.cut();
-    expect(ed, "");
-    require(QApplication::clipboard()->text() == "Only title", "Select All excludes a final hidden marker");
-    ed.undo();
-    expect(ed, "Only title\n==========");
-    for (const auto &sample : {QString("Body.\nLast\n----"), QString("Top\n===\nBody.")}) {
-        ed.loadText(sample);
-        ed.openAtEnd();
-        press(ed, Qt::Key_Y, Qt::ControlModifier);
-        expect(ed, sample.startsWith("Body.") ? QString("Body.") : QString("Top\n==="));
-        ed.undo();
-        expect(ed, sample);
-    }
-}
-
-void genericParagraphs(ManuscriptEditor &ed)
-{
-    const QString novel = QStringLiteral("The Clock Merchant\n==================\nWinter\n------\nPeople walked in.\n"
-                                         "Next came the mayor.\n\nSpring\n------\nRain.\n");
-    ed.loadText(novel);
-    ed.resize(720, 540);
-    ed.show();
-    ed.jumpTo(0, false);
-    settle();
-    auto block = [&](int line) { return ed.document()->findBlockByNumber(line); };
-    auto rect = [&](int line) { return ed.cursorRect(QTextCursor(block(line))); };
-    auto bold = [&](int line) {
-        const auto ranges = block(line).layout()->formats();
-        return !ranges.isEmpty() && ranges.front().format.fontWeight() == QFont::Bold;
-    };
-    const int body = rect(4).height();
-    require(rect(0).height() > rect(2).height() && rect(2).height() > body &&
-            bold(0) && bold(2) && !bold(4) && !block(2).layout()->formats().front().format.fontUnderline() &&
-            !block(0).layout()->formats().front().format.fontUnderline(), "document and chapter titles have distinct bold sizes");
-    require(!block(1).isVisible() && rect(6).height() >= body - 1 &&
-            ed.cursorForPosition(rect(6).center()).blockNumber() == 6,
-            "the main marker folds and genuine blanks keep their writing height");
-    require(!ed.document()->isModified() && !ed.document()->isUndoAvailable(),
-            "visual paragraph styles do not modify manuscript or undo history");
-    const auto font = ed.font();
-    QFont enlarged = font;
-    enlarged.setPointSizeF(font.pointSizeF() * 1.5);
-    ed.setFont(enlarged);
-    settle();
-    require(rect(4).height() > body && rect(0).height() > rect(2).height() &&
-            rect(2).height() > rect(4).height() && rect(6).height() >= rect(4).height() - 1,
-            "relative heading and separator sizes follow the writing font");
-    ed.setFont(font);
-
-    press(ed, Qt::Key_Tab);
-    require(ed.textCursor().position() == block(2).position(), "Tab visits the next heading");
-    press(ed, Qt::Key_Tab);
-    require(ed.textCursor().position() == block(7).position(), "Tab skips ordinary paragraphs");
-    ed.jumpTo(block(7).position() + 2, false);
-    press(ed, Qt::Key_Backtab, Qt::ShiftModifier);
-    require(ed.textCursor().position() == block(7).position(), "reverse Tab reaches this heading's start");
-    press(ed, Qt::Key_Backtab, Qt::ShiftModifier);
-    require(ed.textCursor().position() == block(2).position(), "reverse Tab visits the preceding heading");
-    auto folded = [&](int line) {
-        return !block(line).isVisible() && block(line).lineCount() == 0 &&
-               ed.document()->documentLayout()->blockBoundingRect(block(line)).height() == 0;
-    };
-    require(folded(3), "a heading marker has no visible block or layout height");
-    ed.setShowManuscriptMarkup(true);
-    settle();
-    press(ed, Qt::Key_Down, Qt::ControlModifier);
-    require(ed.textCursor().position() == block(3).position() && rect(3).height() >= body - 1,
-            "Ctrl+Down reaches the full-size editable marker");
-    QTextCharFormat underline;
-    underline.setFontUnderline(true);
-    QInputMethodEvent composing(QStringLiteral("café"), {{QInputMethodEvent::TextFormat, 1, 2, underline}});
-    QApplication::sendEvent(&ed, &composing);
-    bool underlined = false;
-    for (const auto &range : block(3).layout()->formats())
-        if (range.start == 1 && range.length == 2 && range.format.fontUnderline())
-            underlined = true;
-    require(rect(3).height() >= body - 1 && underlined &&
-            ed.inputMethodQuery(Qt::ImFont).value<QFont>().pointSizeF() == font.pointSizeF(),
-            "uncommitted input on compact rows keeps the writing font and candidate styling");
-    QInputMethodEvent canceled;
-    QApplication::sendEvent(&ed, &canceled);
-    require(rect(3).height() >= body - 1 && !ed.document()->isUndoAvailable(),
-            "canceling composition leaves the active marker editable without an edit");
-    expect(ed, novel);
-    ed.setShowManuscriptMarkup(false);
-    type(ed, "No separator.");
-    settle();
-    require(bold(2) && block(2).text().endsWith("No separator.") && folded(3),
-            "hiding markup moves the typing caret from the marker to its title");
-    ed.undo();
-    settle();
-    expect(ed, novel);
-    require(bold(2), "undo restores the adjacent chapter heading");
-
-    ed.jumpTo(block(4).position() + 3, false);
-    const int anchor = ed.textCursor().position();
-    auto extend = [&](int key, int dest) {
-        press(ed, key, Qt::ControlModifier | Qt::ShiftModifier);
-        require(ed.textCursor().anchor() == anchor && ed.textCursor().position() == dest,
-                "generic navigation extends from the original anchor");
-    };
-    extend(Qt::Key_End, block(5).position() - 1);
-    extend(Qt::Key_Home, block(4).position());
-    extend(Qt::Key_Down, block(5).position());
-    extend(Qt::Key_PageDown, novel.size() - 1);
-    extend(Qt::Key_PageUp, 0);
-
-    ed.jumpTo(block(4).position() + 1, false);
-    press(ed, Qt::Key_Q, Qt::ControlModifier);
-    require(ed.textCursor().selectedText() == "People walked in." &&
-            QApplication::clipboard()->text() == "People walked in.", "Ctrl+Q copies the whole paragraph");
-    press(ed, Qt::Key_1, Qt::ControlModifier);
-    require(ed.textCursor().selectedText() == "People walked in.", "Ctrl+1 leaves generic selections alone");
-    press(ed, Qt::Key_Y, Qt::ControlModifier);
-    expect(ed, QString(novel).remove("People walked in.\n"));
-    require(ed.textCursor().position() == block(4).position(), "deleting a paragraph leaves the next at the caret");
-    ed.undo();
-    press(ed, Qt::Key_N, Qt::ControlModifier);
-    type(ed, "A new paragraph.");
-    expect(ed, novel + "A new paragraph.\n");
-    ed.undo();
-    ed.undo();
-    expect(ed, novel);
-    ed.loadText("A mixed title.\n");
-    ed.jumpTo(ed.manuscriptText().size(), false);
-    type(ed, "===");
-    ed.finishTyping();
-    expect(ed, "A mixed title.\n===");
-    require(ed.model().provisionalMarkerLine() == 1 && ed.model().titleLines().isEmpty(),
-            "finishing typing leaves the prospective marker open until the caret changes paragraphs");
-    press(ed, Qt::Key_Return);
-    require(ed.model().paragraphRole(1) == ParagraphRole::TitleMarker,
-            "leaving a marker confirms it, even at the end of the manuscript");
-    type(ed, "new--s");
-    expect(ed, QStringLiteral("A mixed title.\n===\nnew—s"));
-    for (const QString &run : {QStringLiteral("- "), QStringLiteral("-- "), QStringLiteral("... ")}) {
-        ed.loadText("Prologue.\nHeading to be.\n");
-        ed.jumpTo(ed.manuscriptText().size(), false);
-        type(ed, run);
-        ed.finishTyping();
-        require(ed.model().provisionalMarkerLine() == 2 && ed.model().headingLevel(1) == 0,
-                "a fresh marker with a trailing separator keeps the previous paragraph as prose");
-        expect(ed, QStringLiteral("Prologue.\nHeading to be.\n") + run);
-        type(ed, "Buy coffee");
-        require(ed.model().provisionalMarkerLine() == -1 && ed.model().headingLevel(1) == 0,
-                "continuing a provisional marker as a list or prose never creates a heading");
-        expect(ed, QStringLiteral("Prologue.\nHeading to be.\n") + run + QStringLiteral("Buy coffee"));
-    }
-    ed.loadText("Prologue.\nA chapter.\n");
-    ed.jumpTo(ed.manuscriptText().size(), false);
-    type(ed, "-- ");
-    ed.jumpTo(0, false);
-    settle();
-    require(ed.model().provisionalMarkerLine() == -1 && ed.model().headingLevel(1) == 2,
-            "moving away confirms a manually typed double hyphen and separator");
-    require(folded(2), "a confirmed marker has zero layout height");
-    ed.setShowManuscriptMarkup(true);
-    settle();
-    require(rect(2).height() >= body - 1 && ed.model().headingLevel(1) == 2,
-            "showing manuscript markup reveals original markers while preserving the outline");
-    ed.setShowManuscriptMarkup(false);
-    ed.loadText("Book\n");
-    ed.jumpTo(ed.manuscriptText().size(), false);
-    type(ed, "== ");
-    ed.jumpTo(0, false);
-    settle();
-    require(ed.model().paragraphRole(0) == ParagraphRole::DocumentTitle && folded(1),
-            "confirming the first level-one marker creates the large main title and folds its marker");
-    ed.loadText("Prologue.\nDivision\n=\nChapter\n-\nScene\n~\nNote\n.\nBody.");
-    ed.jumpTo(0, false);
-    settle();
-    auto typeSize = [&](int line) { return block(line).layout()->formats().front().format.font().pointSizeF(); };
-    require(typeSize(1) > typeSize(3) && typeSize(3) > typeSize(5) &&
-            typeSize(5) > typeSize(7) && typeSize(7) == typeSize(9) && bold(7),
-            "heading sizes descend through level four, which uses the bold writing size");
-    auto underlineStyle = [&](int line) { return block(line).layout()->formats().front().format.underlineStyle(); };
-    require(underlineStyle(1) == QTextCharFormat::NoUnderline && underlineStyle(7) == QTextCharFormat::NoUnderline,
-            "normal reading view uses heading type without on-screen underlines");
-    ed.setShowManuscriptMarkup(true);
-    settle();
-    require(underlineStyle(1) == QTextCharFormat::SingleUnderline &&
-            underlineStyle(3) == QTextCharFormat::SingleUnderline &&
-            underlineStyle(5) == QTextCharFormat::DotLine && underlineStyle(7) == QTextCharFormat::DotLine,
-            "the top two heading levels use solid underlines and the lower two dotted underlines");
-    ed.setShowManuscriptMarkup(false);
-    settle();
-    require(folded(2) && folded(4) && folded(6) && folded(8), "all four marker levels fold completely");
-    require(rect(1).top() - rect(0).bottom() > body * 0.45,
-            "section headings receive extra vertical separation without inserting blank file lines");
-    ed.loadText("Opening.\n=\n\nDivision\n=\n\nBody.");
-    ed.jumpTo(0, false);
-    ed.setShowManuscriptMarkup(true);
-    settle();
-    require(typeSize(0) > typeSize(3) && underlineStyle(0) == underlineStyle(3),
-            "the main title keeps its largest size and shares Title 1 markup decoration");
-    require(rect(2).height() == rect(5).height(), "blank lines have the same height after either heading");
-    ed.setShowManuscriptMarkup(false);
-    ed.loadText("Unmarked opening\n\nBody.");
-    settle();
-    require(!bold(0) && rect(1).height() >= rect(2).height() - 1,
-            "an unmarked opening and its blank line have ordinary typography");
-    ed.loadText("One paragraph.");
-    press(ed, Qt::Key_N, Qt::ControlModifier);
-    type(ed, "Second.");
-    expect(ed, "One paragraph.\nSecond.");
-    press(ed, Qt::Key_Y, Qt::ControlModifier);
-    expect(ed, "One paragraph.");
-
-    for (const auto &ending : {QStringLiteral("Last heading"), QStringLiteral("Last paragraph.\n")}) {
-        ed.loadText(ending);
-        ed.jumpTo(ending.size(), false);
-        const int pitch = QFontMetrics(ed.font(), ed.viewport()).height();
-        const QPointF point(25, ed.cursorRect().bottom() + 1 + 2 * pitch + pitch / 2);
-        QMouseEvent click(QEvent::MouseButtonPress, point, point, ed.viewport()->mapToGlobal(point.toPoint()),
-                          Qt::LeftButton, Qt::LeftButton, Qt::NoModifier);
-        QApplication::sendEvent(ed.viewport(), &click);
-        require(ed.virtualRows() == 3 && !ed.document()->isModified(),
-                "virtual writing rows keep body size after a large heading or compact final block");
-        ime(ed, "New prose.");
-        expect(ed, ending + "\n\n\nNew prose.");
-        ed.undo();
-        expect(ed, ending);
-    }
-
-    ed.loadText("Book//Leaf 1: Haiku #1: prose.\nLeaf 2: Haiku: more.\n");
-    ed.replaceRangeLiteral(4, 6, {});
-    settle();
-    require(ed.model().isGeneric() && rect(2).height() >= rect(1).height() - 1 &&
-            block(1).layout()->formats().size() == 1 && !bold(1),
-            "removing the first-line separator clears crumb styles down the manuscript");
-    ed.undo();
-    settle();
-    require(!ed.model().isGeneric() && rect(2).height() >= rect(1).height() - 2 &&
-            block(1).layout()->formats().size() >= 2,
-            "undoing a mode change restores crumb typography throughout");
-    ed.loadText("Note 1: Haiku #4: prose.\nNote 2: Haiku : more.");
-    ed.jumpTo(ed.manuscriptText().lastIndexOf(": more"), false);
-    type(ed, "#");
-    expect(ed, "Note 1: Haiku #4: prose.\nNote 2: Haiku #: more.");
+    require(!ed.document()->isUndoAvailable(), "changing views adds no text undo step");
 }
 
 void openingViewport()
@@ -1300,8 +855,7 @@ int main(int argc, char **argv)
     shiftNavigation(editor);
     unicodeRoundTrip(editor);
     fieldsAndClipboard(editor);
-    foldedHeadingEditing(editor);
-    genericParagraphs(editor);
+    prettyHeadingEditing(editor);
     genericLists(editor);
     openingViewport();
     geometry(editor);

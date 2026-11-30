@@ -1,5 +1,5 @@
 #include "manuscripttext.h"
-#include "genericparagraph.h"
+#include "prettytext.h"
 #include <algorithm>
 
 #include <QtGui/QTextBlock>
@@ -99,6 +99,22 @@ QString ManuscriptText::documentText(const QTextDocument *doc)
     return restore(doc, 0, text);
 }
 
+void ManuscriptText::updateBlock(const QTextBlock& block, const QString& original, const QString& replacement)
+{
+    if (original == replacement)
+        return;
+    const int common = int(qMin(original.size(), replacement.size()));
+    int prefix = 0, suffix = 0;
+    while (prefix < common && original[prefix] == replacement[prefix])
+        ++prefix;
+    while (suffix < common - prefix && original[original.size() - 1 - suffix] == replacement[replacement.size() - 1 - suffix])
+        ++suffix;
+    QTextCursor edit(block);
+    edit.setPosition(block.position() + prefix);
+    edit.setPosition(block.position() + int(original.size()) - suffix, QTextCursor::KeepAnchor);
+    insert(edit, replacement.mid(prefix, replacement.size() - prefix - suffix));
+}
+
 QString ManuscriptText::blockText(const QTextBlock &block)
 {
     if (!block.isValid())
@@ -111,16 +127,21 @@ QString ManuscriptText::selectedText(const QTextCursor &cursor)
     const auto *doc = cursor.document();
     const auto first = doc->findBlock(cursor.selectionStart());
     const auto last = doc->findBlock(cursor.selectionEnd());
-    if (first == last) return first.isVisible() ? restore(doc, cursor.selectionStart(), cursor.selectedText()) : QString();
     QString result;
-    bool seen = false;
+    const bool raw = doc->property("prettyRaw").toBool();
+    const bool generic = !doc->property("crumbMode").toBool();
     for (auto block = first; block.isValid(); block = block.next()) {
-        if (block.isVisible()) {
-            if (seen) result += u'\n';
-            const int begin = qMax(0, cursor.selectionStart() - block.position());
-            const int end = qMin(block.length() - 1, cursor.selectionEnd() - block.position());
-            result += restore(doc, block.position() + begin, block.text().mid(begin, end - begin));
-            seen = true;
+        if (block != first)
+            result += u'\n';
+        const auto text = blockText(block);
+        const int start = qMax(0, cursor.selectionStart() - block.position());
+        const int end = qMin(block.length() - 1, cursor.selectionEnd() - block.position());
+        if (raw)
+            result += text.mid(start, end - start);
+        else {
+            const auto p = PrettyText::analyze(text, generic, doc->property("prettyLiteral").toBool());
+            const int from = p.visibleOffset(start);
+            result += p.words.mid(from, p.visibleOffset(end) - from);
         }
         if (block == last) break;
     }
@@ -133,25 +154,31 @@ QString ManuscriptText::VisibleText::reset(const QTextDocument *doc, bool foldMa
     QString raw = documentText(doc);
     if (!foldMarkers) return raw;
     QString text;
-    int copied = 0;
     for (auto block = doc->begin(); block.isValid(); block = block.next()) {
-        if (block.isVisible()) continue;
-        // The hidden interval includes the newline before the marker. A
-        // following visible paragraph contributes its usual single newline.
-        const int start = block.position() - 1;
-        text += QStringView(raw).mid(copied, start - copied);
-        folds_.append({start, int(text.size()), block.length()});
-        copied = start + block.length();
+        if (block != doc->begin())
+            text += u'\n';
+        const auto line = blockText(block);
+        const auto parsed = PrettyText::analyze(
+            line, !doc->property("crumbMode").toBool(), doc->property("prettyLiteral").toBool());
+        int last = 0;
+        for (int i = 0; i <= parsed.source.size(); ++i) {
+            const int offset = parsed.source.value(i, int(line.size()));
+            if (offset > last)
+                folds_.append({ block.position() + last, int(text.size()) + i, offset - last });
+            last = offset + 1;
+        }
+        text += parsed.words;
     }
-    if (folds_.isEmpty()) return raw;
-    text += QStringView(raw).mid(copied);
     return text;
 }
 
-int ManuscriptText::VisibleText::sourcePosition(int visible) const
+int ManuscriptText::VisibleText::sourcePosition(int visible, bool afterHidden) const
 {
     auto it = std::lower_bound(folds_.cbegin(), folds_.cend(), visible,
                                [](Fold f, int pos) { return f.visible < pos; });
+    if (afterHidden)
+        while (it != folds_.cend() && it->visible == visible)
+            ++it;
     if (it == folds_.cbegin()) return visible;
     --it;
     return visible + it->source + it->length - it->visible;
@@ -184,51 +211,79 @@ bool ManuscriptText::crossHiddenMarker(QTextCursor &cursor, bool backward, QText
 
 void ManuscriptText::replaceVisibleRange(QTextCursor &cursor, const QString &text)
 {
-    const auto *doc = cursor.document();
-    const auto first = doc->findBlock(cursor.selectionStart());
-    const auto last = doc->findBlock(cursor.selectionEnd());
-    auto marker = [](const QTextBlock &paragraph) {
-        const auto next = paragraph.next();
-        return next.isValid() && !next.isVisible() ? next.text() : QString();
-    };
-    const QString firstMark = marker(first), lastMark = marker(last);
-    if (firstMark.isEmpty() && lastMark.isEmpty()) {
+    if (!cursor.hasSelection() && !text.contains(u'\n')) {
         insert(cursor, text);
         return;
     }
-
-    const int start = cursor.selectionStart() - first.position(), end = cursor.selectionEnd() - last.position();
-    const auto prefix = first.text().left(start), suffix = last.text().mid(end);
-    const auto newline = text.indexOf(u'\n');
-    QString leading, trailing;
-    if (first == last) {
-        if (newline < 0 || (prefix.isEmpty() && !suffix.isEmpty())) trailing = firstMark;
-        else leading = firstMark;
-    } else {
-        if (!prefix.isEmpty()) leading = firstMark;
-        if (!suffix.isEmpty()) trailing = lastMark;
-        if (newline < 0 && !leading.isEmpty()) { trailing = leading; leading.clear(); }
+    auto* doc = cursor.document();
+    if (doc->property("prettyRaw").toBool()) {
+        insert(cursor, text);
+        return;
     }
-    const auto lastLine = newline < 0 ? prefix + text + suffix : text.mid(text.lastIndexOf(u'\n') + 1) + suffix;
-    if (!trailing.isEmpty() && !GenericParagraph::canHaveMarker(lastLine)) trailing.clear();
-    QString inserted = text;
-    if (!leading.isEmpty() && newline >= 0 && GenericParagraph::canHaveMarker(prefix + text.left(newline)))
-        inserted.insert(newline, u'\n' + leading);
-    // Relocate only the marker. All surviving text and its live cursors retain
-    // their identity, and the caller's edit block makes this one undo step.
-    if (!lastMark.isEmpty() && lastMark != trailing) {
-        QTextCursor remove(last);
-        remove.movePosition(QTextCursor::EndOfBlock);
-        remove.setPosition(last.next().position() + last.next().length() - 1, QTextCursor::KeepAnchor);
-        remove.removeSelectedText();
+    auto first = doc->findBlock(cursor.selectionStart()), last = doc->findBlock(cursor.selectionEnd());
+    const bool generic = !doc->property("crumbMode").toBool(), literal = doc->property("prettyLiteral").toBool();
+    const auto firstText = blockText(first), lastText = first == last ? firstText : blockText(last);
+    if (!PrettyText::hasPresentation(firstText, generic, literal) && !PrettyText::hasPresentation(lastText, generic, literal)) {
+        insert(cursor, text);
+        return;
     }
-    insert(cursor, inserted);
-    if (!trailing.isEmpty() && lastMark != trailing) {
-        const bool keep = cursor.keepPositionOnInsert();
-        cursor.setKeepPositionOnInsert(true);
-        QTextCursor append(cursor.block());
-        append.movePosition(QTextCursor::EndOfBlock);
-        insert(append, u'\n' + trailing);
-        cursor.setKeepPositionOnInsert(keep);
+    const auto a = PrettyText::analyze(firstText, generic, literal),
+               b = first == last ? a : PrettyText::analyze(lastText, generic, literal);
+    if (!a.headingStyle && !b.headingStyle && a.spans.isEmpty() && b.spans.isEmpty()) {
+        insert(cursor, text);
+        return;
     }
+    const int left = a.visibleOffset(cursor.selectionStart() - first.position()),
+              right = b.visibleOffset(cursor.selectionEnd() - last.position());
+    const auto l = a.words.left(left), r = b.words.mid(right);
+    const int inherited = cursor.hasSelection() && left < a.styles.size()
+        ? a.styles[left] : a.styleAtCaret(cursor.selectionStart() - first.position());
+    if (first == last && !text.contains(u'\n')) {
+        const auto line = a.replace(firstText, cursor.selectionStart() - first.position(),
+            cursor.selectionEnd() - first.position(), text, inherited);
+        updateBlock(first, firstText, line);
+        const auto revised = PrettyText::analyze(line, generic, literal);
+        const int next = left + int(text.size());
+        const int at = next > 0 ? revised.source.value(next - 1, int(line.size()) - 1) + 1
+                                : revised.source.value(0, 0);
+        cursor.setPosition(first.position() + at);
+        return;
+    }
+    auto content = l + text + r;
+    auto styles = a.styles.mid(0, left);
+    styles.append(QVector<quint8>(text.size(), inherited));
+    styles.append(b.styles.mid(right));
+    // At the start of a heading Enter puts the old title on the following
+    // line. In the middle it keeps the heading on its first paragraph.
+    const bool moveTitle = first == last && left == 0 && text.startsWith(u'\n');
+    const int style = moveTitle ? 0 : (first == last || left > 0) ? a.headingStyle : b.headingStyle;
+    QString output;
+    int start = 0;
+    for (int end = 0; end <= content.size(); ++end) {
+        if (end < content.size() && content[end] != u'\n')
+            continue;
+        if (start)
+            output += u'\n';
+        if (end > start) {
+            if (!start)
+                output += PrettyText::prefix(style);
+            else if (end == content.size() && (moveTitle || (first != last && !r.isEmpty())))
+                output += PrettyText::prefix(b.headingStyle);
+        }
+        output += PrettyText::marked(QStringView(content).mid(start, end - start), styles.mid(start, end - start));
+        start = end + 1;
+    }
+    const int base = first.position();
+    cursor.setPosition(base);
+    cursor.setPosition(last.position() + last.length() - 1, QTextCursor::KeepAnchor);
+    insert(cursor, output);
+    const int target = left + text.size();
+    const int lastBreak = content.left(target).lastIndexOf(u'\n');
+    const auto block
+        = doc->findBlockByNumber(doc->findBlock(base).blockNumber() + int(content.left(target).count(u'\n')));
+    const auto parsed = PrettyText::analyze(block.text(), generic, literal);
+    const int next = target - lastBreak - 1;
+    cursor.setPosition(block.position()
+        + (next ? parsed.source.value(next - 1, block.length() - 2) + 1
+                : PrettyText::prefixSize(parsed.headingStyle)));
 }

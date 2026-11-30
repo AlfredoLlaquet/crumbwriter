@@ -1,6 +1,6 @@
 #include "titleoutline.h"
 #include "crumbmodel.h"
-#include "guillemetmarkup.h"
+#include "prettytext.h"
 
 #include <QCollator>
 #include <QSet>
@@ -25,14 +25,13 @@ void TitleOutline::rebuild(QTreeWidget *tree, const CrumbModel &model, const QTe
     tree->setIndentation(tree->fontMetrics().horizontalAdvance(u'M') + 2);
     tree->setExpandsOnDoubleClick(false);
     struct Ancestor { QTreeWidgetItem *item = nullptr; QString name; };
-    std::array<Ancestor, 4> hierarchy{};
+    std::array<Ancestor, 5> hierarchy {};
     const auto lines = model.titleLines();
     QList<QTreeWidgetItem *> flat;
     if (!hierarchical) flat.reserve(lines.size());
     for (const int line : lines) {
         const auto &source = model.record(line).text;
-        const auto name = !literalGuillemets && source.contains(u'«')
-            ? GuillemetMarkup::visibleText(source).trimmed() : source.trimmed();
+        const auto name = PrettyText::analyze(source, true, literalGuillemets).words;
         const int level = model.headingLevel(line);
         auto *item = new QTreeWidgetItem;
         items_.insert(line, item);
@@ -50,8 +49,10 @@ void TitleOutline::rebuild(QTreeWidget *tree, const CrumbModel &model, const QTe
                       QObject::tr("%1  ·  %2").arg(name, path.join(QStringLiteral(" › "))));
         path.append(name);
         item->setToolTip(0, path.join(QStringLiteral(" › ")));
-        item->setData(0, Qt::AccessibleDescriptionRole, line == 0
-            ? QObject::tr("Main Title") : QObject::tr("Level %1 heading. %2").arg(level).arg(item->toolTip(0)));
+        item->setData(0, Qt::AccessibleDescriptionRole,
+            model.paragraphRole(line) == ParagraphRole::DocumentTitle
+                ? QObject::tr("Main Title")
+                : QObject::tr("Level %1 heading. %2").arg(level).arg(item->toolTip(0)));
         hierarchy[level - 1] = {item, name};
         std::fill(hierarchy.begin() + level, hierarchy.end(), Ancestor{});
         if (hierarchical) {

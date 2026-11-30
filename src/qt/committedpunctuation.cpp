@@ -103,11 +103,7 @@ int CommittedPunctuation::resolve(QTextDocument *doc, bool generic)
     }
     if (result.isNull())
         return 0;
-    if (generic && (character_ == u'-' || character_ == u'.')) {
-        const auto block = doc->findBlock(start_);
-        if (GenericParagraph::markerLevel(block.text()) && block.previous().isValid() &&
-            GenericParagraph::canHaveMarker(block.previous().text())) return 0;
-    }
+    Q_UNUSED(generic);
     replace(doc, start_, start_ + length, result);
     return 1 - length;
 }
