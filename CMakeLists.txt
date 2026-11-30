@@ -47,7 +47,7 @@ target_link_libraries(crumbgui PUBLIC crumbcore mythes_engine LibArchive::LibArc
 
 qt_add_executable(crumbwriter src/qt/main.cpp)
 target_link_libraries(crumbwriter PRIVATE crumbgui)
-set(notices LICENSE NOTICE.md CrumbWriter.txt)
+set(notices LICENSE NOTICE.md BETTER_AGENTS.md)
 if(WIN32)
     enable_language(RC)
     set(CRUMB_VERSION_PATCH 0)

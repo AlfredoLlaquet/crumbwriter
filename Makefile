@@ -141,7 +141,7 @@ install: crumbwriter
 		install -m 644 "$$icon" "$$dir/"; \
 	done
 	touch "$(DESTDIR)$(PREFIX)/share/icons/hicolor"
-	install -m 644 CrumbWriter.txt NOTICE.md LICENSE "$(DESTDIR)$(PREFIX)/share/doc/crumbwriter/"
+	install -m 644 BETTER_AGENTS.md NOTICE.md LICENSE "$(DESTDIR)$(PREFIX)/share/doc/crumbwriter/"
 	install -m 644 third_party/mythes/COPYING "$(DESTDIR)$(PREFIX)/share/doc/crumbwriter/COPYING-MyThes"
 	install -m 644 data/bsd-first-LICENSE "$(DESTDIR)$(PREFIX)/share/doc/crumbwriter/COPYING-BSD-first"
 

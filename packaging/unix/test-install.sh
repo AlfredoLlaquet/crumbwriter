@@ -34,7 +34,7 @@ case $(uname -s) in
             # Minimal distribution images can omit optional /usr/share/doc files.
             # Check their presence in the download and the installed standard copyright file.
             dpkg-deb --fsys-tarfile "$release" | tar -tf - > "$work/contents"
-            grep -Fx './usr/share/doc/crumbwriter/CrumbWriter.txt' "$work/contents"
+            grep -Fx './usr/share/doc/crumbwriter/BETTER_AGENTS.md' "$work/contents"
             grep -Fx './usr/share/doc/crumbwriter/COPYING-MyThes' "$work/contents"
             grep -Fx './usr/share/doc/crumbwriter/COPYING-BSD-first' "$work/contents"
             test -s /usr/share/doc/crumbwriter/copyright
@@ -56,7 +56,7 @@ case $(uname -s) in
         installed_version() { pkg query '%v' crumbwriter; }
         remove_package() { pkg delete -y crumbwriter; }
         verify_docs() {
-            test -s "$prefix/share/doc/crumbwriter/CrumbWriter.txt"
+            test -s "$prefix/share/doc/crumbwriter/BETTER_AGENTS.md"
             test -s "$prefix/share/doc/crumbwriter/COPYING-MyThes"
             test -s "$prefix/share/doc/crumbwriter/COPYING-BSD-first"
         }

@@ -529,7 +529,7 @@ For `Harbor.txt`, bookmarks live in `Harbor.txt.bookmarks` in the same folder. O
 
 By default, Crumb Writer makes a dated backup beside the document before you start editing and saves in the background while you write. When closing with unsaved changes, choose **Save and Close**, **Discard Unsaved Changes**, or **Keep Editing**. With session restoration enabled, **Save and Restore Tabs** also keeps untitled work for your next launch. **Save and Close** waits until your latest edit reaches disk. If saving fails, the window stays open.
 
-[CrumbWriter.txt](CrumbWriter.txt) documents the file format, counting rules, keyboard controls, backup and recovery behavior, code structure, and maintenance checks.
+[BETTER_AGENTS.md](BETTER_AGENTS.md) documents the file format, counting rules, keyboard controls, backup and recovery behavior, code structure, and maintenance checks.
 
 ## Licenses and credits
 

@@ -1,13 +1,58 @@
-Crumb Writer
-============
+In this file, the assistant must maintain the change history, record the decisions made, keep an up-to-date map of all repository files explaining their purpose, explain the directives to be followed, and document how new decisions translate into new or updated directives and files. This documentation file can grow as much as convenience requires.
+
+# Crumb Writer
 
 Version 3.3. Created and directed by Alfredo Llaquet-Alsina. Implemented by ChatGPT.
 
-Version 3.3 implementation guide
---------------------------------
+## Contents
 
-Software Project Working Rules
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+- [Decisions and maintenance directives](#decisions-and-maintenance-directives) · [Change history](#change-history) · [Complete repository file map](#repository-file-map)
+- [Version 3.3 implementation guide](#version-33-implementation-guide) · [Software project working rules](#software-project-working-rules) · [Source and maintenance notes](#source-map-and-maintenance-notes)
+- [Build, update and launch](#build-update-and-launch) · [Mode and manuscript structure](#mode-and-manuscript-structure) · [Word counts](#word-counts-statistics-and-daily-totals)
+- [Appearance and editing](#appearance-and-editing) · [Navigation and window keys](#navigation-and-window-keys) · [Symbols](#insert-symbol) · [Window layouts](#window-and-panel-layouts) · [Live movement selections](#live-movement-selections)
+- [Search and replacement](#search-and-replacement) · [Characters and Recurring](#characters-and-recurring) · [Word tools and links](#word-tools-web-addresses-and-status) · [American English spelling](#american-english-spelling)
+- [Named bookmarks](#named-bookmarks) · [Saving, closing and recovery](#saving-closing-and-recovery) · [Implementation and maintenance](#implementation-and-maintenance)
+- [Building and publishing installers](#building-and-publishing-the-installers) · [Verification](#verification) · [Visual checks](#visual-checks-for-controls-and-windows) · [Focused checks for 2.6 controls](#focused-maintenance-checks-for-the-26-controls)
+
+## Decisions and maintenance directives
+
+Read this document before changing the repository. In the same change, enter the date, the decision, its reason, and the affected files in the history or decision record. Revise the corresponding directive or technical section. Add, rename or remove paths in the file map as the tree changes. Record what was verified so the next maintainer can reproduce the check. Retain superseded decisions in the history and keep the operational guidance current.
+
+| Decision and reason | Directive for subsequent work | Files that carry the decision |
+| --- | --- | --- |
+| One maintenance document. The November 30 migration brought the former manual and the project record together. | Keep the opening paragraph verbatim and first. Keep the root agent pointer verbatim. Maintain these rules, the history, technical reference and complete file map together. For a manual rename, update its README link, both installation paths and every platform check that expects the installed filename. | [AGENTS.md](AGENTS.md), [BETTER_AGENTS.md](BETTER_AGENTS.md), [README.md](README.md), [Makefile](Makefile), [CMakeLists.txt](CMakeLists.txt), [platform packaging](#platform-packaging), [workflows](#github-workflows) |
+| One physical line carries one crumb or prose paragraph. A paragraph can wrap around Saturn and still count as one file line. | Derive the mode from the first line. Preserve the distinction between disk bytes, parser character offsets and Qt cursor offsets when changing count, selection, search or formatting behavior. Check the first-line work title separately when counting a single crumb. | [C parser](src/crumb.c), [model](src/qt/crumbmodel.cpp), [Qt text adapter](src/qt/manuscripttext.cpp), [model tests](tests/qt/test-model.cpp) |
+| A writer can keep several documents open while a save is in flight. | Keep each document’s state with its session, save its latest revision on an accepted close, protect against external file changes, and carry the companion data to the correct destination on Save As or recovery. | [Session](src/qt/manuscriptsession.cpp), [document store](src/qt/documentstore.cpp), [disk operations](src/storage.c), [companion writer](src/qt/textcompanion.cpp), [save tests](tests/qt/test-documentstore.cpp) |
+| In 3.3 the marker below a heading carries its style. An explicit `=` below line one gives the Main Title its larger type and level-one outline rank. | Interpret an unmarked opening line as ordinary text. Preserve the saved marker through folding, editing, undo and formatted export. Style and lookup prefixes must accept both keyboard and input-method input. | [Heading rules](src/qt/genericparagraph.h), [editor](src/qt/manuscripteditor.cpp), [command handling](src/qt/manuscriptcommands.cpp), [formatted export](src/qt/formatprose.cpp), [editor tests](tests/qt/test-editor.cpp) |
+| Writers read the same README on GitHub and in offline Help. The F1 keyboard reference also describes the controls. | When a command, dependency or build instruction changes, update the relevant reader instructions, shortcut reference and maintenance section. Exercise changed controls through their normal entry points and use the native appearance checks for visual changes. | [README](README.md), [Help](src/qt/helpwindow.cpp), [shortcuts](src/qt/preferences.cpp), [Qt resources](data/crumbwriter.qrc), [visual checks](#visual-checks-for-controls-and-windows) |
+| Published installers are versioned with matching source and notices. | Take the version from the application header. Check installer names against the README and release notes. Stage the final tracked files before regenerating the OpenBSD distfile checksum. Verify a release on its intended source revision. | [Version](src/qt/buildinfo.h), [asset names](packaging/release/assets.py), [release checks](tests/test-release-assets.py), [port distfile builder](packaging/openbsd/dist.py), [release workflow](.github/workflows/release.yml) |
+
+## Change history
+
+The dates are commit dates. The linked revisions locate each milestone in Git history.
+
+| Date | Revision | Change |
+| --- | --- | --- |
+| 2026-11-20 | [Initial editor](https://github.com/AlfredoLlaquet/crumbwriter/commit/3b6e0df0e7b8a6f76d33240dcca8d8bf7be46daa) | Established the FreeBSD GTK writing window and the C parser for numbered, single-line crumbs. |
+| 2026-11-20 | [1.1–1.4](https://github.com/AlfredoLlaquet/crumbwriter/commit/ecdf4105529262384a7f95989cae08ecc726f603) | Added cursor-based search, crumb and file navigation, resize and focus fixes, the current-crumb band and automatic manuscript spacing. |
+| 2026-11-21 | [2.0](https://github.com/AlfredoLlaquet/crumbwriter/commit/b4294768a7f80d280537f0219f3710e5151e73f5) | Moved the writing window to Qt 6 and added single-instance activation, keyboard navigation, bookmarks and background saves. |
+| 2026-11-21 | [2.1–2.2](https://github.com/AlfredoLlaquet/crumbwriter/commit/07707525cdb15d5a0b4258f46c2e8abbdf445199) | Added spelling, alias lists, daily counts and writing shortcuts, followed by live vi-style selection and grouped undo. |
+| 2026-11-22 | [2.3](https://github.com/AlfredoLlaquet/crumbwriter/commit/79daafa1bbb380b143abe87a809728c056a40f8e) | Added Generic-mode paragraph manuscripts, a title outline and keyboard navigation between writing panels. |
+| 2026-11-22 | [2.4](https://github.com/AlfredoLlaquet/crumbwriter/commit/c4382d9196bf2cd49cb53e306fb18b4256b3e811) | Added Windows and macOS builds, native installers, dependency source collection and signed release records. |
+| 2026-11-22 | [2.5–2.5.1](https://github.com/AlfredoLlaquet/crumbwriter/commit/ec92c550babbb52d34b7c4872b3fecc4c1b91d48) | Added the symbol picker, interactive alias tools and saved layouts, then refined native themes, file dialogs and icon visibility. |
+| 2026-11-24 | [2.6](https://github.com/AlfredoLlaquet/crumbwriter/commit/b2f66bf7fad86600d74f2cd12f5dd4bd0adf1026) | Added marked prose headings, writing references and native Unix packages. Preserved writing position, bookmarks and daily count through normalized saves. |
+| 2026-11-25 | [3.0](https://github.com/AlfredoLlaquet/crumbwriter/commit/b7f132846d4945316f5bb4f9c4f714ee53ccf1c2) | Added document tabs, four heading levels, list continuation, guillemet italics, startup-backup comparison and versioned packages including FreeBSD 14. |
+| 2026-11-27 | [3.1](https://github.com/AlfredoLlaquet/crumbwriter/commit/27e44e0c7b24dc1fc2d5408bb7cfa0ad8e5ce5cf) | Added the menu bar, import/export, session restoration, offline Help and licenses, and the native OpenBSD 8.0 package. |
+| 2026-11-27 | [3.2](https://github.com/AlfredoLlaquet/crumbwriter/commit/fa00a5fab9ef48efbc191d9d213ff4f901755eec) | Folded confirmed heading markers out of the writing area, supported choosing which alias to insert, and restored editor focus after native popups. |
+| 2026-11-28 | [3.3](https://github.com/AlfredoLlaquet/crumbwriter/commit/35601440090a6f804d2ea12e1f353284179ac13a) | Made the first-line Main Title explicit and accepted both key events and input-method commits for the Style and Merriam-Webster shortcuts. |
+| 2026-11-30 | Documentation migration on `development` | Created the branch from 3.3, integrated the technical manual from `CrumbWriter.txt` here, expanded the file map, and replaced the former root instructions with the required pointer. Updated the reader guide, installation rules, package checks and OpenBSD distfile metadata for the new manual. |
+
+The migration check compared the rendered guide with all 36 original headings and all 26 command, data and reference blocks outside the former abbreviated file map. The expanded map accounted for each of the 239 tracked files. Both required texts were checked verbatim.
+
+## Version 3.3 implementation guide
+
+### Software Project Working Rules
+
 Use a single agent throughout a project. Design for human developers and
 future AI maintainers. Give each component a recognizable purpose and make
 its behavior, dependencies and decisions explicit enough to change safely
@@ -20,8 +65,8 @@ review the work against the original specification. Correct substantive
 defects, omissions and inconsistencies. Finish after that review and the
 documentation update, without speculative or purely stylistic changes.
 
-Menus, writing tools and editing
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+### Menus, writing tools and editing
+
 windowcommands.cpp builds File, Edit, View, Format, Navigate, Tools, Window
 and Help, retaining the writing toolbar. formattingtoolbar.cpp synchronizes
 Font, size and Style with the active document. Separate layout groups keep six
@@ -53,8 +98,8 @@ normalizes it when the caret leaves. Ctrl+Left/Right stop on both sides of an
 em dash connecting words. genericlist.cpp records a generated prefix so an
 explicitly typed or pasted marker can replace the proposal once.
 
-Documents and sessions
-~~~~~~~~~~~~~~~~~~~~~~
+### Documents and sessions
+
 File > New File, Window > New Tab and Ctrl+T focus a blank untitled tab in
 the current window. The + button and a double-click on unused tab space
 run the same command. Opening a tab restores keyboard focus after a menu
@@ -82,8 +127,8 @@ copies. File > Export supports DOCX, ODT, PDF, HTML and plain text in a chosen
 encoding. The 80-column option wraps text and doubles a single space after a
 period. Export uses a temporary file and commits only on success.
 
-Help, licenses and packaging
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+### Help, licenses and packaging
+
 Help > Crumb Writer Help reads the embedded README by topic. Help > Licenses
 includes the project license, component credits, Unicode and artwork notices
 and the original notices installed alongside bundled tools and data. NOTICE.md
@@ -105,20 +150,24 @@ sources and pinned US English word data with original notices. Before a
 release, stage the final files in Git and run this command at the repository
 root to update the ports checksum:
 
-    python3 packaging/openbsd/dist.py --update-distinfo /tmp/crumbwriter-dist
+```text
+python3 packaging/openbsd/dist.py --update-distinfo /tmp/crumbwriter-dist
+```
+
+For a development checkout, use its locally generated archive together with its port and distinfo.
+The published 3.3 source archive and checksum belong to the tagged revision.
 
 The OpenBSD job verifies the 8.0 ports archive with signify, builds the
 native package with make package after installing its signed build and runtime
 dependencies from the matching 8.0 release package repository. The installed
 editor is exercised in a fresh 8.0 VM with the usual signed stable updates. See README for installation and compilation commands.
 
-Source map and maintenance notes
---------------------------------------------
+## Source map and maintenance notes
 
 For manuscript syntax and examples see “Writing novels and other prose in
 Generic mode” below and README.md. The searchable F1 guide lists commands
 by task. File formats, dependencies, publication and desktop checks follow
-the writing reference. AGENTS.md contains the standing maintenance rule.
+the writing reference. [AGENTS.md](AGENTS.md) points to this document for every repository change.
 
 README.md opens with the writing experience. Generic mode comes first, with
 examples of headings, italics, lists, word lookup, and tracking names across
@@ -201,7 +250,7 @@ filenames. tests/test-release-assets.py checks the versioned download links.
   README.md uses the official SVG. The About dialog embeds an offline PNG
   derived from the official image against a light background. Its button
   supports Alt+B. The badge’s CC0 dedication is in data/bsd-first-LICENSE.
-  packaging/release/assets.py names the seven versioned downloads. Changing
+  packaging/release/assets.py names the eight versioned installers, including OpenBSD. Changing
   a version requires updating the literal versioned links in README.md.
   tests/test-release-assets.py verifies those links, release-note filenames
   and checksums, including corresponding sources that span several files.
@@ -222,12 +271,11 @@ comparison, About artwork and new markup views to this review. Exercise
 resize and scrolling on a 25,092-crumb file, reload older hyphen manuscripts
 and run the settings/backup tests before publishing.
 
-Build, update and launch
-------------------------
+## Build, update and launch
 
 Crumb Writer is a C++17 and Qt 6 desktop editor for FreeBSD 15.x and 14.x,
-Linux, Windows and macOS. Qt uses the available graphical platform. A single source tree handles
-the manuscript, keyboard, search, spelling and windows on all four systems.
+OpenBSD 8.0, Linux, Windows and macOS. Qt uses the available graphical platform. A single source tree handles
+the manuscript, keyboard, search, spelling and windows on these systems.
 Qt Widgets provides the writing interface. Qt Network handles local activation.
 The C parser and disk modules use GLib/GIO. GLib also provides the PCRE
 search interface. FreeBSD's base C and C++ compilers and make build the
@@ -235,8 +283,7 @@ program. The qt6-base package supplies Qt Widgets, Qt Network and the rcc
 tool that embeds the application icon. The Makefile locates them through
 pkg-config, supplied by pkgconf.
 
-Installing the FreeBSD and Linux release packages
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+### Installing the FreeBSD and Linux release packages
 
 Use the package for the target OS, release series and architecture. Every
 installer carries its version. The README links directly to the exact assets
@@ -244,11 +291,13 @@ under releases/download/v3.3/. Release checks exercise FreeBSD 15.1, 14.4,
 and 14.5 (the latter two share one binary), Ubuntu 24.04 and 26.04, and
 Debian 13. The install commands below assume a local download for amd64.
 
-    FreeBSD 15.x   pkg install ./crumbwriter-3.3-FreeBSD-15-amd64.pkg
-    FreeBSD 14.x   pkg install ./crumbwriter-3.3-FreeBSD-14-amd64.pkg
-    Ubuntu 24.04   sudo apt install ./crumbwriter_3.3-ubuntu24.04_amd64.deb
-    Ubuntu 26.04   sudo apt install ./crumbwriter_3.3-ubuntu26.04_amd64.deb
-    Debian 13      sudo apt install ./crumbwriter_3.3-debian13_amd64.deb
+```text
+FreeBSD 15.x   pkg install ./crumbwriter-3.3-FreeBSD-15-amd64.pkg
+FreeBSD 14.x   pkg install ./crumbwriter-3.3-FreeBSD-14-amd64.pkg
+Ubuntu 24.04   sudo apt install ./crumbwriter_3.3-ubuntu24.04_amd64.deb
+Ubuntu 26.04   sudo apt install ./crumbwriter_3.3-ubuntu26.04_amd64.deb
+Debian 13      sudo apt install ./crumbwriter_3.3-debian13_amd64.deb
+```
 
 On FreeBSD run pkg as root. For an update, close the editor, download the
 new asset and repeat the install command with its filename. apt remove
@@ -256,8 +305,7 @@ crumbwriter or pkg delete crumbwriter removes the editor. Documents, backups
 and companions remain in their original folders. See README.md for source
 installation, expected compatibility, and the system launcher.
 
-First installation on Windows and macOS
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+### First installation on Windows and macOS
 
 The README has a direct download link for each platform. The current
 release, source, checksums and version-specific license are available at
@@ -283,25 +331,28 @@ open Applications, then press Command+V. To update, quit the editor and
 replace its application in Applications. To uninstall, move the app to Trash.
 Personal manuscripts and their companion files live outside the app.
 
-Verify a download
-~~~~~~~~~~~~~~~~~
+### Verify a download
 
 Every public installer has a signed GitHub build record (an artifact
 attestation). In its download directory, a signed-in GitHub CLI can identify
 the workflow and source revision that produced this exact file.
 
-    gh attestation verify crumbwriter_3.3-ubuntu24.04_amd64.deb --repo AlfredoLlaquet/crumbwriter
-    gh attestation verify crumbwriter-3.3-FreeBSD-15-amd64.pkg --repo AlfredoLlaquet/crumbwriter
-    gh attestation verify CrumbWriter-3.3-Windows-x64-Setup.exe --repo AlfredoLlaquet/crumbwriter
-    gh attestation verify CrumbWriter-3.3-macOS-Universal.dmg --repo AlfredoLlaquet/crumbwriter
+```text
+gh attestation verify crumbwriter_3.3-ubuntu24.04_amd64.deb --repo AlfredoLlaquet/crumbwriter
+gh attestation verify crumbwriter-3.3-FreeBSD-15-amd64.pkg --repo AlfredoLlaquet/crumbwriter
+gh attestation verify CrumbWriter-3.3-Windows-x64-Setup.exe --repo AlfredoLlaquet/crumbwriter
+gh attestation verify CrumbWriter-3.3-macOS-Universal.dmg --repo AlfredoLlaquet/crumbwriter
+```
 
 Use the command for the file downloaded. For a SHA-256 check, compare
 the output of the corresponding command with SHA256SUMS on the same release.
 
-    Get-FileHash .\CrumbWriter-3.3-Windows-x64-Setup.exe -Algorithm SHA256
-    shasum -a 256 CrumbWriter-3.3-macOS-Universal.dmg
-    sha256sum crumbwriter_3.3-ubuntu24.04_amd64.deb
-    sha256 -q crumbwriter-3.3-FreeBSD-15-amd64.pkg
+```text
+Get-FileHash .\CrumbWriter-3.3-Windows-x64-Setup.exe -Algorithm SHA256
+shasum -a 256 CrumbWriter-3.3-macOS-Universal.dmg
+sha256sum crumbwriter_3.3-ubuntu24.04_amd64.deb
+sha256 -q crumbwriter-3.3-FreeBSD-15-amd64.pkg
+```
 
 The Windows installer has no Windows publisher certificate. SmartScreen
 can display an unfamiliar-app or unknown-publisher warning. After verifying
@@ -311,12 +362,13 @@ notarization. If Gatekeeper blocks the first launch of the verified app,
 try opening it once, then go to System Settings > Privacy & Security and
 choose Open Anyway for Crumb Writer. This is a per-app exception.
 
-    Microsoft     https://learn.microsoft.com/windows/apps/package-and-deploy/smartscreen-reputation
-    Apple         https://support.apple.com/en-us/102445
-    Verification  https://cli.github.com/manual/gh_attestation_verify
+```text
+Microsoft     https://learn.microsoft.com/windows/apps/package-and-deploy/smartscreen-reputation
+Apple         https://support.apple.com/en-us/102445
+Verification  https://cli.github.com/manual/gh_attestation_verify
+```
 
-License and warranty
-~~~~~~~~~~~~~~~~~~~~
+### License and warranty
 
 Crumb Writer’s original code is dedicated to the public domain. Anyone may
 use, copy, modify, sell, or redistribute it. The software is provided “as
@@ -337,21 +389,26 @@ places LICENSE and this manual under PREFIX/share/doc/crumbwriter. In About,
 View License displays the full license offline. The button also works when
 running a locally built copy, since Qt embeds the original LICENSE text.
 
-First installation on FreeBSD
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+### First installation on FreeBSD
 
 On a FreeBSD 14.x or 15.x desktop, install the packages as root.
 
-    pkg install git pkgconf glib qt6-base hunspell en-hunspell en-mythes poppler-utils
+```text
+pkg install git pkgconf glib qt6-base hunspell en-hunspell en-mythes poppler-utils
+```
 
 Get the source as the desktop account.
 
-    git clone https://github.com/AlfredoLlaquet/crumbwriter.git
-    cd crumbwriter
+```text
+git clone https://github.com/AlfredoLlaquet/crumbwriter.git
+cd crumbwriter
+```
 
 From that checkout, run the following command as root.
 
-    make install
+```text
+make install
+```
 
 This builds and installs the executable, desktop launcher, icons, license
 and this manual under /usr/local. Open the Plasma application launcher, type Crumb
@@ -361,19 +418,22 @@ allows the administrative step to install the already-built executable.
 A personal installation uses the following command as the desktop account.
 The desktop session needs $HOME/.local/bin on PATH for the launcher.
 
-    make install PREFIX="$HOME/.local"
+```text
+make install PREFIX="$HOME/.local"
+```
 
-Build and run on Ubuntu
-~~~~~~~~~~~~~~~~~~~~~~~
+### Build and run on Ubuntu
 
 The Linux CI job builds and tests on Ubuntu 24.04. The desktop account
 can install these packages and the program with the following commands.
 
-    sudo apt update
-    sudo apt install git build-essential pkgconf qt6-base-dev qt6-wayland libglib2.0-dev libhunspell-dev libarchive-dev poppler-utils hunspell-en-us mythes-en-us libxcb-cursor0
-    git clone https://github.com/AlfredoLlaquet/crumbwriter.git
-    cd crumbwriter
-    sudo make install
+```text
+sudo apt update
+sudo apt install git build-essential pkgconf qt6-base-dev qt6-wayland libglib2.0-dev libhunspell-dev libarchive-dev poppler-utils hunspell-en-us mythes-en-us libxcb-cursor0
+git clone https://github.com/AlfredoLlaquet/crumbwriter.git
+cd crumbwriter
+sudo make install
+```
 
 Open Crumb Writer from the desktop application menu. The same per-account
 installation prefix works here. DESTDIR can stage an installation for
@@ -381,8 +441,7 @@ packaging. The Qt resource and the installed sizes (16 through 256 pixels)
 use the official Crumbs website's favicon. The desktop file and the Wayland
 application ID share the identifier org.thecrumbs.CrumbWriter.
 
-Update
-~~~~~~
+### Update
 
 On an existing FreeBSD source installation, add en-mythes for the offline
 thesaurus. On Ubuntu add mythes-en-us. The source tree supplies the
@@ -390,14 +449,15 @@ MyThes lookup engine. New builders can use the package lists above. Save the man
 all Crumb Writer windows. In the existing checkout on main, update as the
 desktop account.
 
-    git pull --ff-only
+```text
+git pull --ff-only
+```
 
 Repeat the original make install command with the same account and prefix.
 Launch from the desktop menu. Help > About Crumb Writer opens About and shows the installed
 version. The command crumbwriter --version also prints "Crumb Writer 3.3".
 
-Opening a manuscript
-~~~~~~~~~~~~~~~~~~~~
+### Opening a manuscript
 
 Ctrl+O opens a manuscript. Opening places the caret at the end of its text,
 just before a final newline when present, with the preceding writing visible.
@@ -406,8 +466,7 @@ first launch and Ctrl+Shift+N open an untitled document. Opening a file that
 is already open raises its existing window at its current writing position.
 An optional filename argument activates that manuscript after session restoration. Several filenames open tabs in the active window.
 
-Mode and manuscript structure
------------------------------
+## Mode and manuscript structure
 
 The right end of the status bar shows Crumb mode or Generic mode. The mode is
 derived from the current first physical line. A literal // outside a URL
@@ -420,15 +479,16 @@ BOM on input and omits it from saved text. A startup backup preserves the
 original bytes. Fonts, wrapping and navigation aids are display choices. A
 saved manuscript contains its text and physical line endings.
 
-Writing crumbs
-~~~~~~~~~~~~~~
+### Writing crumbs
 
 In Crumb mode every physical line holds one piece. On line 1, the title of
 the entire work is immediately followed by // and the first crumb. No spaces
 are needed around //. Choose a distinct header label for each collection.
 The example fits on one physical line.
 
-    Cranolos - Manolo’s Crumbs//Cranolo 1: The Inspector: A goose audits the moon for bumps.
+```text
+Cranolos - Manolo’s Crumbs//Cranolo 1: The Inspector: A goose audits the moon for bumps.
+```
 
 The header "Cranolo 1" combines the label, a space and a positive decimal
 sequence number. The first colon ends the header. "The Inspector" is the
@@ -454,23 +514,26 @@ The page links directly to that individual piece and supports browsing,
 search and favorites. The README gives a second worked example using the
 Cranolo label above.
 
-    Published manuscript   https://github.com/AlfredoLlaquet/Alfredo_Llaquet-Alsina_Crumbs/blob/main/Crumbs.txt#L1
-    Reader parser          https://github.com/AlfredoLlaquet/Alfredo_Llaquet-Alsina_Crumbs/blob/main/Reader/core.js
-    Read The Game          https://www.thecrumbs.org/Reader/?crumb=1
+```text
+Published manuscript   https://github.com/AlfredoLlaquet/Alfredo_Llaquet-Alsina_Crumbs/blob/main/Crumbs.txt#L1
+Reader parser          https://github.com/AlfredoLlaquet/Alfredo_Llaquet-Alsina_Crumbs/blob/main/Reader/core.js
+Read The Game          https://www.thecrumbs.org/Reader/?crumb=1
+```
 
-Writing novels and other prose in Generic mode
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+### Writing novels and other prose in Generic mode
 
 The writer types consecutive prose paragraphs on consecutive file lines.
 The editor wraps each line to the available width. These six file lines
 form the worked example in the reader guide.
 
-    The Harbor of Borrowed Tides
-    ============================
-    The Night Clerk
-    ---------------
-    At dusk the harbor clerk signed for a tide that had arrived in six wooden crates.
-    By dawn the water had learned the shape of the pier.
+```text
+The Harbor of Borrowed Tides
+============================
+The Night Clerk
+---------------
+At dusk the harbor clerk signed for a tide that had arrived in six wooden crates.
+By dawn the water had learned the shape of the pier.
+```
 
 A confirmed = marker directly beneath file line one makes that line Main
 Title. A level-one heading anywhere else is Title 1. An unmarked opening is
@@ -516,8 +579,7 @@ visited paragraphs while displaying their openings. Blank separators and
 unaccepted movement previews do not enter visit history. Ctrl+Shift+I opens
 live statistics for nonblank paragraphs and their total and average words.
 
-Word counts, statistics and daily totals
-----------------------------------------
+## Word counts, statistics and daily totals
 
 For an individual crumb, count the header, title and body. On line 1, omit
 the work title and its // delimiter. Count runs separated by whitespace.
@@ -531,7 +593,9 @@ work title contributes four (including the freestanding hyphen).
 The official whole-file count includes the work title. Use this command
 in the host locale on FreeBSD, Linux or macOS.
 
-    sed -e '1s@//@ @' -e 's/—/ /g' -e 's@ / @ @g' Crumbs.txt | wc -w
+```text
+sed -e '1s@//@ @' -e 's/—/ /g' -e 's@ / @ @g' Crumbs.txt | wc -w
+```
 
 The first substitution replaces the first // on physical line 1 with a
 space. The remaining substitutions operate on all lines, converting each
@@ -583,8 +647,7 @@ The daily state preserves the crumb identities and word-count baseline
 needed to recover the appropriate totals, including after discarded edits.
 A successful manuscript or recovery-draft save checkpoints the saved revision.
 
-Appearance and editing
-----------------------
+## Appearance and editing
 
 The active crumb or paragraph uses a faint tint of the desktop accent on
 all its wrapped lines in both light and dark themes. When the main
@@ -703,57 +766,58 @@ of a name or crumb genre. Both "crumb 200" and
 references take precedence over names. A mouse jump searches from the clicked word,
 and Back returns to the writer's caret before the click.
 
-Navigation and window keys
---------------------------
+## Navigation and window keys
 
-    Up / Down                Previous / next wrapped visual line
-    Home / End               Start / end of that visual line
-    Tab / Shift+Tab          Next / previous crumb field (title/body) or generic heading
-    Ctrl+Up / Ctrl+Down       Previous / next recognizable crumb or physical paragraph
-    Ctrl+Home / Ctrl+End      Start / end of the current crumb or paragraph
-    Ctrl+Page Up (RePág)      Start of the entire file, including any work title
-    Ctrl+Page Down (AvPág)    End of last crumb or paragraph, before final terminator
-    Ctrl+Shift+Up / Down      Extend selection to the previous / next crumb or paragraph
-    Ctrl+Shift+Home / End     Select to the start / end of the current crumb or paragraph
-    Ctrl+Shift+PgUp / PgDown  Select to file start / end of last crumb or paragraph
-    Ctrl+Space               Preview movement from the caret, then Enter to accept
-    Ctrl+Enter / Alt+Enter    Center the caret line / put its physical line at the top
-    Ctrl+N                   Append a crumb and focus its body, or start a new paragraph
-    Ctrl+1                   In Crumb mode, select the header and copy it in lowercase
-    Ctrl+Q                   Select and copy the current crumb or paragraph
-    Ctrl+Y                   Delete the current crumb or paragraph with manuscript focus
-    Ctrl+W                   Delete the selected text, word or space in the manuscript
-    Ctrl+Z / Ctrl+Shift+Z     Undo / redo
-    Ctrl+A / Ctrl+X           Select all / cut selection
-    Ctrl+C / Ctrl+V           Copy selection / paste
-    Escape                   Clear the selection and close Find when visible
-    F2 / Shift+F2             Back / forward after a deliberate jump
-    Alt+Left / Alt+Right      Back / forward through the same jump history
-    F4 / Shift+F4             Next / previous numbering warning
-    Ctrl+Shift+J / Ctrl+click Open link, follow numbered reference, or find previous mention
-    F5 (manuscript)           Accept a name suggestion or show completions
-    F6 / Shift+F6             Previous / next mention of the name or genre
-    Ctrl+2                   Select complete word at caret
-    F7                       Offline English thesaurus for selection or word
-    Ctrl+Shift+L, D/S/T       Web dictionary / dictionary synonyms / thesaurus
-    Ctrl+Shift+click          Next mention of the clicked name
-    Ctrl+U                    Insert Symbol
-    Ctrl+L                   Find header number in Crumb mode or line in Generic mode
-    Ctrl+Shift+3 / +4         Search Visit history / Genres or Titles
-    Shift+F7                 Change Genres or Titles sort order
-    F9 / Shift+F9            Show or hide navigation / synonym lists
-    Ctrl+Shift+F10           Arrange panels and columns for the current window
-    Ctrl+Shift+1 / +2         Search Characters / Recurring
-    F8 / Shift+F8            Review next / previous spelling issue
-    Ctrl+Shift+D             Open the manuscript dictionary
-    Ctrl+Shift+I             Open live manuscript statistics
-    Ctrl+B / Alt+B            Add a named bookmark / open Bookmarks
-    Ctrl+O / Ctrl+Shift+N     Open a manuscript / create an untitled window
-    Ctrl+S / Ctrl+Shift+S     Save / Save As
-    Alt+W                    Close the manuscript window from the manuscript
-    Ctrl+, / F10 / F1         Settings / File menu / keyboard reference
-    Help > About             About Crumb Writer
-    Alt+L (in About)          Show the full license offline
+```text
+Up / Down                Previous / next wrapped visual line
+Home / End               Start / end of that visual line
+Tab / Shift+Tab          Next / previous crumb field (title/body) or generic heading
+Ctrl+Up / Ctrl+Down       Previous / next recognizable crumb or physical paragraph
+Ctrl+Home / Ctrl+End      Start / end of the current crumb or paragraph
+Ctrl+Page Up (RePág)      Start of the entire file, including any work title
+Ctrl+Page Down (AvPág)    End of last crumb or paragraph, before final terminator
+Ctrl+Shift+Up / Down      Extend selection to the previous / next crumb or paragraph
+Ctrl+Shift+Home / End     Select to the start / end of the current crumb or paragraph
+Ctrl+Shift+PgUp / PgDown  Select to file start / end of last crumb or paragraph
+Ctrl+Space               Preview movement from the caret, then Enter to accept
+Ctrl+Enter / Alt+Enter    Center the caret line / put its physical line at the top
+Ctrl+N                   Append a crumb and focus its body, or start a new paragraph
+Ctrl+1                   In Crumb mode, select the header and copy it in lowercase
+Ctrl+Q                   Select and copy the current crumb or paragraph
+Ctrl+Y                   Delete the current crumb or paragraph with manuscript focus
+Ctrl+W                   Delete the selected text, word or space in the manuscript
+Ctrl+Z / Ctrl+Shift+Z     Undo / redo
+Ctrl+A / Ctrl+X           Select all / cut selection
+Ctrl+C / Ctrl+V           Copy selection / paste
+Escape                   Clear the selection and close Find when visible
+F2 / Shift+F2             Back / forward after a deliberate jump
+Alt+Left / Alt+Right      Back / forward through the same jump history
+F4 / Shift+F4             Next / previous numbering warning
+Ctrl+Shift+J / Ctrl+click Open link, follow numbered reference, or find previous mention
+F5 (manuscript)           Accept a name suggestion or show completions
+F6 / Shift+F6             Previous / next mention of the name or genre
+Ctrl+2                   Select complete word at caret
+F7                       Offline English thesaurus for selection or word
+Ctrl+Shift+L, D/S/T       Web dictionary / dictionary synonyms / thesaurus
+Ctrl+Shift+click          Next mention of the clicked name
+Ctrl+U                    Insert Symbol
+Ctrl+L                   Find header number in Crumb mode or line in Generic mode
+Ctrl+Shift+3 / +4         Search Visit history / Genres or Titles
+Shift+F7                 Change Genres or Titles sort order
+F9 / Shift+F9            Show or hide navigation / synonym lists
+Ctrl+Shift+F10           Arrange panels and columns for the current window
+Ctrl+Shift+1 / +2         Search Characters / Recurring
+F8 / Shift+F8            Review next / previous spelling issue
+Ctrl+Shift+D             Open the manuscript dictionary
+Ctrl+Shift+I             Open live manuscript statistics
+Ctrl+B / Alt+B            Add a named bookmark / open Bookmarks
+Ctrl+O / Ctrl+Shift+N     Open a manuscript / create an untitled window
+Ctrl+S / Ctrl+Shift+S     Save / Save As
+Alt+W                    Close the manuscript window from the manuscript
+Ctrl+, / F10 / F1         Settings / File menu / keyboard reference
+Help > About             About Crumb Writer
+Alt+L (in About)          Show the full license offline
+```
 
 On macOS, Ctrl is the physical Control key and Alt is Option. The standard
 Command shortcuts also work for New Window, Open, Save, Save As, Find, Select
@@ -800,8 +864,7 @@ physical end. Ctrl+Enter centers the current wrapped line, including the
 last one. Alt+Enter places
 the current physical line's first wrapped row at the top while preserving its caret.
 
-Insert Symbol
--------------
+## Insert Symbol
 
 Ctrl+U opens a modeless visual picker with Search focused. Search by an
 ordinary description, Unicode name, theme, the glyph itself, or a hex code
@@ -821,8 +884,7 @@ Escape closes. Favorites and the 32 most recently used symbols persist
 across manuscripts on this computer. Each insertion goes through the
 ordinary text-edit transaction and replaces any active selection.
 
-Window and panel layouts
-------------------------
+## Window and panel layouts
 
 Windows remember their dimensions and arrangement in local settings.
 Ctrl+Shift+F10 opens Arrange Panels and Columns in a configurable window.
@@ -839,8 +901,7 @@ View → Restore Default Layouts restores the original arrangements for
 the main and auxiliary windows. Layout preferences are per computer.
 The manuscript's companion files and its contents are independent.
 
-Live movement selections
-------------------------
+## Live movement selections
 
 In the manuscript, press Ctrl+Space. The current caret becomes the fixed
 origin. The bottom bar shows the typed command. Each keystroke, paste or
@@ -852,18 +913,20 @@ scroll position. Incomplete input or a missing match displays the original
 selection and keeps the command available for correction. Only an accepted
 movement can register a visit.
 
-    h / l           Left / right one character, including across physical lines
-    j / k           Next / previous physical line at the same character column
-    gj / gk         Next / previous wrapped screen row at the same horizontal position
-    w / b / e       Next word's start / a word's start backward / through its end
-    W / B / E       The same, using whole runs of non-whitespace as words
-    0 / ^ / $       Physical line start / first nonblank / physical line end
-    gg / G          First / last physical line, at its first nonblank
-    G42 or gg42     Physical manuscript line 42, at its first nonblank
-    fX / FX         Forward / backward through character X, including it
-    tX / TX         Forward / backward up to X, leaving it outside the selection
-    ; / ,           Repeat the last accepted f/F/t/T in its original / opposite direction
-    qtext / Qtext   Forward / backward through the whole literal text, ignoring case
+```text
+h / l           Left / right one character, including across physical lines
+j / k           Next / previous physical line at the same character column
+gj / gk         Next / previous wrapped screen row at the same horizontal position
+w / b / e       Next word's start / a word's start backward / through its end
+W / B / E       The same, using whole runs of non-whitespace as words
+0 / ^ / $       Physical line start / first nonblank / physical line end
+gg / G          First / last physical line, at its first nonblank
+G42 or gg42     Physical manuscript line 42, at its first nonblank
+fX / FX         Forward / backward through character X, including it
+tX / TX         Forward / backward up to X, leaving it outside the selection
+; / ,           Repeat the last accepted f/F/t/T in its original / opposite direction
+qtext / Qtext   Forward / backward through the whole literal text, ignoring case
+```
 
 Character searches respect case and can cross paragraph or crumb boundaries.
 Type t-2 to select up to the second hyphen to the right. In "red-fox
@@ -873,10 +936,10 @@ For example, f23 finds the third 2. Counts following ordinary movements are posi
 
 In q/Q a phrase can contain digits or spaces. Use an asterisk to introduce
 a repeat count. Type qt to preview the next t, add h for the next th, then
-add *2 for the second th. Qth*2 finds the second preceding th. In either
-direction the selection includes all of the matched phrase. Type \* for a
-literal asterisk and \\ for a literal backslash. "qfee\*2" searches for the
-literal text "fee*2". Ctrl+V can supply a phrase with actual line breaks.
+add `*2` for the second th. `Qth*2` finds the second preceding th. In either
+direction the selection includes all of the matched phrase. Type `\*` for a
+literal asterisk and `\\` for a literal backslash. `qfee\*2` searches for the
+literal text `fee*2`. Ctrl+V can supply a phrase with actual line breaks.
 Character and phrase searches stop at the corresponding manuscript boundary.
 Enter finishes every movement, including a one-character command.
 
@@ -886,8 +949,7 @@ into the next paragraph. Movements use the nearest available column on a
 shorter destination. Combining marks and emoji stay with their character
 during horizontal movement.
 
-Search and replacement
-----------------------
+## Search and replacement
 
 Ctrl+F opens forward Find from the manuscript caret. Ctrl+G opens backward
 Find from the same position. Ctrl+P starts a forward plain-text search and
@@ -906,12 +968,14 @@ number index finds matching headers and handles alternate labels, duplicate
 numbers, direction and wrap. In Generic mode a number selects the physical
 line, including a blank separator. Replacement is available in plain-text and regex modes.
 
-    Ctrl+P / Ctrl+R / Ctrl+L   Plain text / regular expression / header or line number
-    Ctrl+M / Ctrl+W / Alt+W    Toggle match case / whole words / wrap
-    Alt+Down                  Show recent searches and focus the list
-    Enter / Shift+Enter       From query, repeat forward or back relative
-                              to the opening direction
-    F3 / Shift+F3             Repeat in the opening / opposite direction
+```text
+Ctrl+P / Ctrl+R / Ctrl+L   Plain text / regular expression / header or line number
+Ctrl+M / Ctrl+W / Alt+W    Toggle match case / whole words / wrap
+Alt+Down                  Show recent searches and focus the list
+Enter / Shift+Enter       From query, repeat forward or back relative
+                          to the opening direction
+F3 / Shift+F3             Repeat in the opening / opposite direction
+```
 
 F3 and Shift+F3 also work with the panel closed. After Ctrl+G, F3 goes
 backward. After opening forward Find or Replace, F3 goes forward. While the
@@ -928,25 +992,28 @@ expressions use GLib's PCRE syntax with multiline anchors and ungreedy
 repetition. A dot matches a single character except a newline by default.
 The following expressions can be typed directly in the Find field.
 
-    Haiku #[0-9]+:         A numbered Haiku title through its colon
-    “.*”                   A single curly-quoted passage on one line
-    (?-U)“.*”              Through the last closing quote on that line
-    ‹\{.*\}›               An inline-footnote with its literal braces
-    ^Crumb ([0-9]+):       Capture a number in a header at the start of a line
+```text
+Haiku #[0-9]+:         A numbered Haiku title through its colon
+“.*”                   A single curly-quoted passage on one line
+(?-U)“.*”              Through the last closing quote on that line
+‹\{.*\}›               An inline-footnote with its literal braces
+^Crumb ([0-9]+):       Capture a number in a header at the start of a line
+```
 
 In Crumb mode the work-title prefix precedes the header on line 1. In regex
-replacement text, \1 inserts the first capture. Plain-text replacement
+replacement text, `\1` inserts the first capture. Plain-text replacement
 treats its replacement literally. All… displays the number of replacements,
 the number of affected lines, and up to four before-and-after examples.
 Apply all executes the preview as a single undoable edit. Changes to the
 manuscript, query or replacement invalidate the preview.
 
-    PCRE2 syntax       https://www.pcre.org/current/doc/html/pcre2syntax.html
-    PCRE2 patterns     https://www.pcre.org/current/doc/html/pcre2pattern.html
-    Replacement text   https://docs.gtk.org/glib/method.MatchInfo.expand_references.html
+```text
+PCRE2 syntax       https://www.pcre.org/current/doc/html/pcre2syntax.html
+PCRE2 patterns     https://www.pcre.org/current/doc/html/pcre2pattern.html
+Replacement text   https://docs.gtk.org/glib/method.MatchInfo.expand_references.html
+```
 
-Characters and Recurring
-------------------------
+## Characters and Recurring
 
 The left panel has two alphabetical lists. Ctrl+Shift+1 focuses Search
 Characters and Ctrl+Shift+2 focuses Search Recurring. Typing part of any
@@ -988,7 +1055,9 @@ Separate aliases with commas. Spaces around separators are ignored. Put an
 alias containing a comma in double quotes. Double a literal straight quote
 inside a quoted alias. For example, this line has three aliases.
 
-    "Fox, Captain", Red Fox, Captain Fox
+```text
+"Fox, Captain", Red Fox, Captain Fox
+```
 
 Matching is case-insensitive and literal. A search for Fox finds the name
 as a word. F5 reloads changes made to the list file in another editor.
@@ -1026,8 +1095,7 @@ Reaching the first or last mention shows a brief message and leaves the
 writer in place. Completion and underlining settings are independent of
 navigation and of F3 manuscript search.
 
-Word tools, web addresses and status
-------------------------------------
+## Word tools, web addresses and status
 
 Ctrl+2 selects a word including internal hyphens and apostrophes without
 copying it. F7 opens the modeless Offline English Thesaurus against the
@@ -1061,8 +1129,7 @@ separate by local date, manuscript and mode and apply later edit deltas.
 Persist explicit corrections to the current committed or recovery state
 even when text is untouched; an older autosave must not roll one back.
 
-American English spelling
--------------------------
+## American English spelling
 
 Spelling uses Hunspell with en_US and is enabled by default. In Generic
 mode, the checker also reviews prose that resembles a numbered crumb header.
@@ -1085,8 +1152,7 @@ dictionary for Crumbs.txt is Crumbs.txt.dictionary, a UTF-8 file with one
 entry per line. Entries match regardless of case. Save As carries this file
 alongside the copied manuscript.
 
-Named bookmarks
----------------
+## Named bookmarks
 
 Ctrl+B bookmarks the current physical line. Each bookmark has a category and
 a name. The default category on first use is General. The next add remembers
@@ -1143,8 +1209,7 @@ memory. Save As carries bookmarks beside the new manuscript. A conflicting desti
 companion triggers a notice and leaves the copy pending for recovery or
 retry. Reload rereads changes made to the companion by another editor.
 
-Saving, closing and recovery
-----------------------------
+## Saving, closing and recovery
 
 By default an existing manuscript receives a private backup in its own
 directory before editing. The backup preserves the original bytes, including
@@ -1200,19 +1265,20 @@ Windows file APIs. Backup creation never overwrites an earlier backup.
 Closing with queued edits, an active write, a save failure or pending companion files
 opens the Unsaved Changes dialog. A fully saved document closes directly.
 
-    Save and Close          Save the latest edits, then close on success.
-                            An untitled manuscript opens Save As.
-    Discard Unsaved Changes Drop pending edits and remove the recovery draft.
-                            Previously committed edits remain on disk.
-    Keep Editing            Return to the manuscript. Escape chooses this.
+```text
+Save and Close          Save the latest edits, then close on success.
+                        An untitled manuscript opens Save As.
+Discard Unsaved Changes Drop pending edits and remove the recovery draft.
+                        Previously committed edits remain on disk.
+Keep Editing            Return to the manuscript. Escape chooses this.
+```
 
 The close confirmation pauses automatic saves. Discard can cancel a write
 before the atomic publish point. A prior live save, or an in-flight write
 already past that point, is already on disk. The startup backup retains the
 pre-session bytes. A failed Save and Close keeps the window available.
 
-Implementation and maintenance
-------------------------------
+## Implementation and maintenance
 
 The default make target builds the Qt application. Each physical manuscript
 line maps to one QTextBlock. Qt cursor offsets use UTF-16 code units, disk
@@ -1226,107 +1292,14 @@ The manuscripttext adapter preserves literal U+2029, U+FDD0 and U+FDD1,
 which Qt uses internally for document structure. Reading spans through this
 adapter keeps file bytes, clipboard text and search positions consistent.
 
-    src/qt/main.cpp, application.*         Command line, desktop ID and icon,
-                                           local single-instance activation,
-                                           recovery and manuscript windows
-    src/qt/packagesmoke.*                  Packaged GUI, resources, spelling,
-                                           Unicode manuscript and companion checks
-    src/qt/textkeys.h                      Distinguishes text input using AltGr
-                                           or Option from editor shortcuts
-    src/qt/mainwindow.*, windowcommands.cpp Window actions, focus, closing,
-                                           opening, save and bookmark wiring
-    src/qt/manuscripttools.cpp             Window wiring for companion files,
-                                           synonym insertion and panel focus
-    src/qt/statisticsdialog.*              Mode-specific totals, average and clipboard
-    src/qt/manuscriptnumbers.h             Shared locale-aware numeric formatting
-    src/qt/aboutdialog.cpp, buildinfo.h    Modeless credits, repository link,
-                                           offline license and release version
-    src/qt/dailycount.*                    Dated crumb identities and net word
-                                           baselines for manuscripts and drafts
-    src/qt/preferences.*                   Shared settings and F1 reference
-    src/qt/commandicons.*                  Scalable toolbar icons and keyboard
-                                           handling for the three menu buttons
-    src/qt/controltheme.*                  Application palette, desktop style
-                                           restoration and standard button icons
-    src/qt/promptlineedit.*                Readable placeholder text for search
-                                           fields across desktop palette changes
-    src/qt/navigation.*                    Mode-specific metrics, visits, Genres
-                                           or Titles, and back/forward marks
-    src/qt/panelsearch.*                   Shared in-place list search, keyboard
-                                           traversal and primary/alternate actions
-    src/qt/crumbmodel.*                    First-line mode, roles of paragraphs,
-                                           outline, word totals, crumb fields,
-                                           number and genre indices, warnings
-    src/qt/manuscripttext.*                Exact text transfer between Qt
-                                           paragraphs and manuscript strings
-    src/qt/manuscripteditor.*              Qt writing control, formatting,
-                                           crumb editing and caret commands
-    src/qt/editorinput.cpp                 Key/IME input, paste, undo groups,
-                                           spacing and genre completion
-    src/qt/viselection.*                   Live command preview, opening cursor,
-                                           acceptance/cancellation, status and input
-    src/qt/vimotion.*                      Suffix-count grammar, destinations for
-                                           grapheme, word, row and phrase motions
-    src/qt/committedpunctuation.*          Context for smart punctuation
-    src/qt/editorviewport.cpp              Painting, paper, virtual rows,
-                                           scrolling and visual positioning
-    src/qt/searchpanel.*                   Find, navigation, preview, focus
-                                           and visible match highlighting
-    src/qt/searchengine.*, searchhistory.* Matching, replacement expansion
-                                           and stored queries with options
-    src/qt/bookmarks.*, bookmarkfile.*     Modeless bookmark UI and atomic
-                                           versioned JSON companion files
-    src/qt/bookmarkanchors.*               Live line anchors, undo destinations
-                                           and recovery from line fingerprints
-    src/qt/synonympanel.*, synonymfile.*   Left panel, alias groups, CSV text
-    src/qt/synonymresults.*                Results for complete aliases
-    src/qt/synonymmatch.*                  Shared alias index and per-block matches
-    src/qt/synonymwriting.*, synonymsettings.cpp
-                                           Inline hints, marks, jumps and settings
-    src/qt/symbolcatalog.*, symbolpicker.* Offline catalog lookup and visual picker
-    data/symbols.tsv                       Glyphs, names, search terms and themes
-    src/qt/editorcolors.h                  Theme-aware manuscript and interface colors
-    src/qt/windowlayout.*, layoutparts.*, layoutdialog.cpp
-                                           Saved layouts and keyboard arrangement
-    src/qt/textcompanion.*                 Checked atomic reads and writes
-                                           for lists and the user dictionary
-    src/qt/spellcheck.*, spellwords.*      Spelling controller and word checks
-    src/qt/spellreview.*                   Modeless spelling review
-    src/qt/documentstore.*                 Revisioned save queue, worker,
-                                           recovery and close coordination
-    src/crumb.c, spacing.c                 Tested UTF-8 grammar, word count
-                                           and canonical horizontal spaces
-    src/storage.c, storage-platform.h      Shared text rules, newline maps,
-                                           write gates and native disk interface
-    src/storage-posix.c, storage-windows.c Native identity checks, backup,
-                                           synchronization and file replacement
-    src/draft.c                            Per-account recovery draft files
-    data/crumbwriter.qrc, data/icons/      Embedded license and application icons
-    Makefile, .github/workflows/check.yml  FreeBSD, Ubuntu and Plasma desktop builds
-    CMakeLists.txt                         Shared C/C++ build and test targets
-    third_party/mythes/                   Pinned MyThes engine and BSD license
-    src/qt/thesaurus.*, wordtools.*        US data discovery, sense lookup, dialog,
-                                          word selection and web reference URLs
-    src/qt/manuscriptlinks.*               Shared UTF-16 hit ranges, browser targets
-    src/qt/genericparagraph.h             Marker recognition and grapheme sizing
-    src/qt/todaycountdialog.*             Keyboard counter adjustment
-    src/qt/synonymentry.h                 Portable group aliases and exclusion flag
-    packaging/unix/                       Native deb/pkg manifests and lifecycle check
-    packaging/shared/thesaurus.py         Pinned US data and redistribution notices
-    packaging/windows, packaging/macos    Native installers and package checks
-    packaging/shared                      Dictionary, notices and package sources
-    packaging/release                     Asset checks, release notes and publishing
-    .github/workflows/                    Native builds, tests and public releases
-    tests/qt/test-gui-audit.cpp           Native rendering, contrast measurements
-                                          and screenshot reports
-    tests/qt/gui-audit-windows.cpp        Editor, dialog and popup keyboard paths
+The [repository file map](#repository-file-map) identifies every source, workflow, package definition and test. Paired headers and implementations appear together there.
 
 The first spelling request loads the US dictionary on a background thread.
 The Windows and macOS installers supply SCOWL's US English dictionary in
 dictionaries/en_US.aff and en_US.dic, next to the executable on Windows and
 under Contents/Resources on macOS. These bundled files take precedence over
-other dictionaries. Unix installations use the dictionary package supplied
-by the operating system.
+other dictionaries. FreeBSD and Linux installations use the operating system’s
+dictionary packages. The OpenBSD port stages its pinned word data under share/crumbwriter.
 The build passes -pthread to the C++ compiler and linker so FreeBSD can
 start that thread. All editor windows share the loaded dictionary.
 
@@ -1392,8 +1365,7 @@ connection and a lifetime lock. The system window manager controls geometry
 and decorations. The attached F1 reference, Settings and bookmark windows
 can stay modeless while the manuscript is open.
 
-Building and publishing the installers
--------------------------------------
+## Building and publishing the installers
 
 The Windows and Mac jobs use CMake, Ninja, pkg-config, Qt 6 Widgets and
 Network and XML, GLib/GIO, libarchive, Hunspell and a C11/C++17 toolchain. The CMake project
@@ -1401,9 +1373,11 @@ reads its version from src/qt/buildinfo.h, the same source used by About.
 From an MSYS2 UCRT64 shell on Windows or a native Mac development shell
 with the matching dependencies, use these commands in the repository.
 
-    cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
-    cmake --build build
-    ctest --test-dir build --output-on-failure
+```text
+cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+cmake --build build
+ctest --test-dir build --output-on-failure
+```
 
 The resulting development executable uses the local dependency installation.
 For a distributable copy, the platform workflows stage the runtime,
@@ -1433,10 +1407,10 @@ default branch can also take its version from buildinfo.h.
 
 All required platform jobs must pass before publication. The publishing job
 collects their tested installers and matching source archives, computes
-SHA256SUMS, and obtains GitHub build attestations for all seven packages and the
+SHA256SUMS, and obtains GitHub build attestations for all eight packages and the
 checksum list. It uploads everything to a draft, checks the uploaded file
 digests, and publishes the release. It then verifies GitHub’s immutable
-release record and all seven downloadable packages with gh release verify and
+release record and all eight downloadable packages with gh release verify and
 gh release verify-asset. A correction to a published build uses a new version.
 The installed editor and ordinary downloads do not require GitHub CLI.
 
@@ -1448,10 +1422,12 @@ changes to the attached files. The workflow independently refuses to replace
 an existing public release. GitHub's signed build record verifies which
 repository and workflow produced a downloaded file, including a copy
 acquired elsewhere.
-    https://docs.github.com/en/code-security/how-tos/secure-your-supply-chain/establish-provenance-and-integrity/prevent-release-changes
 
-Verification
-------------
+```text
+https://docs.github.com/en/code-security/how-tos/secure-your-supply-chain/establish-provenance-and-integrity/prevent-release-changes
+```
+
+## Verification
 
 Use make check-core for the parser and storage tests without a display. In a
 graphical session, make check runs the core and Qt suites. make check-gui
@@ -1478,8 +1454,7 @@ a saved floating window after its monitor disappears. It checks that the
 width fits the available display and the saved height is recovered.
 The same Makefile supports FreeBSD base make and GNU make.
 
-Visual checks for controls and windows
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+### Visual checks for controls and windows
 
 Whenever a control or window is added or changed, open it by its usual
 keyboard route in both Light and Dark. Inspect its parent window, menus,
@@ -1493,8 +1468,10 @@ The audit drives the editor with a disposable manuscript. On FreeBSD and
 Linux, build it with make tests/qt/test-gui-audit. In an X11 desktop,
 these commands capture either just Settings or the full application:
 
-    ./tests/qt/test-gui-audit --platform-name xcb --output /tmp/cw-settings --view 'settings-*'
-    ./tests/qt/test-gui-audit --platform-name xcb --output /tmp/cw-appearance
+```text
+./tests/qt/test-gui-audit --platform-name xcb --output /tmp/cw-settings --view 'settings-*'
+./tests/qt/test-gui-audit --platform-name xcb --output /tmp/cw-appearance
+```
 
 The CMake target is also called test-gui-audit. Use its executable with
 --platform-name windows on Windows and --platform-name cocoa on macOS.
@@ -1575,7 +1552,10 @@ The 2.0 release built on FreeBSD 15.1 with Qt 6.11.3. In the native
 Plasma 6/Krohnkite test, the window widened from 640 to 1280 pixels while
 typing into the last of 3,371 crumbs. Every character reached the saved
 file. The same release passed the Linux X11 and Wayland checks.
-    https://github.com/AlfredoLlaquet/crumbwriter/actions/runs/44833558438
+
+```text
+https://github.com/AlfredoLlaquet/crumbwriter/actions/runs/44833558438
+```
 
 For a counting change, compare each valid Qt model record against sed and
 wc in the target locale. tests/qt/test-model /path/to/Crumbs.txt prints
@@ -1628,8 +1608,7 @@ Update this manual in the same change as each modification to Crumb Writer.
 Update README.md and the in-app shortcut reference when controls, platform
 dependencies or build commands change.
 
-Focused maintenance checks for the 2.6 controls
-------------------------------------------------
+## Focused maintenance checks for the 2.6 controls
 
 When a control changes, reproduce its normal keyboard path with the
 native GUI audit in light and dark on FreeBSD, Ubuntu, Windows and macOS.
@@ -1643,3 +1622,253 @@ with its exclusion checkbox, bold occurrence excerpts, and the footer at
 full and narrow widths. A fresh package installation must find both English
 dictionaries offline. Compare SHA256SUMS and the installer subjects in the
 immutable release after the native package lifecycle tests pass.
+
+## Repository file map
+
+Every link below identifies one tracked file. Paired headers and implementations share a row. When adding or moving files, compare these paths with the output of `git ls-files` from the repository root.
+
+- [Project files](#project-files)
+- [GitHub workflows](#github-workflows)
+- [Artwork, desktop integration and data](#artwork-desktop-integration-and-data)
+- [Platform packaging](#platform-packaging)
+- [Release and shared packaging tools](#release-and-shared-packaging-tools)
+- [C core and platform I/O](#c-core-and-platform-io)
+- [Qt application, windows and layout](#qt-application-windows-and-layout)
+- [Manuscript model, editing and formats](#manuscript-model-editing-and-formats)
+- [Navigation, search and writing tools](#navigation-search-and-writing-tools)
+- [Tests and desktop fixtures](#tests-and-desktop-fixtures)
+- [Vendored MyThes engine](#vendored-mythes-engine)
+
+### Project files
+
+| File | Purpose |
+| --- | --- |
+| [AGENTS.md](AGENTS.md) | Directs every contributor acting as an agent to the maintenance document. |
+| [BETTER_AGENTS.md](BETTER_AGENTS.md) | Maintains the project history, decisions, working rules, manuscript reference, verification procedures and file map. |
+| [README.md](README.md) | Introduces writing in both modes, installation, file formats, controls and licenses. Its Markdown supplies the offline Help topics. |
+| [LICENSE](LICENSE) | Contains the Unlicense for original project work. |
+| [NOTICE.md](NOTICE.md) | Identifies third-party components, their licenses, and where to find their notices and source. |
+| [Makefile](Makefile) | Builds, tests and installs the editor with FreeBSD make or GNU make, including the desktop files and manual. |
+| [CMakeLists.txt](CMakeLists.txt) | Defines the C core, Qt editor, native storage backend, resources, test targets and platform-specific installation layouts. |
+| [.gitignore](.gitignore) | Excludes local objects, generated Qt resources, test executables, Python caches and build output. |
+
+### GitHub workflows
+
+| File | Purpose |
+| --- | --- |
+| [check.yml](.github/workflows/check.yml) | Coordinates FreeBSD, Linux and OpenBSD checks, package installation, Linux Wayland/X11 and tiled Plasma desktop tests. |
+| [openbsd.yml](.github/workflows/openbsd.yml) | Builds the checksummed source archive and native OpenBSD 8.0 port, then installs, exercises and removes the package in a fresh VM. |
+| [macos.yml](.github/workflows/macos.yml) | Builds and tests on Intel and Apple silicon, collects the native audit artifacts, makes a universal disk image and exercises installation. |
+| [windows.yml](.github/workflows/windows.yml) | Builds the x64 editor and installer, captures native appearance, and exercises installation and upgrade on Windows. |
+| [release.yml](.github/workflows/release.yml) | Checks the requested version and commit, waits for native builds, attests the installers and passes the verified artifacts to the publisher. |
+
+### Artwork, desktop integration and data
+
+| File | Purpose |
+| --- | --- |
+| [bsd-first.svg](data/bsd-first.svg) | Provides the BSD first badge shown in the README. |
+| [bsd-first-about.png](data/bsd-first-about.png) | Provides the offline BSD first badge for the light About dialog. |
+| [bsd-first-about-dark.png](data/bsd-first-about-dark.png) | Provides the badge variant for a dark About dialog. |
+| [bsd-first-LICENSE](data/bsd-first-LICENSE) | Carries the CC0 dedication for the BSD first artwork. |
+| [crumbwriter.qrc](data/crumbwriter.qrc) | Assigns Qt resource paths to the application icons, symbols, badges, licenses, component notices and README. |
+| [16×16](data/icons/16x16/apps/org.thecrumbs.CrumbWriter.png), [24×24](data/icons/24x24/apps/org.thecrumbs.CrumbWriter.png), [32×32](data/icons/32x32/apps/org.thecrumbs.CrumbWriter.png), [48×48](data/icons/48x48/apps/org.thecrumbs.CrumbWriter.png), [64×64](data/icons/64x64/apps/org.thecrumbs.CrumbWriter.png), [128×128](data/icons/128x128/apps/org.thecrumbs.CrumbWriter.png), [256×256](data/icons/256x256/apps/org.thecrumbs.CrumbWriter.png) | Provides the application icon rasterized at each listed size for the desktop and Qt resources. The macOS icon builder uses this artwork too. |
+| [org.thecrumbs.CrumbWriter.desktop](data/org.thecrumbs.CrumbWriter.desktop) | Defines the desktop launcher, application icon, executable and supported file type. |
+| [symbols.tsv](data/symbols.tsv) | Supplies the offline Insert Symbol catalog, including glyphs, code points, names, search terms and themes. |
+| [unicode-LICENSE.txt](data/unicode-LICENSE.txt) | Preserves the Unicode data license that ships with the symbol catalog. |
+
+### Platform packaging
+
+| File | Purpose |
+| --- | --- |
+| [Info.plist.in](packaging/macos/Info.plist.in) | Template for the app bundle identifier, version, executable, icon and document associations. |
+| [Read-me.txt](packaging/macos/Read-me.txt) | Gives Finder installation, first-launch, verification, upgrade and removal instructions inside the disk image. |
+| [build.sh](packaging/macos/build.sh) | Builds, deploys, signs and tests one native CPU build, then archives the bundle and matching dependency sources. |
+| [bundle.py](packaging/macos/bundle.py) | Relocates linked libraries, combines Intel and Apple silicon binaries and notices, signs the app and verifies bundle contents. |
+| [dmg.sh](packaging/macos/dmg.sh) | Assembles the two native builds into the drag-to-Applications disk image. |
+| [icon.sh](packaging/macos/icon.sh) | Converts the shared application artwork into the Finder icon. |
+| [test-dmg.sh](packaging/macos/test-dmg.sh) | Tests mounting, installing, opening, upgrading and removing the packaged app on a native Mac. |
+| [test-window.swift](packaging/macos/test-window.swift) | Identifies the installed app’s visible window and frame, or requests a normal quit, for the disk-image tests. |
+| [dist.py](packaging/openbsd/dist.py) | Builds a deterministic ports distfile from tracked sources and pinned word data and verifies or regenerates its checksum. |
+| [Makefile](packaging/openbsd/port/Makefile) | Defines the native OpenBSD port, dependencies, CMake options and installation of bundled dictionaries and notices. |
+| [distinfo](packaging/openbsd/port/distinfo) | Records the SHA-256 digest and byte size of the distfile expected by the port. |
+| [DESCR](packaging/openbsd/port/pkg/DESCR) | Supplies the package’s description for the OpenBSD ports and package tools. |
+| [PLIST](packaging/openbsd/port/pkg/PLIST) | Lists the files installed by the port and the desktop database and icon-cache updates. |
+| [build.py](packaging/unix/build.py) | Turns the normal Unix installation tree into FreeBSD pkg and Debian-family packages, including earlier-version upgrade fixtures. |
+| [test-install.sh](packaging/unix/test-install.sh) | Tests package contents, clean install, launch, upgrade and removal on FreeBSD and Debian-family systems. |
+| [PDF-HELPER.txt](packaging/windows/PDF-HELPER.txt) | Documents the separate Poppler PDF reader, its build and the source and notices shipped with it. |
+| [crumbwriter.ico](packaging/windows/crumbwriter.ico) | Supplies the Windows executable and installer icon. |
+| [crumbwriter.manifest](packaging/windows/crumbwriter.manifest) | Declares the executable’s Windows compatibility and runtime settings. |
+| [crumbwriter.rc.in](packaging/windows/crumbwriter.rc.in) | Templates the version, icon and application manifest into the Windows executable’s resources. |
+| [deploy.py](packaging/windows/deploy.py) | Stages the Windows Qt plugins, runtime DLLs, PDF helper data and related deployment files. |
+| [installer.ps1](packaging/windows/installer.ps1) | Reads the app version, invokes Inno Setup and supplies the installer license and upgrade fixture. |
+| [setup.iss](packaging/windows/setup.iss) | Defines the installer’s files, wizard pages, shortcuts, file registration and uninstall behavior. |
+| [test-install.ps1](packaging/windows/test-install.ps1) | Exercises the Windows setup, installed files, window activation, upgrade and uninstall while checking personal files. |
+
+### Release and shared packaging tools
+
+| File | Purpose |
+| --- | --- |
+| [assets.py](packaging/release/assets.py) | Reads the version from the application header and supplies installer filenames and expanded release notes. |
+| [3.0.md](packaging/release/changes/3.0.md) | Records the 3.0 release changes to tabs, structured prose, backup comparison and package coverage. |
+| [3.1.md](packaging/release/changes/3.1.md) | Records the 3.1 changes to menus, document conversion, restoration, offline help and the OpenBSD package. |
+| [3.2.md](packaging/release/changes/3.2.md) | Records the 3.2 changes to folded heading markers, new tabs and choosing a name to insert. |
+| [3.3.md](packaging/release/changes/3.3.md) | Records the 3.3 changes to explicit first-line titles and two-key commands. |
+| [notes.md](packaging/release/notes.md) | Provides the shared release-page text with placeholders for versioned downloads and release-specific changes. |
+| [prepare.py](packaging/release/prepare.py) | Collects the installers and matching source archives, splits oversized source downloads and writes the checksum list. |
+| [publish.sh](packaging/release/publish.sh) | Publishes the tested assets from a draft, checks uploaded digests and verifies the immutable release and installer assets. |
+| [brew_sources.py](packaging/shared/brew_sources.py) | Finds matching sources, recipes, patches and notices for the Homebrew libraries and Qt deployed on macOS. |
+| [msys_sources.py](packaging/shared/msys_sources.py) | Identifies the MSYS2 packages supplying the deployed Windows binaries and collects their notices, source and build recipes. |
+| [source_files.py](packaging/shared/source_files.py) | Downloads and hashes archives, extracts upstream notices and indexes source files for the native packagers. |
+| [stage.py](packaging/shared/stage.py) | Stages the pinned American English spelling dictionary and coordinates thesaurus, source and third-party notice collection. |
+| [thesaurus.py](packaging/shared/thesaurus.py) | Stages the pinned American English MyThes/WordNet data, index and redistribution notices. |
+
+### C core and platform I/O
+
+| File | Purpose |
+| --- | --- |
+| [crumb.h](src/crumb.h), [crumb.c](src/crumb.c) | Defines and implements UTF-8 crumb header parsing, field offsets, word counting and detection of candidate web links. |
+| [spacing.h](src/spacing.h), [spacing.c](src/spacing.c) | Defines and implements normalization of ordinary horizontal spacing and physical line endings. |
+| [draft.h](src/draft.h), [draft.c](src/draft.c) | Defines and implements writing, finding and removing a writer’s private UTF-8 recovery drafts. |
+| [storage.h](src/storage.h), [storage.c](src/storage.c) | Defines and implements shared manuscript reads, newline preservation, conflict checks, write gates, Save As and backup handling. |
+| [storage-platform.h](src/storage-platform.h) | Defines the native disk snapshot and the contract for path resolution, reading, backup and atomic replacement. |
+| [storage-posix.c](src/storage-posix.c) | Implements file identity, backups and checked atomic replacement on POSIX systems. |
+| [storage-windows.c](src/storage-windows.c) | Implements the same disk operations with Windows paths, handles and file identities. |
+| [pdftext.cpp](src/windows/pdftext.cpp) | Runs the separate Poppler C++ helper that extracts UTF-8 text from a PDF supplied on standard input. |
+
+### Qt application, windows and layout
+
+| File | Purpose |
+| --- | --- |
+| [main.cpp](src/qt/main.cpp) | Starts Qt, handles command-line options and package diagnostics, and enters the application event loop. |
+| [application.h](src/qt/application.h), [application.cpp](src/qt/application.cpp) | Handles single-instance activation, command-line documents, window creation, recovery and application-wide quit. |
+| [mainwindow.h](src/qt/mainwindow.h), [mainwindow.cpp](src/qt/mainwindow.cpp) | Defines the main window, assembles active-session controls and manages shared focus, appearance, footer and status. |
+| [windowcommands.cpp](src/qt/windowcommands.cpp) | Builds the menus, toolbar, shortcuts and navigation focus commands for the main window. |
+| [formattingtoolbar.cpp](src/qt/formattingtoolbar.cpp) | Creates and synchronizes the writing font, size and line-style controls and applies a chosen style to the active document. |
+| [manuscripttabs.cpp](src/qt/manuscripttabs.cpp) | Opens, selects, moves, closes and reopens sessions in tabs, including save confirmation and path reuse. |
+| [workspacestate.cpp](src/qt/workspacestate.cpp) | Saves and restores tab order, active session, named or recovery paths, selections and scroll positions. |
+| [manuscriptsession.h](src/qt/manuscriptsession.h), [manuscriptsession.cpp](src/qt/manuscriptsession.cpp) | Owns one manuscript’s editor, file store and tools. Coordinates loading, saving, jumping and status for that document. |
+| [manuscripttools.cpp](src/qt/manuscripttools.cpp) | Connects a session’s writing panels, symbols, statistics and companion-file state to the window. |
+| [manuscriptcommands.cpp](src/qt/manuscriptcommands.cpp) | Handles pending Style and Merriam-Webster command prefixes, their final key or input-method commit, cancellation and prompts. |
+| [preferences.h](src/qt/preferences.h), [preferences.cpp](src/qt/preferences.cpp) | Reads and writes application settings, provides the Settings dialog, and builds the F1 keyboard reference. |
+| [buildinfo.h](src/qt/buildinfo.h) | Supplies the version and repository URL used by the app and build tooling. |
+| [aboutdialog.cpp](src/qt/aboutdialog.cpp) | Builds About with project credits, the repository link, the BSD first badge and its offline license. |
+| [helpwindow.cpp](src/qt/helpwindow.cpp) | Builds the searchable offline Help and Licenses windows from the embedded README, licenses and installed notices. |
+| [controltheme.h](src/qt/controltheme.h), [controltheme.cpp](src/qt/controltheme.cpp) | Applies native, light and dark control palettes and keeps theme and standard button icons in sync. |
+| [editorcolors.h](src/qt/editorcolors.h) | Computes foreground, warning, selection and paper colors from the active palette. |
+| [commandicons.h](src/qt/commandicons.h), [commandicons.cpp](src/qt/commandicons.cpp) | Draws scalable command icons and supplies keyboard-aware menu buttons, search clear buttons and file-dialog icons. |
+| [promptlineedit.h](src/qt/promptlineedit.h), [promptlineedit.cpp](src/qt/promptlineedit.cpp) | Keeps search prompts readable as the widget and its ancestors change style, palette or focus. |
+| [layoutcolumns.h](src/qt/layoutcolumns.h) | Applies saved column visibility to the columns available in the current mode and keeps at least one available column visible. |
+| [layoutparts.h](src/qt/layoutparts.h), [layoutparts.cpp](src/qt/layoutparts.cpp) | Adapts panels and table columns to the layout editor’s ordering, sizing and visibility controls. |
+| [layoutdialog.cpp](src/qt/layoutdialog.cpp) | Presents the controls for moving, resizing and showing or hiding the available layout parts. |
+| [windowlayout.h](src/qt/windowlayout.h), [windowlayout.cpp](src/qt/windowlayout.cpp) | Tracks, persists and restores dialog and manuscript window geometry, panels, columns and their default layout. |
+| [packagesmoke.h](src/qt/packagesmoke.h), [packagesmoke.cpp](src/qt/packagesmoke.cpp) | Drives an installed editor through resource, spelling, thesaurus and Unicode file/companion checks using disposable data. |
+
+### Manuscript model, editing and formats
+
+| File | Purpose |
+| --- | --- |
+| [crumbmodel.h](src/qt/crumbmodel.h), [crumbmodel.cpp](src/qt/crumbmodel.cpp) | Classifies lines and modes, indexes crumb headers and genres, tracks numbering warnings, heading roles and word totals. |
+| [genericparagraph.h](src/qt/genericparagraph.h) | Recognizes heading-marker rows, checks where each level is allowed and counts visible graphemes for saved marker widths. |
+| [manuscripteditor.h](src/qt/manuscripteditor.h), [manuscripteditor.cpp](src/qt/manuscripteditor.cpp) | Provides the writing widget, syntax highlighting, typography, folded marker blocks and caret operations. |
+| [editorinput.cpp](src/qt/editorinput.cpp) | Handles key and input-method events, paste, clipboard, spacing, genre completion, word deletion and undo grouping in the editor. |
+| [editorviewport.cpp](src/qt/editorviewport.cpp) | Paints active and inactive paper, positions the caret and handles scrolling, resizing and virtual space past the last line. |
+| [committedpunctuation.h](src/qt/committedpunctuation.h), [committedpunctuation.cpp](src/qt/committedpunctuation.cpp) | Tracks newly committed characters and resolves smart punctuation, including elisions, in the current typing context. |
+| [genericlist.h](src/qt/genericlist.h), [genericlist.cpp](src/qt/genericlist.cpp) | Recognizes and continues bullet, number, letter and Roman-numeral prefixes and reconciles an explicitly typed or pasted prefix. |
+| [guillemetmarkup.h](src/qt/guillemetmarkup.h) | Pairs guillemets within a physical paragraph and derives the visible text for markup-aware presentation. |
+| [guillemetediting.cpp](src/qt/guillemetediting.cpp) | Wraps and unwraps guillemet emphasis and handles the corresponding editing command. |
+| [manuscripttext.h](src/qt/manuscripttext.h), [manuscripttext.cpp](src/qt/manuscripttext.cpp) | Converts between manuscript text and Qt blocks, preserves literal reserved characters and maps edits and selections across folded rows. |
+| [manuscriptspacing.h](src/qt/manuscriptspacing.h) | Normalizes inserted horizontal spaces and trims terminal blank lines for manuscript output. |
+| [manuscriptcase.h](src/qt/manuscriptcase.h) | Provides full Unicode case folding with an ASCII fast path for manuscript comparisons. |
+| [manuscriptnumbers.h](src/qt/manuscriptnumbers.h) | Formats grouped counts and fixed-point values for the display locale. |
+| [textkeys.h](src/qt/textkeys.h) | Recognizes printable AltGr and macOS Option input so the editor can distinguish composed text from shortcuts. |
+| [wordselection.h](src/qt/wordselection.h), [wordselection.cpp](src/qt/wordselection.cpp) | Computes word-selection boundaries for a pointer gesture and for the keyboard caret. |
+| [vimotion.h](src/qt/vimotion.h), [vimotion.cpp](src/qt/vimotion.cpp) | Parses suffix-count movement commands and computes destinations for graphemes, words, lines, wrapped rows and literal searches. |
+| [viselection.h](src/qt/viselection.h), [viselection.cpp](src/qt/viselection.cpp) | Manages the live selection preview, command text, input-method composition, acceptance and restoration on cancel. |
+| [documentstore.h](src/qt/documentstore.h), [documentstore.cpp](src/qt/documentstore.cpp) | Queues revisioned saves, moves disk work off the GUI thread and coordinates recovery, conflicts and closing. |
+| [manuscriptpath.h](src/qt/manuscriptpath.h) | Compares identities of existing manuscripts and normalizes prospective save paths for duplicate detection. |
+| [textcompanion.h](src/qt/textcompanion.h), [textcompanion.cpp](src/qt/textcompanion.cpp) | Locks UTF-8 companion files, detects changes against the last read and atomically writes or carries them to a new path. |
+| [manuscriptoptions.h](src/qt/manuscriptoptions.h), [manuscriptoptions.cpp](src/qt/manuscriptoptions.cpp) | Manages manuscript-specific settings and their draft copies, applies line styles and opens settings or backup comparison. |
+| [backupcomparison.h](src/qt/backupcomparison.h), [backupcomparison.cpp](src/qt/backupcomparison.cpp) | Compares live paragraphs with the startup backup and displays changed passages side by side. |
+| [fileconversion.cpp](src/qt/fileconversion.cpp) | Presents import/export choices and encoding previews and connects conversions to the document session. |
+| [documentformats.h](src/qt/documentformats.h), [documentformats.cpp](src/qt/documentformats.cpp) | Defines the import/export formats and dispatches text conversion, fixed-width handling, PDF and Qt document I/O. |
+| [formatprose.cpp](src/qt/formatprose.cpp) | Translates manuscript headings, text and emphasis to and from rich-text document form. |
+| [officeformats.cpp](src/qt/officeformats.cpp) | Reads Office XML from ZIP entries and writes DOCX and ODT containers with paragraphs and styles. |
+| [rtfimport.cpp](src/qt/rtfimport.cpp) | Interprets RTF input for import into an editable document. |
+| [pdfimport-macos.mm](src/qt/pdfimport-macos.mm) | Extracts text from PDF pages on macOS using PDFKit. |
+
+### Navigation, search and writing tools
+
+| File | Purpose |
+| --- | --- |
+| [navigation.h](src/qt/navigation.h), [navigation.cpp](src/qt/navigation.cpp) | Builds the current-piece and visit panels, tracks back/forward positions, and presents Genres or Titles according to mode. |
+| [crumbtitlelabel.h](src/qt/crumbtitlelabel.h), [crumbtitlelabel.cpp](src/qt/crumbtitlelabel.cpp) | Displays a two-line preview of the current title and opens the complete title. |
+| [titleoutline.h](src/qt/titleoutline.h), [titleoutline.cpp](src/qt/titleoutline.cpp) | Builds the generic heading tree, supports document or alphabetical order, and follows the active heading. |
+| [panelsearch.h](src/qt/panelsearch.h), [panelsearch.cpp](src/qt/panelsearch.cpp) | Provides in-place list and tree search, keyboard traversal and activation for sidebar panels. |
+| [searchengine.h](src/qt/searchengine.h), [searchengine.cpp](src/qt/searchengine.cpp) | Matches literal text and regular expressions, maps offsets, expands captured text and plans replacements. |
+| [searchpanel.h](src/qt/searchpanel.h), [searchpanel.cpp](src/qt/searchpanel.cpp) | Presents Find, Replace and number navigation, handles focus, and indexes, highlights and previews matches for the active document. |
+| [searchhistory.h](src/qt/searchhistory.h), [searchhistory.cpp](src/qt/searchhistory.cpp) | Persists queries with their search options and imports earlier history entries. |
+| [bookmarkanchors.h](src/qt/bookmarkanchors.h), [bookmarkanchors.cpp](src/qt/bookmarkanchors.cpp) | Tracks named bookmarks through edits and undo and relocates moved lines by their saved text and neighbors. |
+| [bookmarkfile.h](src/qt/bookmarkfile.h), [bookmarkfile.cpp](src/qt/bookmarkfile.cpp) | Reads, migrates and atomically writes the versioned JSON bookmark companion with conflict checks, and manages bookmark names and categories. |
+| [bookmarks.h](src/qt/bookmarks.h), [bookmarks.cpp](src/qt/bookmarks.cpp) | Connects the bookmark manager and editing dialogs to the active manuscript and its save lifecycle. |
+| [dailycount.h](src/qt/dailycount.h), [dailycount.cpp](src/qt/dailycount.cpp) | Maintains daily crumb identities or net word baselines and checkpoints them across saves and reopened documents. |
+| [statisticsdialog.h](src/qt/statisticsdialog.h), [statisticsdialog.cpp](src/qt/statisticsdialog.cpp) | Displays manuscript count, word total and average and copies the figures to the clipboard. |
+| [todaycountdialog.h](src/qt/todaycountdialog.h), [todaycountdialog.cpp](src/qt/todaycountdialog.cpp) | Provides keyboard-accessible adjustment of the daily count. |
+| [synonymentry.h](src/qt/synonymentry.h) | Holds the aliases in a Character or Recurring group and its exclusion flag for autocomplete. |
+| [synonymfile.h](src/qt/synonymfile.h), [synonymfile.cpp](src/qt/synonymfile.cpp) | Parses and writes quoted, comma-separated alias groups in the Characters and Recurring companions and applies edits and Save As. |
+| [synonymmatch.h](src/qt/synonymmatch.h), [synonymmatch.cpp](src/qt/synonymmatch.cpp) | Indexes aliases for complete mentions, neighboring occurrences and name completion. |
+| [synonympanel.h](src/qt/synonympanel.h), [synonympanel.cpp](src/qt/synonympanel.cpp) | Builds the Characters and Recurring panels and their menus and connects groups, genre occurrences and companion edits. |
+| [synonymresults.h](src/qt/synonymresults.h), [synonymresults.cpp](src/qt/synonymresults.cpp) | Lists the matching passages for a group, refreshes results after edits and jumps to the chosen occurrence. |
+| [synonymsettings.cpp](src/qt/synonymsettings.cpp) | Presents the marking and autocomplete preferences for names in the manuscript. |
+| [synonymwriting.h](src/qt/synonymwriting.h), [synonymwriting.cpp](src/qt/synonymwriting.cpp) | Applies alias highlighting and inline suggestions, lets the writer choose a name and navigates occurrences. |
+| [spellwords.h](src/qt/spellwords.h), [spellwords.cpp](src/qt/spellwords.cpp) | Loads the American English Hunspell data, identifies words and phrase exemptions, and supplies issues and suggestions. |
+| [spellcheck.h](src/qt/spellcheck.h), [spellcheck.cpp](src/qt/spellcheck.cpp) | Coordinates spelling scans, correction at the caret, review, and persistence of a manuscript’s dictionary. |
+| [spellreview.h](src/qt/spellreview.h), [spellreview.cpp](src/qt/spellreview.cpp) | Implements the review and manuscript dictionary dialogs and their actions. |
+| [thesaurus.h](src/qt/thesaurus.h), [thesaurus.cpp](src/qt/thesaurus.cpp) | Locates the offline English thesaurus data and looks up a word’s senses and alternatives with MyThes. |
+| [wordtools.h](src/qt/wordtools.h), [wordtools.cpp](src/qt/wordtools.cpp) | Provides selection and replacement from the thesaurus and constructs the Merriam-Webster lookup URLs. |
+| [manuscriptlinks.h](src/qt/manuscriptlinks.h), [manuscriptlinks.cpp](src/qt/manuscriptlinks.cpp) | Resolves web-link hit ranges in UTF-16 text and opens validated browser targets. |
+| [symbolcatalog.h](src/qt/symbolcatalog.h), [symbolcatalog.cpp](src/qt/symbolcatalog.cpp) | Loads and indexes the bundled symbol catalog for name, literal and Unicode code-point lookup. |
+| [symbolpicker.h](src/qt/symbolpicker.h), [symbolpicker.cpp](src/qt/symbolpicker.cpp) | Displays the symbol grid, preview, search and favorites and inserts the selected character. |
+
+### Tests and desktop fixtures
+
+| File | Purpose |
+| --- | --- |
+| [test-crumb.c](tests/test-crumb.c) | Checks the C parser, field positions, first-line delimiters in text containing URLs and word counts against the native shell rule. |
+| [test-storage.c](tests/test-storage.c) | Checks normalization, backups, conflicts, newline and BOM handling, and guarded publication of manuscript bytes. |
+| [test-release-assets.py](tests/test-release-assets.py) | Checks that the README links to every versioned installer and that release staging, source parts and checksums agree. |
+| [build-krohnkite.sh](tests/build-krohnkite.sh) | Builds the KWin tiling extension used by the native desktop tests. |
+| [check-krohnkite.py](tests/check-krohnkite.py) | Drives writing and navigation in tiled Plasma windows and checks geometry, focus, text and native keyboard behavior. |
+| [check-wayland.py](tests/check-wayland.py) | Sends desktop input through Weston and checks the native Wayland editor, selections, saves and manuscript bytes. |
+| [sample-x11-paper.c](tests/sample-x11-paper.c) | Samples a pixel from an X11 window for active and inactive manuscript paper checks. |
+| [gui-audit-x11.sh](tests/gui-audit-x11.sh) | Runs the native appearance audit in an X11 session with a window manager. |
+| [gui-audit-windows11.ps1](tests/gui-audit-windows11.ps1) | Installs the x64 package and captures the native Windows 11 appearance audit and environment details. |
+| [gui-audit.h](tests/qt/gui-audit.h) | Declares the shared capture, measurement and assertion interface for the native GUI audit. |
+| [gui-audit-windows.cpp](tests/qt/gui-audit-windows.cpp) | Drives the editor’s windows, dialogs, searches and popups through their normal controls for cross-platform screenshots. |
+| [test-gui-audit.cpp](tests/qt/test-gui-audit.cpp) | Runs the native audit, captures rendered views and reports contrast measurements and failed checks by theme. |
+| [test-appearance.cpp](tests/qt/test-appearance.cpp) | Checks palettes, themed command icons and readable native prompts. |
+| [test-bookmarks.cpp](tests/qt/test-bookmarks.cpp) | Checks bookmark persistence, conflicts, live anchors, outside edits and manager dialogs. |
+| [test-documentstore.cpp](tests/qt/test-documentstore.cpp) | Exercises save revisions, in-flight writes, cancellation, conflicts, recovery and close decisions. |
+| [test-editor.cpp](tests/qt/test-editor.cpp) | Exercises manuscript input, spacing, punctuation, editing, undo, selection and folded-marker behavior. |
+| [test-layout.cpp](tests/qt/test-layout.cpp) | Exercises panel and column order and visibility, tiled versus floating windows and recovery after a display disappears. |
+| [test-manuscriptoptions.cpp](tests/qt/test-manuscriptoptions.cpp) | Checks document-specific settings, draft and Save As handling, and read-only startup-backup comparisons. |
+| [test-model.cpp](tests/qt/test-model.cpp) | Checks mode detection, parsing, headings, numbering and counts. Can report per-line counts or whole-manuscript statistics for a file. |
+| [test-navigation.cpp](tests/qt/test-navigation.cpp) | Exercises history, genre and title navigation, panel searches and keyboard selection. |
+| [test-release31.cpp](tests/qt/test-release31.cpp) | Covers editing controls, import/export formats and session and draft restoration introduced around 3.1. |
+| [test-resize.cpp](tests/qt/test-resize.cpp) | Measures completed paints during typing and resizing with large manuscripts and verifies the resulting text and caret. |
+| [test-search.cpp](tests/qt/test-search.cpp) | Exercises literal and regex search, history, focus, previews, replacement and offsets across hidden headings. |
+| [test-spelling.cpp](tests/qt/test-spelling.cpp) | Checks dictionary lookup, exemptions, review actions and companion persistence and failures. |
+| [test-symbols.cpp](tests/qt/test-symbols.cpp) | Checks catalog lookups, symbol picker navigation, insertion and favorites. |
+| [test-synonyms.cpp](tests/qt/test-synonyms.cpp) | Tests alias-group grammar, persistence, overlap matching and panel behavior. |
+| [test-synonymwriting.cpp](tests/qt/test-synonymwriting.cpp) | Exercises name suggestions, completion, highlighting and navigation while writing. |
+| [test-vi.cpp](tests/qt/test-vi.cpp) | Tests movement parsing, previews, input methods, selection across folded or wrapped rows, and restoring the caret and viewport. |
+| [test-window.cpp](tests/qt/test-window.cpp) | Exercises commands and focus through the main window, including tabs, recovery, dialogs and duplicate manuscript paths. |
+| [test-wordtools.cpp](tests/qt/test-wordtools.cpp) | Checks word selection, thesaurus actions and dictionary web targets. |
+
+### Vendored MyThes engine
+
+| File | Purpose |
+| --- | --- |
+| [.gitattributes](third_party/mythes/.gitattributes) | Preserves upstream whitespace conventions for the vendored source and license during Git checks. |
+| [README.md](third_party/mythes/README.md) | Identifies the upstream revision, source files, license and separately staged word data. |
+| [COPYING](third_party/mythes/COPYING) | Preserves the upstream MyThes license for redistribution. |
+| [mythes.hxx](third_party/mythes/mythes.hxx), [mythes.cxx](third_party/mythes/mythes.cxx) | Declares and implements the vendored thesaurus lookup engine used by Crumb Writer. |

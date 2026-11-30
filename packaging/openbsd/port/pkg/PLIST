@@ -8,9 +8,9 @@ share/crumbwriter/thesaurus/
 share/crumbwriter/thesaurus/th_en_US_new.dat
 share/crumbwriter/thesaurus/th_en_US_new.idx
 share/doc/crumbwriter/
+share/doc/crumbwriter/BETTER_AGENTS.md
 share/doc/crumbwriter/COPYING-BSD-first
 share/doc/crumbwriter/COPYING-MyThes
-share/doc/crumbwriter/CrumbWriter.txt
 share/doc/crumbwriter/LICENSE
 share/doc/crumbwriter/NOTICE.md
 share/doc/crumbwriter/third-party/
