@@ -48,12 +48,15 @@ The dates are commit dates. The linked revisions locate each milestone in Git hi
 | 2026-11-27 | [3.2](https://github.com/AlfredoLlaquet/crumbwriter/commit/fa00a5fab9ef48efbc191d9d213ff4f901755eec) | Folded confirmed heading markers out of the writing area, supported choosing which alias to insert, and restored editor focus after native popups. |
 | 2026-11-28 | [3.3](https://github.com/AlfredoLlaquet/crumbwriter/commit/35601440090a6f804d2ea12e1f353284179ac13a) | Made the first-line Main Title explicit and accepted both key events and input-method commits for the Style and Merriam-Webster shortcuts. |
 | 2026-11-30 | Documentation migration on `development` | Created the branch from 3.3, integrated the technical manual from `CrumbWriter.txt` here, expanded the file map, and replaced the former root instructions with the required pointer. Updated the reader guide, installation rules, package checks and OpenBSD distfile metadata for the new manual. |
+| 2026-11-30 | [Crumb Writer 4.0 and Pretty Text](https://github.com/AlfredoLlaquet/crumbwriter/commit/729a73fcdc50a3bcd5fb2106f81344460cb51e40) | Built the FreeBSD 15 amd64 test package from this commit. Native tests covered a clean install on 15.0, an upgrade from 4.0 on 15.1, and the installed editing shortcuts on both systems. The subsequent Makefile fix links the standalone bookmark test against the same conversion code the application uses. |
 
 The migration check compared the rendered guide with all 36 original headings and all 26 command, data and reference blocks outside the former abbreviated file map. The expanded map accounted for each of the 239 tracked files. Both required texts were checked verbatim.
 
 ## Version 4 development guide
 
 The development branch implements Crumb Writer 4, the inaugural Pretty Text edition. The [README](README.md) describes the current controls. The [technical specification](docs/Pretty-Text-Format.txt) defines the UTF-8 source format. The version 3.3 guide and its operational examples below document the earlier edition and explain the files that the migration must read.
+
+The FreeBSD package revision is `4.0_1`. Its SHA-256 is `ec79b27e3dab41553a61fbd438d4b1f82626be7c9e3a6cc9447e220f8df0e973`. FreeBSD 15.0 ran it with Qt 6.9.3 and 15.1 ran the same bytes with Qt 6.11.2. The upgrade preserved an existing manuscript and its companion files byte for byte. When changing bookmark conversion, run the standalone `make tests/qt/test-bookmarks` target as well as the CMake tests. Its link list must include the format companion, the Pretty Text parser and the C manuscript parser.
 
 | Decision | Consequence for implementation and verification |
 | --- | --- |

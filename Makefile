@@ -22,7 +22,8 @@ MODEL_OBJECTS = src/qt/prettytext.o src/qt/crumbmodel.o src/qt/dailycount.o src/
 EDITOR_OBJECTS = $(RESOURCE) $(MODEL_OBJECTS) src/qt/manuscripteditor.o src/qt/editorinput.o \
                  src/qt/editorviewport.o src/qt/manuscriptlinks.o src/qt/committedpunctuation.o src/qt/genericlist.o src/qt/guillemetediting.o src/qt/wordselection.o src/qt/vimotion.o src/qt/viselection.o
 SEARCH_OBJECTS = $(EDITOR_OBJECTS) src/qt/searchpanel.o src/qt/searchengine.o src/qt/searchhistory.o
-BOOKMARK_OBJECTS = src/qt/bookmarks.o src/qt/bookmarkfile.o src/qt/bookmarkanchors.o src/qt/manuscripttext.o src/qt/commandicons.o src/qt/promptlineedit.o
+BOOKMARK_OBJECTS = src/qt/bookmarks.o src/qt/bookmarkfile.o src/qt/bookmarkanchors.o src/qt/manuscripttext.o \
+                   src/qt/commandicons.o src/qt/promptlineedit.o src/qt/formatcompanion.o src/qt/prettytext.o src/crumb.o
 SYNONYM_OBJECTS = src/qt/textcompanion.o src/qt/synonymfile.o src/qt/synonympanel.o src/qt/synonymresults.o src/qt/synonymmatch.o src/qt/panelsearch.o src/qt/commandicons.o src/qt/promptlineedit.o
 SPELL_OBJECTS = src/qt/textcompanion.o src/qt/spellcheck.o src/qt/spellreview.o src/qt/spellwords.o
 STORE_OBJECTS = src/qt/documentstore.o src/qt/formatcompanion.o src/qt/prettytext.o
@@ -73,8 +74,8 @@ tests/qt/test-model: tests/qt/test-model.cpp $(MODEL_OBJECTS) $(CORE_OBJECTS)
 tests/qt/test-documentstore: tests/qt/test-documentstore.cpp $(STORE_OBJECTS) $(CORE_OBJECTS)
 	$(TEST_LINK) $(STORE_OBJECTS) $(CORE_OBJECTS) $(LIBS)
 
-tests/qt/test-bookmarks: tests/qt/test-bookmarks.cpp $(BOOKMARK_OBJECTS) src/qt/prettytext.o
-	$(TEST_LINK) src/qt/prettytext.o $(BOOKMARK_OBJECTS) $(LIBS)
+tests/qt/test-bookmarks: tests/qt/test-bookmarks.cpp $(BOOKMARK_OBJECTS)
+	$(TEST_LINK) $(BOOKMARK_OBJECTS) $(LIBS)
 
 tests/qt/test-editor: tests/qt/test-editor.cpp $(EDITOR_OBJECTS) $(CORE_OBJECTS)
 	$(TEST_LINK) $(EDITOR_OBJECTS) $(CORE_OBJECTS) $(LIBS)
