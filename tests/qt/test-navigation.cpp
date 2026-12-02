@@ -30,6 +30,21 @@ void check(bool passed, const char *message)
     if (!passed) qFatal("%s", message);
 }
 
+// A closed native menu or modeless dialog can leave this standalone test
+// window inactive. Activate only the window and check its actual focus target.
+bool receivesFocus(QWidget *target)
+{
+    if (!target->hasFocus())
+        target->window()->activateWindow();
+    QElapsedTimer timer;
+    timer.start();
+    while (!target->hasFocus() && timer.elapsed() < 5000) {
+        QApplication::processEvents();
+        QThread::msleep(5);
+    }
+    return target->hasFocus();
+}
+
 QStringList displayedNames(QTreeWidget *list)
 {
     QStringList names;
@@ -127,7 +142,7 @@ int main(int argc, char **argv)
     auto *genreSearch = panel.findChild<QLineEdit *>("genresSearch");
     panel.focusGenres();
     genreSearch->setText("#2");
-    check(genreSearch->hasFocus() && displayedNames(list) == alphabetical &&
+    check(receivesFocus(genreSearch) && displayedNames(list) == alphabetical &&
           list->currentItem()->text(0) == "Portrait", "genre number search keeps all genres visible");
     key(genreSearch, Qt::Key_Up);
     check(list->currentItem()->text(0) == "Scene", "previous genre match wraps");
@@ -158,17 +173,9 @@ int main(int argc, char **argv)
     check(history->columnCount() == 1 && displayedNames(history) == QStringList{"Untitled", "Owl", "Owl"},
           "title-only history keeps duplicate titles at separate destinations and labels an empty title");
     auto *historySearch = panel.findChild<QLineEdit *>("historySearch");
-    window.activateWindow();
     panel.focusHistory();
-    QElapsedTimer focusTimer;
-    focusTimer.start();
-    while (!historySearch->hasFocus() && focusTimer.elapsed() < 5000) {
-        QApplication::processEvents();
-        QThread::msleep(5);
-    }
-    check(historySearch->hasFocus(), "the history search regains keyboard focus after the genre menu closes");
     historySearch->setText("oW");
-    check(historySearch->hasFocus() && history->currentItem() == history->topLevelItem(1),
+    check(receivesFocus(historySearch) && history->currentItem() == history->topLevelItem(1),
           "history search selects the first case-insensitive substring");
     key(historySearch, Qt::Key_Down);
     key(historySearch, Qt::Key_Return);
@@ -253,20 +260,21 @@ int main(int argc, char **argv)
     panel.focusGenres();
     genreSearch->setText("missing heading");
     key(genreSearch, Qt::Key_Return);
-    check(genreSearch->hasFocus() && !list->currentIndex().isValid() &&
-          genreSearch->text() == "missing heading", "a missing result cannot navigate to a stale heading");
+    check(receivesFocus(genreSearch), "a missing result keeps keyboard focus in the search field");
+    check(!list->currentIndex().isValid() && genreSearch->text() == "missing heading",
+          "a missing result cannot navigate to a stale heading");
     const int beforeMissing = editor.textCursor().position();
     list->setCurrentItem(list->topLevelItem(0));
     key(list, Qt::Key_Return);
     check(editor.textCursor().position() == beforeMissing && genreSearch->text() == "missing heading",
           "moving keyboard focus into the list does not turn a missing search into an unrelated jump");
     key(genreSearch, Qt::Key_Escape);
-    check(editor.hasFocus() && genreSearch->text().isEmpty(), "Escape clears panel search and returns to writing");
+    check(receivesFocus(&editor) && genreSearch->text().isEmpty(), "Escape clears panel search and returns to writing");
 
     panel.focusGenres();
     genreSearch->setText("end of document");
     key(genreSearch, Qt::Key_Return);
-    check(editor.textCursor().position() == editor.document()->characterCount() - 1 && editor.hasFocus(),
+    check(editor.textCursor().position() == editor.document()->characterCount() - 1 && receivesFocus(&editor),
           "the pinned title jumps to the last paragraph's end from the keyboard");
 
     editor.jumpTo(block(5).position() + 3, false);
@@ -339,9 +347,9 @@ int main(int argc, char **argv)
     app.processEvents();
     editor.setFocus();
     editor.jumpTo(block(9).position(), false);
-    check(editor.hasFocus() && list->currentItem() == detail, "a marker line selects its section without taking focus");
+    check(receivesFocus(&editor) && list->currentItem() == detail, "a marker line selects its section without taking focus");
     editor.jumpTo(block(10).position(), false);
-    check(editor.hasFocus() && list->currentItem() == detail, "body paragraphs follow their nearest heading");
+    check(receivesFocus(&editor) && list->currentItem() == detail, "body paragraphs follow their nearest heading");
     part->setExpanded(false);
     panel.focusGenres();
     genreSearch->setText("Detail");
@@ -360,7 +368,7 @@ int main(int argc, char **argv)
     genreSearch->setText("The book");
     check(list->currentItem()->text(0) == "The book", "a parent context does not mask a title match");
     key(genreSearch, Qt::Key_Return);
-    check(editor.textCursor().positionInBlock() == 2 && editor.hasFocus(),
+    check(editor.textCursor().positionInBlock() == 2 && receivesFocus(&editor),
           "the main title lands at its first visible character");
 
     editor.loadText("━ The «Moon»\n\n— The «sound» of snow\n\nA final «line».");

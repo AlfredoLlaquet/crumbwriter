@@ -21,7 +21,7 @@ namespace {
 QString contents(const QString &path)
 {
     QFile file(path);
-    return file.open(QIODevice::ReadOnly) ? QString::fromUtf8(file.readAll()) : QString();
+    return file.open(QIODevice::ReadOnly | QIODevice::Text) ? QString::fromUtf8(file.readAll()) : QString();
 }
 void addTopic(QListWidget *list, const QString &name, const QString &text, bool markdown)
 {

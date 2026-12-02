@@ -129,7 +129,7 @@ void offlineHelp(MainWindow &window)
     auto *find = reference->findChild<QLineEdit *>();
     QFile bundled(":/help/Pretty-Text-Format.txt");
     check(source->isReadOnly() && source->lineWrapMode() == QTextEdit::WidgetWidth &&
-          bundled.open(QIODevice::ReadOnly) && source->toPlainText() == QString::fromUtf8(bundled.readAll()),
+          bundled.open(QIODevice::ReadOnly | QIODevice::Text) && source->toPlainText() == QString::fromUtf8(bundled.readAll()),
           "read-only wrapped format viewer exposes the complete literal reference");
     const QString query = "Recommendations for prose editors";
     find->setText(query);
