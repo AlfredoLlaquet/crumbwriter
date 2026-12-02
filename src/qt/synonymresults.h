@@ -2,6 +2,7 @@
 
 #include "synonymmatch.h"
 #include <QDialog>
+#include <QPersistentModelIndex>
 #include <QPointer>
 #include <QTimer>
 #include <functional>
@@ -10,6 +11,7 @@ class QLabel;
 class QPushButton;
 class QTableView;
 class QTextDocument;
+class QTextEdit;
 class SynonymMatchModel;
 
 // The result list belongs to one manuscript. Rows use UTF-16 manuscript
@@ -32,10 +34,14 @@ private:
     void edited(int position, int removed, int added);
     void showCount();
     void activate(int row);
+    void showPassageHint(const QModelIndex &index, const QPoint &pointer);
     QPointer<QTextDocument> document_;
     QPointer<SynonymMatcher> matcher_;
     SynonymMatchModel *model_;
     QTableView *view_;
+    QTextEdit *hint_;
+    QPersistentModelIndex hintRow_;
+    QTimer leaveHint_;
     QLabel *status_;
     QPushButton *go_;
     QTimer timer_;

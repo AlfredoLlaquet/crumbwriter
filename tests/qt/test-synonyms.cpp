@@ -8,6 +8,7 @@
 #include <QDialog>
 #include <QFile>
 #include <QHBoxLayout>
+#include <QHelpEvent>
 #include <QKeyEvent>
 #include <QLineEdit>
 #include <QListView>
@@ -18,12 +19,15 @@
 #include <QPlainTextEdit>
 #include <QPushButton>
 #include <QScrollBar>
+#include <QScreen>
 #include <QTableView>
 #include <QTextBlock>
+#include <QTextEdit>
 #include <QTemporaryDir>
 #include <QThread>
 #include <QToolButton>
 #include <QWindow>
+#include <QWheelEvent>
 #include <QElapsedTimer>
 #include <cstdio>
 
@@ -583,6 +587,16 @@ void overlaps(const QString &dir)
     check(passageA.data() == passageB.data() && passageA.data(Qt::UserRole + 2).toPoint() == QPoint(0, 3) &&
           passageB.data(Qt::UserRole + 2).toPoint() == QPoint(2, 3) && view->itemDelegateForColumn(2),
           "two identical passages identify different exact spans for bold type");
+    QTextDocument combined;
+    combined.setHtml(passageB.data(Qt::ToolTipRole).toString());
+    check(combined.toPlainText() == editor.toPlainText(), "overlapping tooltip matches never duplicate characters");
+    auto boldAt = [](QTextDocument *document, int pos) {
+        QTextCursor caret(document);
+        caret.setPosition(pos + 1);
+        return caret.charFormat().fontWeight() == QFont::Bold;
+    };
+    for (int i = 0; i < 5; ++i) check(boldAt(&combined, i), "both overlapping matches are fully bold");
+    check(!boldAt(&combined, editor.toPlainText().indexOf("Inspector")), "other term groups are not highlighted");
     // A split above an existing result updates its line and UTF-16 positions.
     auto c = editor.textCursor();
     c.setPosition(0);
@@ -595,6 +609,43 @@ void overlaps(const QString &dir)
     c.removeSelectedText();
     check(waitFor([&] { return view->model()->rowCount() == 3; }) && view->model()->index(2, 0).data() == 1,
           "merging away the inserted line updates the open table");
+
+    const auto full = QStringLiteral("Crumb 2: 🪶 <title> & notes:  ") + QStringLiteral("beginning ").repeated(65)
+        + QStringLiteral("goose in the middle ") + QStringLiteral("long passage ").repeated(500)
+        + QStringLiteral("GOOSE at the very end.");
+    editor.setPlainText(QStringLiteral("Crumbs//Crumb 1: Other: Goose.\n") + full);
+    check(waitFor([&] { return view->model()->rowCount() == 3; }), "two matches in a long crumb");
+    view->selectRow(0);
+    auto *hint = view->window()->findChild<QTextEdit *>("occurrenceHint");
+    check(hint != nullptr, "full occurrence hint exists");
+    for (int column : {0, 1, 2}) {
+        const auto index = view->model()->index(1, column);
+        const QPoint pos = view->visualRect(index).center();
+        QHelpEvent hover(QEvent::ToolTip, pos, view->viewport()->mapToGlobal(pos));
+        QApplication::sendEvent(view->viewport(), &hover);
+        check(waitFor([&] { return hint->isVisible(); }) && view->currentIndex().row() == 0,
+              "hovering any column uses the pointed row without selecting it");
+        check(hint->toPlainText() == full, "hint includes header, whole paragraph, original spaces and literal HTML");
+        check(boldAt(hint->document(), full.indexOf("goose")) && boldAt(hint->document(), full.indexOf("GOOSE") + 4)
+              && !boldAt(hint->document(), full.indexOf("middle")), "every actual match is bold and surrounding words are regular");
+        check(hint->width() <= hint->fontMetrics().averageCharWidth() * 70 + 20
+              && hint->width() >= qMin(hint->fontMetrics().averageCharWidth() * 65, hint->screen()->availableGeometry().width() - 12)
+              && hint->height() <= hint->screen()->availableGeometry().height()
+              && hint->horizontalScrollBar()->maximum() == 0 && hint->verticalScrollBar()->maximum() > 0,
+              "oversized paragraphs wrap to a reading width and can scroll to the final word");
+        const auto center = hint->viewport()->rect().center();
+        QWheelEvent wheel(center, hint->viewport()->mapToGlobal(center), {}, QPoint(0, -120),
+                          Qt::NoButton, Qt::NoModifier, Qt::NoScrollPhase, false);
+        QApplication::sendEvent(hint->viewport(), &wheel);
+        check(hint->verticalScrollBar()->value() > 0 && view->currentIndex().row() == 0,
+              "wheel reads further into a long hover without moving the selected result");
+        hint->hide();
+    }
+    const QPoint first = view->visualRect(view->model()->index(0, 0)).center();
+    QHelpEvent shortHover(QEvent::ToolTip, first, view->viewport()->mapToGlobal(first));
+    QApplication::sendEvent(view->viewport(), &shortHover);
+    check(waitFor([&] { return hint->isVisible() && hint->verticalScrollBar()->maximum() == 0; })
+          && hint->toPlainText() == editor.document()->firstBlock().text(), "short next paragraph fits in full");
 }
 
 void matcher()

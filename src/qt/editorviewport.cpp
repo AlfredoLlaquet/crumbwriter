@@ -115,6 +115,22 @@ void ManuscriptEditor::paintEvent(QPaintEvent *event)
                     painter.fillRect(QRect(margin, stroke, viewport()->width() - 2 * margin + 1, 1),
                                      palette().text());
                 }
+                if (!rows_ && block == textCursor().block() && block.length() == 1
+                    && block.layout()->preeditAreaText().isEmpty()) {
+                    const int side = titleSpacingSide(block);
+                    if (side >= 0) {
+                        const auto caret = cursorRect();
+                        const int start = caret.right() + 2;
+                        QFont hintFont = font();
+                        hintFont.setPointSize(qMax(1, spacing_.height[side]));
+                        painter.setFont(hintFont);
+                        painter.setPen(EditorColors::titleSpacingHint(paperAtCaret()));
+                        painter.drawText(QRect(start, caret.top(), viewport()->width() - start, caret.height()),
+                                         Qt::AlignLeft | Qt::AlignVCenter | Qt::TextSingleLine,
+                                         tr("Leave this line blank for title spacing."));
+                        continue;
+                    }
+                }
                 if (block == proposalBlock_ && !proposal_.isEmpty()) {
                     const auto box = cursorRect(QTextCursor(block));
                     painter.fillRect(box, paperAtCaret());

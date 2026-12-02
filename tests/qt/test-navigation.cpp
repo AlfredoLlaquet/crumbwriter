@@ -62,6 +62,26 @@ QStringList outlineNames(QTreeWidget *list)
     return names;
 }
 
+void checkHint(NavigationPanel &panel, QLineEdit *search, const QStringList &shortcuts)
+{
+    QLabel *heading = nullptr;
+    for (auto *label : panel.findChildren<QLabel *>())
+        if (label->buddy() == search) heading = label;
+    check(heading && heading->toolTip() == search->toolTip(), "heading and search field show the same shortcuts");
+    QTextDocument tip;
+    tip.setHtml(heading->toolTip());
+    const auto lines = tip.toPlainText().split(u'\n');
+    check(lines.size() == shortcuts.size(), "one action per visible tooltip line");
+    int start = 0;
+    for (int i = 0; i < lines.size(); ++i) {
+        check(lines[i].startsWith(shortcuts[i] + QStringLiteral(" — ")), "shortcut precedes its action");
+        QTextCursor at(&tip);
+        at.setPosition(start + int(shortcuts[i].size()));
+        check(at.charFormat().fontWeight() == QFont::Bold, "shortcut is bold");
+        start += int(lines[i].size()) + 1;
+    }
+}
+
 void key(QWidget *target, Qt::Key code, Qt::KeyboardModifiers mods = {}, const QString &text = {})
 {
     QKeyEvent down(QEvent::KeyPress, code, mods, text);
@@ -141,6 +161,7 @@ int main(int argc, char **argv)
     panel.updateCurrent();
     check(daily.startsWith("New today") && today->text() == daily, "ordinary navigation preserves the daily count");
     auto *genreSearch = panel.findChild<QLineEdit *>("genresSearch");
+    checkHint(panel, genreSearch, {"Ctrl+Shift+4", "↑ / ↓", "Enter", "Ctrl+Enter", "F6", "Shift+F6", "Shift+F7", "Esc", "F9"});
     panel.focusGenres();
     genreSearch->setText("#2");
     check(receivesFocus(genreSearch) && displayedNames(list) == alphabetical &&
@@ -174,6 +195,7 @@ int main(int argc, char **argv)
     check(history->columnCount() == 1 && displayedNames(history) == QStringList{"Untitled", "Owl", "Owl"},
           "title-only history keeps duplicate titles at separate destinations and labels an empty title");
     auto *historySearch = panel.findChild<QLineEdit *>("historySearch");
+    checkHint(panel, historySearch, {"Ctrl+Shift+3", "↑ / ↓", "Enter or Ctrl+Enter", "Esc", "F9"});
     panel.focusHistory();
     historySearch->setText("oW");
     check(receivesFocus(historySearch) && history->currentItem() == history->topLevelItem(1),
@@ -233,6 +255,7 @@ int main(int argc, char **argv)
     panel.reset();
     const auto block = [&](int line) { return editor.document()->findBlockByNumber(line); };
     auto *todayHeading = panel.findChild<QLabel *>("todayHeading");
+    checkHint(panel, genreSearch, {"Ctrl+Shift+4", "↑ / ↓", "Enter or Ctrl+Enter", "Shift+F7", "Esc", "F9"});
     check(panel.findChild<QLabel *>("genreHeading")->text() == "Titles" &&
           panel.findChild<QLabel *>("currentCrumb")->isHidden() && panel.findChild<QLabel *>("wordCount")->isHidden() &&
           panel.findChild<QLabel *>("crumbTitle")->isHidden() &&

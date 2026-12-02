@@ -53,6 +53,11 @@ inline QColor warning(const QColor &background)
     return darkPaper(background) ? QColor(255, 138, 147) : QColor(171, 22, 50);
 }
 
+inline QColor titleSpacingHint(const QColor &background)
+{
+    return darkPaper(background) ? QColor(255, 190, 196) : QColor(183, 75, 89);
+}
+
 inline QColor synonymUnderline(const QPalette &palette)
 {
     return darkPaper(palette.base().color()) ? QColor(126, 168, 210) : QColor(82, 118, 159);

@@ -2,7 +2,7 @@ In this file, the agents must maintain the change history, record the decisions 
 
 # Crumb Writer
 
-Version 4.1. Created and directed by Alfredo Llaquet-Alsina. Implemented by ChatGPT.
+Version 4.1.1. Created and directed by Alfredo Llaquet-Alsina. Implemented by ChatGPT.
 
 ## Contents
 
@@ -40,6 +40,10 @@ Read this document before changing the repository. In the same change, enter the
 | Published installers are versioned with matching source and notices. | Take the version from the application header. Check installer names against the README and release notes. Stage the final tracked files before regenerating the OpenBSD distfile checksum. Verify a release on its intended source revision. | [Version](src/qt/buildinfo.h), [asset names](packaging/release/assets.py), [release checks](tests/test-release-assets.py), [port distfile builder](packaging/openbsd/dist.py), [release workflow](.github/workflows/release.yml) |
 
 ## Change history
+
+On December 2, 2026, development advanced to 4.1.1. The Visit history, Genres, and Titles heading and search hints show one action per line with bold shortcuts. The formatted Generic editor uses the same positional rule for red writing and for title-spacing heights. It paints “Leave this line blank for title spacing.” in light red on the active empty spacing line. Native composition displaces the hint while a word is being composed. Coloring and hint painting leave manuscript bytes, word counts, selection, undo, raw editing, and exports independent of these writing aids.
+
+Hovering over any column in an Occurrences row opens the complete physical paragraph in a reading-width hint. Use the existing occurrence index to display all matching spans for that character, recurring term, or genre, including intersecting spans. Escape literal markup, preserve Unicode, and keep the compact cell excerpt and exact Go to destination independent of the hover text. Screen-sized bounds and a vertical scrollbar keep oversized paragraphs readable. The FreeBSD-only workflow also exercises an upgrade from the preceding available development package when its version lies below the current build and differs from the published upgrade source. [Navigation hints](src/qt/navigation.cpp) · [Spacing colors](src/qt/editorcolors.h) · [Writing view](src/qt/editorviewport.cpp) · [Occurrences](src/qt/synonymresults.cpp) · [Native checks](.github/workflows/check.yml)
 
 On December 2, 2026, development advanced to 4.1. A title followed by exactly one blank above a new title shares that blank. Only an empty line suppresses insertion. An adjacent regular line’s configured height still applies when it contains words. The editor uses 25-character dividers, upgrades whole 40-character dividers, and excludes dividers from Visit History. Normal input rejects reserved markup through the keyboard, input methods, clipboard, replacement and Insert Symbol. The source view accepts literal characters. The per-manuscript guillemet switch was retired. Help, toolbar, menus and the format reference use “divider” throughout.
 
@@ -86,7 +90,7 @@ The migration check compared the rendered guide with all 36 original headings an
 
 Crumb Writer 4 is the inaugural Pretty Text edition. The [README](README.md) describes the current controls. The [technical specification](docs/Pretty-Text-Format.txt) defines the UTF-8 source format. The version 3.3 guide and its operational examples below document the earlier edition and explain the files that the migration must read.
 
-Development is version `4.1`. The published 4.0 FreeBSD 15 package uses `4.0_3` so it upgrades all development builds through `4.0_2`. FreeBSD 14 uses `4.0`.
+Development is version `4.1.1`. The published 4.0 FreeBSD 15 package uses `4.0_3` so it upgrades all development builds through `4.0_2`. FreeBSD 14 uses `4.0`.
 
 The previous FreeBSD revision `4.0_1` had SHA-256 `ec79b27e3dab41553a61fbd438d4b1f82626be7c9e3a6cc9447e220f8df0e973`. FreeBSD 15.0 ran it with Qt 6.9.3 and 15.1 ran the same bytes with Qt 6.11.2. That upgrade preserved an existing manuscript and its companion files byte for byte. When changing bookmark conversion, run the standalone `make tests/qt/test-bookmarks` target as well as the CMake tests. Its link list must include the format companion, the Pretty Text parser and the C manuscript parser.
 
@@ -96,7 +100,7 @@ The previous FreeBSD revision `4.0_1` had SHA-256 `ec79b27e3dab41553a61fbd438d4b
 | Writers may edit the literal source. | Show pretty text uses one monospaced font, native wrapping and literal selection, clipboard and search. A raw edit preserves tabs, spaces, punctuation and blank lines. A view change must preserve undo history. |
 | Blank paragraphs and visual title margins have different meanings. | Keep the four enabled flags and four point heights in General and in the named manuscript’s `.fmt`. Defaults are 10 pt before and 6 pt after for both kinds. Only physical blanks start enabled. Check the file-specific values even when an effect is off. |
 | A title is a real paragraph as soon as its style is chosen. | Save the complete prefix and separator even with zero words. The delimiter distinguishes an empty Title 1 from a literal lone em dash. A Regular Text → title change inserts a real paragraph on each enabled side in the same edit. Reuse an empty preceding paragraph only when it immediately follows another title. Changing title levels or reverting to Regular Text preserves existing lines. Review [source recognition](src/qt/prettytext.h), [editor layout and caret](src/qt/manuscripteditor.cpp), [keyboard input](src/qt/editorinput.cpp), and the [format reference](docs/Pretty-Text-Format.txt). |
-| Spacing follows adjacency and each side’s enable flag, independently of content. | Determine the regular paragraph’s size from its neighboring titles. On a shared line try the lower title’s enabled before size, then the upper title’s enabled after size. Apply visual margins to titles only. End-of-title Enter enters the existing regular line when insertion after is on, or creates one if needed. Give editable paragraphs the same font size in formatted exports from either view, including the paragraph mark in DOCX and the paragraph style in ODT. Keep raw editing literal. Exercise [document interchange](tests/qt/test-interchange.cpp), [title spacing](tests/qt/test-titlespacing.cpp) and the [full title workflow](tests/qt/test-titleworkflow.cpp). |
+| Spacing follows adjacency and each side’s enable flag, independently of content. | Determine the regular paragraph’s size and red writing color from its neighboring titles. Paint a light-red hint on the active empty spacing line as a viewport overlay at the configured height. Suppress it during composition and in raw view. On a shared line try the lower title’s enabled before size, then the upper title’s enabled after size. Apply visual margins to titles only. End-of-title Enter enters the existing regular line when insertion after is on, or creates one if needed. Give editable paragraphs the same font size in formatted exports from either view, including the paragraph mark in DOCX and the paragraph style in ODT. Keep raw editing literal. Exercise [document interchange](tests/qt/test-interchange.cpp), [title spacing](tests/qt/test-titlespacing.cpp) and the [full title workflow](tests/qt/test-titleworkflow.cpp). |
 | Writers can reach formatting and term operations at their normal points of use. | Keep **Writing**, **Terms**, and **Title spacing** in order in [Settings](src/qt/preferences.cpp). Keep independent B and I checkboxes before Style in the [toolbar](src/qt/formattingtoolbar.cpp). A selected rule has the paragraph selection color for four pixels on each side. In either [term panel](src/qt/synonympanel.cpp), right-click must target the clicked entry with one gesture. Pair the direct-add character and recurring commands and Ctrl+Shift+C/R in [window actions](src/qt/windowcommands.cpp). |
 | Automatic operations need feedback while they run, even when they finish quickly. | Show the filename in the existing status footer for open, import and export. Report the tab number and total during session restoration and the scope on explicit list recalculation. Restore the prior status afterward. Review [main window](src/qt/mainwindow.cpp), [tabs](src/qt/manuscripttabs.cpp), [session restoration](src/qt/workspacestate.cpp), and [commands](src/qt/windowcommands.cpp). |
 | GitHub readers and Help readers should find the same material offline. | Preserve README heading anchors, including nested technical topics. Run the independent [documentation structure and release-download checks](tests/test-release-assets.py) and [Qt Help navigation checks](tests/qt/test-release31.cpp). |
@@ -145,7 +149,7 @@ All 3,600 keys arrived with their expected caret positions. The largest end-of-p
 | [tests/qt/test-prettytext.cpp](tests/qt/test-prettytext.cpp) | Editor, persistence, migration, import, export and format-reference regression cases for version 4. |
 | [tests/qt/test-prettyediting.cpp](tests/qt/test-prettyediting.cpp) | Exercises formatted and literal editing, including forward Delete with both keyboard event payloads, paragraph joins, selection, undo, emphasis, dividers, and hidden characters. |
 | [tests/qt/test-smartlists.cpp](tests/qt/test-smartlists.cpp) | Exercises the editor’s body lists and numbered headings through edits that split, join, restart, or move items. |
-| [tests/qt/test-titlespacing.cpp](tests/qt/test-titlespacing.cpp) | Checks physical title blanks, visual margins, file settings, and safe changes between native manuscript formats. |
+| [tests/qt/test-titlespacing.cpp](tests/qt/test-titlespacing.cpp) | Checks physical title blanks, their red text and transient hint, visual margins, file settings, and safe changes between native manuscript formats. |
 | [tests/qt/test-titleworkflow.cpp](tests/qt/test-titleworkflow.cpp) | Drives formatting from the window and editor, including title creation, visible line and caret sizes, adjacent titles, and persistence across edits. |
 | [tests/qt/test-interchange.cpp](tests/qt/test-interchange.cpp) | Checks encoding detection, fixed-column reflow, structure recognition, and fidelity of imported and exported text. |
 | [tests/qt/test-writingcommands.cpp](tests/qt/test-writingcommands.cpp) | Exercises window actions, raw formatting controls, searching and replacing visible text, character and dictionary additions, and per-manuscript genre order. |
@@ -1846,7 +1850,7 @@ Every link below identifies one tracked file. Paired headers and implementations
 | [aboutdialog.cpp](src/qt/aboutdialog.cpp) | Builds About with project credits, the repository link, the BSD first badge and its offline license. |
 | [helpwindow.cpp](src/qt/helpwindow.cpp) | Builds the searchable offline Help and Licenses windows from the embedded README, licenses and installed notices. |
 | [controltheme.h](src/qt/controltheme.h), [controltheme.cpp](src/qt/controltheme.cpp) | Applies native, light and dark control palettes and keeps theme and standard button icons in sync. |
-| [editorcolors.h](src/qt/editorcolors.h) | Computes foreground, warning, selection and paper colors from the active palette. |
+| [editorcolors.h](src/qt/editorcolors.h) | Computes foreground, warning, title-spacing hint, selection and paper colors from the active palette. |
 | [commandicons.h](src/qt/commandicons.h), [commandicons.cpp](src/qt/commandicons.cpp) | Draws scalable command icons and supplies keyboard-aware menu buttons, search clear buttons and file-dialog icons. |
 | [promptlineedit.h](src/qt/promptlineedit.h), [promptlineedit.cpp](src/qt/promptlineedit.cpp) | Keeps search prompts readable as the widget and its ancestors change style, palette or focus. |
 | [layoutcolumns.h](src/qt/layoutcolumns.h) | Applies saved column visibility to the columns available in the current mode and keeps at least one available column visible. |
@@ -1863,7 +1867,7 @@ Every link below identifies one tracked file. Paired headers and implementations
 | [genericparagraph.h](src/qt/genericparagraph.h) | Recognizes heading-marker rows, checks where each level is allowed and counts visible graphemes for saved marker widths. |
 | [manuscripteditor.h](src/qt/manuscripteditor.h), [manuscripteditor.cpp](src/qt/manuscripteditor.cpp) | Provides the writing widget, syntax highlighting, typography, folded marker blocks and caret operations. |
 | [editorinput.cpp](src/qt/editorinput.cpp) | Handles key and input-method events, paste, clipboard, spacing, genre completion, word deletion and undo grouping in the editor. |
-| [editorviewport.cpp](src/qt/editorviewport.cpp) | Paints active and inactive paper, positions the caret and handles scrolling, resizing and virtual space past the last line. |
+| [editorviewport.cpp](src/qt/editorviewport.cpp) | Paints active and inactive paper and the transient title-spacing hint, positions the caret and handles scrolling, resizing and virtual space past the last line. |
 | [committedpunctuation.h](src/qt/committedpunctuation.h), [committedpunctuation.cpp](src/qt/committedpunctuation.cpp) | Tracks newly committed characters and resolves smart punctuation, including elisions, in the current typing context. |
 | [genericlist.h](src/qt/genericlist.h), [genericlist.cpp](src/qt/genericlist.cpp) | Recognizes and continues bullet, number, letter and Roman-numeral prefixes and reconciles an explicitly typed or pasted prefix. |
 | [guillemetmarkup.h](src/qt/guillemetmarkup.h) | Pairs guillemets within a physical paragraph and derives the visible text for markup-aware presentation. |
@@ -1892,7 +1896,7 @@ Every link below identifies one tracked file. Paired headers and implementations
 
 | File | Purpose |
 | --- | --- |
-| [navigation.h](src/qt/navigation.h), [navigation.cpp](src/qt/navigation.cpp) | Builds the current-piece and visit panels, tracks back/forward positions, and presents Genres or Titles according to mode. |
+| [navigation.h](src/qt/navigation.h), [navigation.cpp](src/qt/navigation.cpp) | Builds the current-piece and visit panels, tracks back/forward positions, and presents Genres or Titles with mode-specific, multiline shortcut hints. |
 | [crumbtitlelabel.h](src/qt/crumbtitlelabel.h), [crumbtitlelabel.cpp](src/qt/crumbtitlelabel.cpp) | Displays a two-line preview of the current title and opens the complete title. |
 | [titleoutline.h](src/qt/titleoutline.h), [titleoutline.cpp](src/qt/titleoutline.cpp) | Builds the generic heading tree, supports document or alphabetical order, and follows the active heading. |
 | [panelsearch.h](src/qt/panelsearch.h), [panelsearch.cpp](src/qt/panelsearch.cpp) | Provides in-place list and tree search, keyboard traversal and activation for sidebar panels. |
@@ -1909,7 +1913,7 @@ Every link below identifies one tracked file. Paired headers and implementations
 | [synonymfile.h](src/qt/synonymfile.h), [synonymfile.cpp](src/qt/synonymfile.cpp) | Parses and writes quoted, comma-separated alias groups in the Characters and Recurring companions and applies edits and Save As. |
 | [synonymmatch.h](src/qt/synonymmatch.h), [synonymmatch.cpp](src/qt/synonymmatch.cpp) | Indexes aliases for complete mentions, neighboring occurrences and name completion. |
 | [synonympanel.h](src/qt/synonympanel.h), [synonympanel.cpp](src/qt/synonympanel.cpp) | Builds the Characters and Recurring panels and their menus and connects groups, genre occurrences and companion edits. |
-| [synonymresults.h](src/qt/synonymresults.h), [synonymresults.cpp](src/qt/synonymresults.cpp) | Lists the matching passages for a group, refreshes results after edits and jumps to the chosen occurrence. |
+| [synonymresults.h](src/qt/synonymresults.h), [synonymresults.cpp](src/qt/synonymresults.cpp) | Lists the matching passages for a group, shows its whole paragraph on hover with all hits in bold, refreshes results after edits and jumps to the chosen occurrence. |
 | [synonymsettings.cpp](src/qt/synonymsettings.cpp) | Presents the marking and autocomplete preferences for names in the manuscript. |
 | [synonymwriting.h](src/qt/synonymwriting.h), [synonymwriting.cpp](src/qt/synonymwriting.cpp) | Applies alias highlighting and inline suggestions, lets the writer choose a name and navigates occurrences. |
 | [spellwords.h](src/qt/spellwords.h), [spellwords.cpp](src/qt/spellwords.cpp) | Loads the American English Hunspell data, identifies words and phrase exemptions, and supplies issues and suggestions. |
@@ -1944,13 +1948,13 @@ Every link below identifies one tracked file. Paired headers and implementations
 | [test-layout.cpp](tests/qt/test-layout.cpp) | Exercises panel and column order and visibility, tiled versus floating windows and recovery after a display disappears. |
 | [test-manuscriptoptions.cpp](tests/qt/test-manuscriptoptions.cpp) | Checks document-specific settings, draft and Save As handling, and read-only startup-backup comparisons. |
 | [test-model.cpp](tests/qt/test-model.cpp) | Checks mode detection, parsing, headings, numbering and counts. Can report per-line counts or whole-manuscript statistics for a file. |
-| [test-navigation.cpp](tests/qt/test-navigation.cpp) | Exercises history, genre and title navigation, panel searches and keyboard selection. |
+| [test-navigation.cpp](tests/qt/test-navigation.cpp) | Exercises history, genre and title navigation, multiline shortcut hints, panel searches and keyboard selection. |
 | [test-release31.cpp](tests/qt/test-release31.cpp) | Covers editing controls, import/export formats and session and draft restoration introduced around 3.1. |
 | [test-resize.cpp](tests/qt/test-resize.cpp) | Measures completed paints during typing and resizing with large manuscripts and verifies the resulting text and caret. |
 | [test-search.cpp](tests/qt/test-search.cpp) | Exercises literal and regex search, history, focus, previews, replacement and offsets across hidden headings. |
 | [test-spelling.cpp](tests/qt/test-spelling.cpp) | Checks dictionary lookup, exemptions, review actions and companion persistence and failures. |
 | [test-symbols.cpp](tests/qt/test-symbols.cpp) | Checks catalog lookups, symbol picker navigation, insertion and favorites. |
-| [test-synonyms.cpp](tests/qt/test-synonyms.cpp) | Tests alias-group grammar, persistence, overlap matching and panel behavior. |
+| [test-synonyms.cpp](tests/qt/test-synonyms.cpp) | Tests alias-group grammar, persistence, overlap matching, panel behavior and the full, scrollable occurrence hint. |
 | [test-synonymwriting.cpp](tests/qt/test-synonymwriting.cpp) | Exercises name suggestions, completion, highlighting and navigation while writing. |
 | [test-vi.cpp](tests/qt/test-vi.cpp) | Tests movement parsing, previews, input methods, selection across folded or wrapped rows, and restoring the caret and viewport. |
 | [test-window.cpp](tests/qt/test-window.cpp) | Exercises commands and focus through the main window, including tabs, recovery, dialogs and duplicate manuscript paths. |

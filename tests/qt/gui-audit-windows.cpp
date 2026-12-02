@@ -16,6 +16,7 @@
 #include <QFileDialog>
 #include <QFontInfo>
 #include <QHeaderView>
+#include <QHelpEvent>
 #include <QKeyEvent>
 #include <QLabel>
 #include <QLineEdit>
@@ -29,6 +30,7 @@
 #include <QScopeGuard>
 #include <QTabWidget>
 #include <QTableView>
+#include <QTextEdit>
 #include <QTemporaryDir>
 #include <QThread>
 #include <QTimer>
@@ -329,6 +331,37 @@ void auditBookmarks(GuiAudit &audit, MainWindow &window)
     dismiss(manager);
 }
 
+void hoverHint(QWidget *widget, const QPoint &point)
+{
+    QHelpEvent hover(QEvent::ToolTip, point, widget->mapToGlobal(point));
+    QApplication::sendEvent(widget, &hover);
+}
+
+void auditNavigationHint(GuiAudit &audit, MainWindow &window, const QString &field, const QString &id)
+{
+    if (!audit.wantsView(id)) return;
+    const auto *search = visible<QLineEdit>(window, field);
+    for (auto *heading : window.findChildren<QLabel *>()) {
+        if (heading->buddy() != search) continue;
+        hoverHint(heading, heading->rect().center());
+        QLabel *hint = nullptr;
+        waitFor([&] {
+            for (auto *widget : QApplication::topLevelWidgets()) {
+                auto *tip = qobject_cast<QLabel *>(widget);
+                if (tip && tip->isVisible() && tip->windowType() == Qt::ToolTip && tip->text() == heading->toolTip()) {
+                    hint = tip;
+                    return true;
+                }
+            }
+            return false;
+        }, "Expected the hovered navigation heading's tooltip");
+        audit.capture(id, hint);
+        hint->hide();
+        return;
+    }
+    audit.require(false, "Missing navigation heading for " + field);
+}
+
 void auditSynonyms(GuiAudit &audit, MainWindow &window, const QString &section)
 {
     auto *control = visible<QToolButton>(window, section + "Menu");
@@ -361,6 +394,12 @@ void auditSynonyms(GuiAudit &audit, MainWindow &window, const QString &section)
         auto *matches = visible<QTableView>(*occurrences, "synonymMatches");
         waitFor([matches] { return matches->model()->rowCount() > 0; }, "No occurrence rows in the populated manuscript");
         audit.capture("occurrences", occurrences);
+        if (audit.wantsView("occurrences-hint")) {
+            const auto row = matches->model()->index(matches->model()->rowCount() > 1 ? 1 : 0, 2);
+            matches->scrollTo(row);
+            hoverHint(matches->viewport(), matches->visualRect(row).center());
+            audit.capture("occurrences-hint", visible<QTextEdit>(*occurrences, "occurrenceHint"));
+        }
         dismiss(occurrences);
     }
 }
@@ -630,6 +669,11 @@ void auditGeneric(GuiAudit &audit, MainWindow &window)
                   && model.headingLevel(3) == 2 && model.headingLevel(5) == 3 && model.headingLevel(6) == 4
                   && model.headingLevel(7) == 5, "All six Pretty Text title styles are present in the manuscript");
     audit.capture("generic-manuscript", &window);
+    auditNavigationHint(audit, window, "genresSearch", "titles-hint");
+    if (audit.wantsView("title-spacing-hint")) {
+        window.editor()->jumpTo(window.editor()->document()->findBlockByNumber(1).position(), false);
+        audit.capture("title-spacing-hint", window.editor()->viewport());
+    }
     key(window.editor(), Qt::Key_I, Qt::ControlModifier | Qt::ShiftModifier);
     auto *stats = visible<QDialog>(window, "statisticsDialog");
     audit.capture("generic-statistics", stats);
@@ -705,6 +749,10 @@ void auditWindows(GuiAudit &audit, MainWindow &window)
     inspect({"document-menu", "document-menu-edit", "document-menu-navigate", "document-menu-view", "document-menu-window", "macos-menu-bar"},
             [&] { auditMenus(audit, window); });
     inspect({"search-and-replace", "search-modes", "recent-searches"}, [&] { auditSearch(audit, window); });
+    inspect({"history-hint", "genres-hint"}, [&] {
+        auditNavigationHint(audit, window, "historySearch", "history-hint");
+        auditNavigationHint(audit, window, "genresSearch", "genres-hint");
+    });
     inspect({"settings-writing", "settings-terms", "settings-title-spacing", "underline-color"}, [&] { auditSettings(audit, window); });
     inspect({"keyboard-shortcuts", "about", "license", "full-crumb-title", "statistics", "arrange-panels"},
             [&] { auditInformation(audit, window); });
@@ -713,7 +761,7 @@ void auditWindows(GuiAudit &audit, MainWindow &window)
     for (const QString &name : {QStringLiteral("characters"), QStringLiteral("recurring")})
     {
         QStringList views{name + "-menu", name + "-add", name + "-edit", name + "-delete"};
-        if (name == "characters") views << "occurrences";
+        if (name == "characters") views << "occurrences" << "occurrences-hint";
         inspect(views, [&] { auditSynonyms(audit, window, name); });
     }
     inspect({"spelling", "dictionary", "editor-context-menu", "spelling-menu"}, [&] { auditSpelling(audit, window); });
@@ -723,6 +771,7 @@ void auditWindows(GuiAudit &audit, MainWindow &window)
     inspect({"file-open", "file-save-as"}, [&] { auditFiles(audit, window); });
     inspect({"characters-reload", "recurring-reload", "dictionary-reload", "bookmark-reload"},
             [&] { auditReloadWarnings(audit, window); });
-    inspect({"generic-manuscript", "generic-statistics", "manuscript-notice"}, [&] { auditGeneric(audit, window); });
+    inspect({"generic-manuscript", "generic-statistics", "manuscript-notice", "title-spacing-hint", "titles-hint"},
+            [&] { auditGeneric(audit, window); });
     inspect({"unsaved-changes"}, [&] { auditUnsaved(audit, window); });
 }

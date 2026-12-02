@@ -6,17 +6,22 @@
 #include <QApplication>
 #include <QDialogButtonBox>
 #include <QHeaderView>
+#include <QHelpEvent>
 #include <QKeyEvent>
 #include <QLabel>
+#include <QMouseEvent>
 #include <QPushButton>
 #include <QPainter>
 #include <QStyledItemDelegate>
 #include <QElapsedTimer>
 #include <QScreen>
+#include <QScrollBar>
 #include <QTableView>
 #include <QTextBlock>
 #include <QTextDocument>
+#include <QTextEdit>
 #include <QTextLayout>
+#include <QToolTip>
 #include <QVBoxLayout>
 #include <algorithm>
 #include <vector>
@@ -120,6 +125,7 @@ public:
         if (role == Qt::UserRole) return block.position() + hit.start;
         if (role == Qt::UserRole + 1) return block.position() + hit.end;
         if (role != Qt::DisplayRole && role != Qt::ToolTipRole && role != passageMatchRole) return {};
+        if (role == Qt::ToolTipRole) return passageHint(block);
         if (index.column() == 0) return hit.line + 1;
         const auto text = ManuscriptText::blockText(block);
         if (index.column() == 1) return text.mid(hit.start, hit.end - hit.start);
@@ -171,13 +177,33 @@ public:
         }
     }
 private:
+    QString passageHint(const QTextBlock &block) const
+    {
+        const QString text = ManuscriptText::blockText(block);
+        const int line = block.blockNumber();
+        auto it = std::lower_bound(rows_.begin(), rows_.end(), line,
+            [](const Occurrence &entry, int number) { return entry.line < number; });
+        QString html = QStringLiteral("<span style=\"white-space: pre-wrap\">");
+        int copied = 0;
+        // The index already contains every alias of this group, including
+        // intersecting matches. Emit each manuscript character exactly once.
+        for (; it != rows_.end() && it->line == line; ++it) {
+            if (it->end <= copied) continue;
+            if (it->start > copied) html += text.mid(copied, it->start - copied).toHtmlEscaped();
+            const int start = std::max(copied, it->start);
+            html += QStringLiteral("<b>") + text.mid(start, it->end - start).toHtmlEscaped() + QStringLiteral("</b>");
+            copied = it->end;
+        }
+        return html + text.mid(copied).toHtmlEscaped() + QStringLiteral("</span>");
+    }
+
     QPointer<QTextDocument> document_;
     std::vector<Occurrence> rows_;
 };
 
 SynonymResults::SynonymResults(QTextDocument *document, SynonymMatcher *matcher, QWidget *parent)
     : QDialog(parent), document_(document), matcher_(matcher), model_(new SynonymMatchModel(document, this)),
-      view_(new QTableView(this)), status_(new QLabel(this)), lineCount_(document->blockCount())
+      view_(new QTableView(this)), hint_(new QTextEdit(this)), status_(new QLabel(this)), lineCount_(document->blockCount())
 {
     setObjectName(QStringLiteral("synonymOccurrences"));
     setModal(false);
@@ -200,6 +226,30 @@ SynonymResults::SynonymResults(QTextDocument *document, SynonymMatcher *matcher,
     view_->setColumnWidth(0, 65);
     view_->setColumnWidth(1, 150);
     view_->installEventFilter(this);
+    view_->viewport()->installEventFilter(this);
+    view_->setMouseTracking(true);
+    hint_->setWindowFlags(Qt::ToolTip | Qt::WindowDoesNotAcceptFocus);
+    hint_->setAttribute(Qt::WA_ShowWithoutActivating);
+    hint_->setFocusPolicy(Qt::NoFocus);
+    hint_->setObjectName(QStringLiteral("occurrenceHint"));
+    hint_->setAccessibleName(tr("Full occurrence paragraph"));
+    hint_->setReadOnly(true);
+    hint_->setTextInteractionFlags(Qt::NoTextInteraction);
+    hint_->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    hint_->setWordWrapMode(QTextOption::WrapAtWordBoundaryOrAnywhere);
+    hint_->installEventFilter(this);
+    leaveHint_.setSingleShot(true);
+    leaveHint_.setInterval(180);
+    connect(&leaveHint_, &QTimer::timeout, this, [this] {
+        const auto pointer = QCursor::pos();
+        const auto local = view_->viewport()->mapFromGlobal(pointer);
+        const bool sameRow = view_->viewport()->rect().contains(local) && view_->indexAt(local).row() == hintRow_.row();
+        if (!sameRow && !hint_->geometry().contains(pointer)) hint_->hide();
+    });
+    connect(view_->verticalScrollBar(), &QScrollBar::valueChanged, hint_, &QWidget::hide);
+    connect(model_, &QAbstractItemModel::dataChanged, hint_, &QWidget::hide);
+    connect(model_, &QAbstractItemModel::modelAboutToBeReset, hint_, &QWidget::hide);
+    connect(model_, &QAbstractItemModel::rowsAboutToBeRemoved, hint_, &QWidget::hide);
     layout->addWidget(view_, 1);
     auto *buttons = new QDialogButtonBox(QDialogButtonBox::Close, this);
     go_ = buttons->addButton(QStringLiteral("&Go to"), QDialogButtonBox::ActionRole);
@@ -268,6 +318,7 @@ void SynonymResults::reset()
 void SynonymResults::hideEvent(QHideEvent *event)
 {
     timer_.stop();
+    hint_->hide();
     QDialog::hideEvent(event);
 }
 
@@ -340,9 +391,58 @@ void SynonymResults::activate(int row)
     jumpToMatch(start, end);
 }
 
+void SynonymResults::showPassageHint(const QModelIndex &index, const QPoint &pointer)
+{
+    if (!index.isValid()) { hint_->hide(); return; }
+    const auto row = index.siblingAtColumn(0);
+    if (hint_->isVisible() && hintRow_ == row) return;
+    hintRow_ = row;
+    leaveHint_.stop();
+    auto colors = view_->palette();
+    colors.setColor(QPalette::Base, colors.color(QPalette::ToolTipBase));
+    colors.setColor(QPalette::Text, colors.color(QPalette::ToolTipText));
+    hint_->setPalette(colors);
+    hint_->setFont(QToolTip::font());
+    auto *screen = QGuiApplication::screenAt(pointer);
+    const QRect area = (screen ? screen : view_->screen())->availableGeometry();
+    const int frame = 2 * hint_->frameWidth();
+    const int width = qBound(1, hint_->fontMetrics().averageCharWidth() * 70 + frame
+                               + qCeil(2 * hint_->document()->documentMargin()), qMax(1, area.width() - 8));
+    // Measure against the destination width. A hidden QTextEdit otherwise
+    // lays out the new text at the width of its previous (or initial) viewport.
+    hint_->setLineWrapMode(QTextEdit::FixedPixelWidth);
+    hint_->setLineWrapColumnOrWidth(qMax(1, width - frame));
+    hint_->setHtml(row.data(Qt::ToolTipRole).toString());
+    const int fitted = qMin(width, qCeil(hint_->document()->idealWidth()) + frame + 1);
+    const int height = qMin(qMax(1, area.height() * 3 / 4), qCeil(hint_->document()->size().height()) + frame + 1);
+    hint_->resize(fitted, height);
+    hint_->setLineWrapMode(QTextEdit::WidgetWidth);
+    const int y = pointer.y() + 16 + height <= area.bottom() ? pointer.y() + 16 : pointer.y() - height - 4;
+    hint_->move(qBound(area.left(), pointer.x() + 4, area.right() - fitted + 1),
+                qBound(area.top(), y, area.bottom() - height + 1));
+    hint_->show();
+    hint_->verticalScrollBar()->setValue(0);
+}
+
 bool SynonymResults::eventFilter(QObject *object, QEvent *event)
 {
+    if (object == view_->viewport()) {
+        if (event->type() == QEvent::ToolTip) {
+            const auto *help = static_cast<QHelpEvent *>(event);
+            showPassageHint(view_->indexAt(help->pos()), help->globalPos());
+            return true;
+        }
+        if (event->type() == QEvent::MouseMove && hint_->isVisible() && !leaveHint_.isActive()
+            && view_->indexAt(static_cast<QMouseEvent *>(event)->position().toPoint()).row() != hintRow_.row())
+            leaveHint_.start();
+        if (event->type() == QEvent::MouseButtonPress) hint_->hide();
+    }
+    if ((object == view_->viewport() || object == hint_) && event->type() == QEvent::Leave && hint_->isVisible()) {
+        // Let the pointer cross the gap to scroll a paragraph taller than the screen.
+        leaveHint_.start();
+    }
     if (object == view_ && event->type() == QEvent::KeyPress) {
+        hint_->hide();
         const auto *key = static_cast<QKeyEvent *>(event);
         if ((key->key() == Qt::Key_Return || key->key() == Qt::Key_Enter) &&
             (key->modifiers() & ~Qt::KeypadModifier) == Qt::NoModifier) {

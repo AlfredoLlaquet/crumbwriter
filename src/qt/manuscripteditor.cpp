@@ -235,7 +235,10 @@ public:
         const QColor next = EditorColors::warning(editor_->palette().base().color());
         if (next == warningInk_) return;
         warningInk_ = next;
-        if (model_.isGeneric()) return;
+        if (model_.isGeneric()) {
+            if (!editor_->showManuscriptMarkup()) rehighlight();
+            return;
+        }
         for (int line = 0; line < document()->blockCount(); ++line) {
             if (!model_.record(line).warnings.isEmpty()) pending_.insert(line);
         }
@@ -258,6 +261,7 @@ public:
         if (side >= 0) {
             style.clearProperty(QTextFormat::FontPixelSize);
             style.setFontPointSize(qMax(1, editor_->titleSpacing().height[side]));
+            style.setForeground(warningInk_);
         }
         return style;
     }

@@ -221,6 +221,78 @@ void testNativeRows(ManuscriptEditor& editor)
     QApplication::setCursorFlashTime(flash);
 }
 
+void testSpacingInk(ManuscriptEditor &editor)
+{
+    const auto savedPaper = editor.palette();
+    const auto source = QStringLiteral("Above\n━ First\n\n— Second\nBelow\nOrdinary");
+    auto block = [&](int row) { return editor.document()->findBlockByNumber(row); };
+    auto formatAt = [&](int row, int column) {
+        for (const auto &range : block(row).layout()->formats())
+            if (column >= range.start && column < range.start + range.length) return range.format;
+        return QTextCharFormat();
+    };
+    auto hasHintInk = [&] {
+        QApplication::processEvents();
+        const QImage view = editor.viewport()->grab().toImage();
+        const auto scale = view.devicePixelRatio();
+        const QRect caret = editor.cursorRect();
+        const QColor hint = EditorColors::titleSpacingHint(editor.paperAtCaret());
+        for (int y = qMax(0, qFloor(caret.top() * scale)); y < qMin(view.height(), qCeil((caret.bottom()+1) * scale)); ++y)
+            for (int x = qCeil((caret.right()+2) * scale); x < qMin(view.width(), qCeil((caret.right()+350) * scale)); ++x) {
+                const QColor pixel = view.pixelColor(x, y);
+                if (qAbs(pixel.red()-hint.red()) + qAbs(pixel.green()-hint.green()) + qAbs(pixel.blue()-hint.blue()) < 12)
+                    return true;
+            }
+        return false;
+    };
+    TitleSpacing spacing;
+    spacing.height[TitleSpacing::BlankBefore] = 15;
+    spacing.height[TitleSpacing::BlankAfter] = 11;
+    editor.setTitleSpacing(spacing);
+    editor.loadText(source);
+    for (bool dark : {false, true}) {
+        editor.setPaperPalette(EditorColors::explicitTheme(savedPaper, dark));
+        editor.jumpTo(block(2).position(), false);
+        CHECK(hasHintInk());
+        CHECK(editor.manuscriptText() == source);
+        const auto red = EditorColors::warning(editor.palette().base().color());
+        CHECK(formatAt(0, 0).foreground().color() == red);
+        CHECK(formatAt(4, 0).foreground().color() == red);
+        CHECK(formatAt(5, 0).foreground().color() != red);
+        CHECK(formatAt(1, 2).foreground().color() != red);
+        QInputMethodEvent preedit(QStringLiteral("X"), {});
+        QApplication::sendEvent(&editor, &preedit);
+        CHECK(!hasHintInk() && editor.manuscriptText() == source);
+        QInputMethodEvent cancel;
+        QApplication::sendEvent(&editor, &cancel);
+        CHECK(hasHintInk());
+        editor.insertLiteral(QStringLiteral("«ink»"));
+        // Literal guillemets are reserved in writing mode. No content was added.
+        CHECK(hasHintInk() && editor.manuscriptText() == source);
+        editor.insertLiteral(QStringLiteral("ink"));
+        CHECK(!hasHintInk());
+        CHECK(formatAt(2, 0).foreground().color() == red && formatAt(2, 0).fontPointSize() == 15);
+        editor.jumpTo(block(5).position(), false);
+        CHECK(formatAt(2, 0).foreground().color() == red);
+        editor.undo();
+        editor.jumpTo(block(2).position(), false);
+        CHECK(hasHintInk() && editor.manuscriptText() == source);
+        editor.setShowManuscriptMarkup(true);
+        CHECK(!hasHintInk() && formatAt(0, 0).foreground().color() != red);
+        editor.setShowManuscriptMarkup(false);
+    }
+    spacing.enabled[TitleSpacing::BlankBefore] = false;
+    editor.setTitleSpacing(spacing);
+    editor.jumpTo(block(2).position(), false);
+    CHECK(hasHintInk() && editor.titleSpacingSide(block(2)) == TitleSpacing::BlankAfter);
+    spacing.enabled[TitleSpacing::BlankAfter] = false;
+    spacing.enabled[TitleSpacing::MarginBefore] = true;
+    editor.setTitleSpacing(spacing);
+    CHECK(!hasHintInk() && formatAt(4, 0).foreground().style() == Qt::NoBrush);
+    editor.setPaperPalette(savedPaper);
+    editor.setTitleSpacing({});
+}
+
 void testRuleBand(ManuscriptEditor& editor)
 {
     const auto originalPalette = editor.palette();
@@ -459,6 +531,7 @@ int main(int argc, char** argv)
     QApplication::processEvents();
     testAppearance(editor);
     testNativeRows(editor);
+    testSpacingInk(editor);
     testRuleBand(editor);
     testSettings(editor, directory);
     testMigration(directory);

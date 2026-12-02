@@ -30,6 +30,15 @@
 namespace {
 constexpr int CanAppendGenreRole = Qt::UserRole + 2;
 
+QString navigationHint(const QString &search, QStringList actions)
+{
+    actions.prepend(QObject::tr("<b>↑ / ↓</b> — Move between matches"));
+    actions.prepend(search);
+    actions.append(QObject::tr("<b>Esc</b> — Return to the manuscript"));
+    actions.append(QObject::tr("<b>F9</b> — Show or hide the navigation panel"));
+    return QStringLiteral("<qt><p style=\"white-space: pre\">%1</p></qt>").arg(actions.join(QStringLiteral("<br>")));
+}
+
 // The default information panel fits its text. A saved manual height takes
 // precedence, including when a manuscript switches between writing modes.
 class InformationPanel final : public QWidget {
@@ -249,9 +258,10 @@ NavigationPanel::NavigationPanel(ManuscriptEditor *editor, QSettings *settings, 
             search->activateRow = [this](bool) { return openVisit(); };
             search->setPlaceholderText(tr("Search visit history"));
             search->setAccessibleName(search->placeholderText());
-            search->setToolTip(tr("Search visit history (Ctrl+Shift+3). Up and Down move between matches. Enter returns to the passage."));
-            heading->setToolTip(tr("Ctrl+Shift+3 searches Visit History. Up and Down choose a match. "
-                                   "Enter or Ctrl+Enter returns to the passage. Escape returns to the manuscript. F9 shows or hides navigation."));
+            const auto hint = navigationHint(tr("<b>Ctrl+Shift+3</b> — Search visit history"),
+                {tr("<b>Enter or Ctrl+Enter</b> — Go to the selected passage")});
+            heading->setToolTip(hint);
+            search->setToolTip(hint);
         }
         search->showEntryMenu = [this, tree, search, genres](const QPoint &position) {
             auto *menu = new QMenu(tree);
@@ -326,12 +336,18 @@ void NavigationPanel::updateMode()
     visits_->headerItem()->setText(0, generic ? tr("Paragraph") : tr("Title"));
     genresSearch_->setPlaceholderText(generic ? tr("Search titles") : tr("Search genres"));
     genresSearch_->setAccessibleName(genresSearch_->placeholderText());
-    genresSearch_->setToolTip(generic ?
-        tr("Search titles (Ctrl+Shift+4). Up and Down move between matches. Enter goes to the title.") :
-        tr("Search genres (Ctrl+Shift+4). Up and Down move between matches. Enter adds the next crumb. Ctrl+Enter finds all genre occurrences."));
-    genreHeading_->setToolTip(genresSearch_->toolTip() + (generic ? tr(" Ctrl+Enter also goes to the title.")
-        : tr(" F6 and Shift+F6 visit the previous and next mention of a genre at the caret."))
-        + tr(" Shift+F7 changes the order. Escape returns to the manuscript. F9 shows or hides navigation."));
+    const auto hint = generic
+        ? navigationHint(tr("<b>Ctrl+Shift+4</b> — Search titles"),
+            {tr("<b>Enter or Ctrl+Enter</b> — Go to the selected title"),
+             tr("<b>Shift+F7</b> — Change the title order")})
+        : navigationHint(tr("<b>Ctrl+Shift+4</b> — Search genres"),
+            {tr("<b>Enter</b> — Add the next crumb in the selected genre"),
+             tr("<b>Ctrl+Enter</b> — Find all mentions of the selected genre"),
+             tr("<b>F6</b> — Go to the previous mention of the genre at the caret"),
+             tr("<b>Shift+F6</b> — Go to the next mention of the genre at the caret"),
+             tr("<b>Shift+F7</b> — Change the genre order")});
+    genreHeading_->setToolTip(hint);
+    genresSearch_->setToolTip(hint);
     genreOrder_->setProperty("layoutDefaultOrder", generic);
     const QSignalBlocker blocked(genreOrder_);
     genreOrder_->setChecked(settings_->value(orderPreference(generic), generic).toBool());

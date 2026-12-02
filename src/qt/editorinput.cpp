@@ -1,4 +1,5 @@
 #include "manuscripteditor.h"
+#include "editorcolors.h"
 #include "manuscriptlinks.h"
 #include "textkeys.h"
 #include "committedpunctuation.h"
@@ -711,6 +712,8 @@ void ManuscriptEditor::showPreedit(QInputMethodEvent *event)
     // method's own candidate styling.
     QTextCharFormat writing;
     writing.setFont(inputMethodQuery(Qt::ImFont).value<QFont>());
+    if (titleSpacingSide(textCursor().block()) >= 0)
+        writing.setForeground(EditorColors::warning(palette().base().color()));
     auto attributes = event->attributes();
     QVector<std::pair<int, int>> spans;
     const int length = int(draft.size());

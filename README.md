@@ -49,10 +49,10 @@ Choose the Crumb Writer **4.0** download for your system. The release page also 
 | Windows 10 version 1903 or later and Windows 11, x64 | Windows Server 2025 (x64) and Windows 11 on Arm (x64 emulation) | [CrumbWriter-4.0-Windows-x64-Setup.exe](https://github.com/AlfredoLlaquet/crumbwriter/releases/download/v4.0/CrumbWriter-4.0-Windows-x64-Setup.exe) |
 | macOS 15 or later, Apple silicon and Intel | macOS 15 on both CPU architectures | [CrumbWriter-4.0-macOS-Universal.dmg](https://github.com/AlfredoLlaquet/crumbwriter/releases/download/v4.0/CrumbWriter-4.0-macOS-Universal.dmg) |
 
-**FreeBSD 15 development build.** The 4.1 test package for amd64 was built and tested on FreeBSD 15.1. Sign in to GitHub, download the ZIP, and extract the `.pkg` file. From the directory containing that file, run the command below as root. The same command upgrades an existing 4.0 installation. [Download the 4.1 package (ZIP)](https://github.com/AlfredoLlaquet/crumbwriter/actions/runs/46906384341/artifacts/15620950114) · [Build and test results](https://github.com/AlfredoLlaquet/crumbwriter/actions/runs/46906384341)
+**FreeBSD 15 development build.** The 4.1.1 test package for amd64 is built on FreeBSD 15.1. Sign in to GitHub and open the development build for 4.1.1. Under **Artifacts**, download **freebsd15-installer** and extract the `.pkg` file from the ZIP. From its directory, run the command below as root to install or upgrade. [Development builds](https://github.com/AlfredoLlaquet/crumbwriter/actions/workflows/check.yml?query=branch%3Adevelopment)
 
 ~~~sh
-pkg install ./crumbwriter-4.1-FreeBSD-15-amd64.pkg
+pkg install ./crumbwriter-4.1.1-FreeBSD-15-amd64.pkg
 ~~~
 
 ### Install and update on FreeBSD
@@ -251,6 +251,8 @@ Use **Up** and **Down** to enter the neighboring lines. With **Insert blank line
 
 The configured size belongs to the regular line immediately on the enabled side of a title. Its text, blank row, and caret all use that size. Typing in the line leaves its size alone. Changing a title to Regular Text keeps the surrounding lines. Their type returns to the regular size unless another adjacent title supplies a size. Choosing a title again applies the same insertion rules. Changing from one title level to another, reopening the manuscript, or switching views keeps the lines you already have.
 
+In the writing view, text on a title-spacing line appears in red at that line’s configured size. If the caret is on an empty spacing line, a light-red hint reads “Leave this line blank for title spacing.” Typing replaces the hint with your words. Deleting the last character brings the hint back while the caret is there. Moving the caret away leaves an empty line. The hint and the red ink belong to the editor display. **Show Pretty Text** shows exactly what you wrote.
+
 When titles touch, each keeps its own title size. With one regular line between two titles, the lower title’s **before** size takes precedence when enabled. Otherwise the upper title’s **after** size applies when enabled. With two or more intervening lines, each title sizes only its immediate neighbor on an enabled side. With both switches off, all intervening regular lines use the ordinary text size. These rules apply equally to empty lines and lines containing words.
 
 A visual margin adds space to the title itself. It has no caret position. Both kinds of spacing can be used together. Changing a switch or height redraws existing lines and titles while preserving the number of paragraphs in the file.
@@ -376,7 +378,7 @@ Consecutive typing forms one undo step, including spaces, pauses, automatic punc
 
 Undo immediately after **Ctrl+N** returns the cursor, selection, and view to where they were before you added the new crumb or paragraph. Redo takes you back to the new writing position.
 
-Hover over **Characters**, **Recurring**, **Visit History**, **Genres**, or **Titles** to see the shortcuts for the list. For example, **Ctrl+Shift+R** adds selected text to Recurring and **Ctrl+Shift+2** searches it.
+Hover over **Characters**, **Recurring**, **Visit History**, **Genres**, or **Titles** to see the shortcuts for the list. The Visit history, Genres, and Titles hints place each action on its own line, with its shortcut in bold. For example, **Ctrl+Shift+R** adds selected text to Recurring and **Ctrl+Shift+2** searches it.
 
 **Visit History** shows crumb titles or the opening words of paragraphs. An empty crumb title appears as *Untitled*. Choose an entry to return to the cursor position you last used there.
 
@@ -451,7 +453,7 @@ When just one name fits what you’ve typed, the suggested ending appears in the
 
 Put the cursor on or immediately after a name. **F6** finds the previous mention under any name in the same entry. **Shift+F6** finds the next. When a name belongs to several entries, you can choose which one to follow. **Ctrl+Shift+J** or **Ctrl+click** follows a numbered reference such as `Cranolo 200` in Crumb mode, or goes to the previous mention of a name in either mode. **Ctrl+Shift+click** goes forward. On a Mac, **Command+click** and **Command+Shift+click** also work. Jumps stop at the first or last mention. **Alt+Left** or **F2** returns you to where you were writing, even if you clicked a word several lines away. **Alt+Right** or **Shift+F2** moves forward again.
 
-Names match regardless of capitalization or the use of curly or straight apostrophes. A longer name covers a shorter name inside the same mention. If you’ve listed both `Inspector Goose` and `Goose`, “Inspector Goose saluted a goose” has two matches. The results, underlines, and navigation all follow this rule. Each result shows the matched text in bold in its surrounding passage. In Crumb mode you can follow or find a genre such as *Night Audit* anywhere it appears. Genres use the underline setting for **Recurring** and stay out of autocomplete.
+Names match regardless of capitalization or the use of curly or straight apostrophes. A longer name covers a shorter name inside the same mention. If you’ve listed both `Inspector Goose` and `Goose`, “Inspector Goose saluted a goose” has two matches. The results, underlines, and navigation all follow this rule. Each result shows the matched text in bold in its surrounding passage. Hover over any column in an **Occurrences** row to read its whole paragraph or crumb. The hint wraps to about 70 characters per line and bolds every match for the selected term, including its other names. For a very long paragraph, move the pointer into the hint and scroll to read the rest. In Crumb mode you can follow or find a genre such as *Night Audit* anywhere it appears. Genres use the underline setting for **Recurring** and stay out of autocomplete.
 
 American English spell check uses the Hunspell en_US dictionary and is on by default. Press **Ctrl+.** on a misspelled word, select a suggestion with the arrow keys and press **Enter** to replace that occurrence, or **Escape** to leave it alone. In Generic mode it checks all ordinary prose, even a line that looks like a numbered crumb header. Press **F8** to review a possible mistake. Choose a suggestion, replace one or all occurrences, ignore the word once or throughout the document, or add it to the dictionary. **Ctrl+Shift+D** opens **Manuscript Dictionary** for the current document. Its `.dictionary` companion file holds one word per line, and capitalization doesn’t affect matching.
 

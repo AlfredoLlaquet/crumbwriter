@@ -141,6 +141,9 @@ jobs:
   freebsd-install:
     name: Install, upgrade and remove on clean FreeBSD ${{ matrix.release }}
     needs: [targets, freebsd]
+    permissions:
+      contents: read
+      actions: read
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     strategy:
@@ -160,18 +163,39 @@ jobs:
         with:
           name: freebsd${{ matrix.major }}-upgrade-fixture
           path: packages
-      - name: Fetch the published FreeBSD 15 package for the upgrade test
+      - name: Fetch the published and preceding FreeBSD 15 packages for upgrade tests
         if: needs.targets.outputs.full == 'false'
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-        run: gh release download --pattern '*-FreeBSD-15-amd64.pkg' --output packages/UpgradeFixture.pkg
+        run: |
+          gh release download --pattern '*-FreeBSD-15-amd64.pkg' --output packages/UpgradeFixture.pkg
+          previous=$(gh api --method GET "repos/$GH_REPO/actions/artifacts" -f name=freebsd15-installer -F per_page=100 \
+            --jq "first(.artifacts[] | select(.expired == false and .workflow_run.head_branch == \"development\" and .workflow_run.id < $GITHUB_RUN_ID) | .id) // empty")
+          if [ -n "$previous" ]; then
+            gh api "repos/$GH_REPO/actions/artifacts/$previous/zip" > "$RUNNER_TEMP/preceding-freebsd.zip"
+            mkdir -p preceding
+            unzip -p "$RUNNER_TEMP/preceding-freebsd.zip" '*-FreeBSD-15-amd64.pkg' > preceding/UpgradeFixture.pkg
+          fi
       - uses: vmactions/freebsd-vm@811efaaac0668df8bfb8308c3ec997b5ab50037b # v1.6.0
         with:
           release: ${{ matrix.release }}
           copyback: false
           prepare: pkg install -y xorg-vfbserver dejavu
-          run: sh packaging/unix/test-install.sh packages
+          run: |
+            set -eu
+            sh packaging/unix/test-install.sh packages
+            if [ -f preceding/UpgradeFixture.pkg ]; then
+              set -- packages/crumbwriter-*-FreeBSD-15-amd64.pkg
+              previous=$(pkg query -F preceding/UpgradeFixture.pkg '%v')
+              current=$(pkg query -F "$1" '%v')
+              if [ "$(pkg version -t "$previous" "$current")" = '<' ] && \
+                 [ "$previous" != "$(pkg query -F packages/UpgradeFixture.pkg '%v')" ]; then
+                echo "Testing the FreeBSD development upgrade from $previous to $current"
+                cp "$1" preceding/
+                sh packaging/unix/test-install.sh preceding
+              fi
+            fi
 
   linux:
     needs: targets
