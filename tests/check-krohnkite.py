@@ -126,7 +126,7 @@ def session(app, run):
             first, second = run/'Alpha.txt', run/'Beta.txt'
             middle = 'Crumb 2: Middle: Copy this crumb.'
             original = f'Book//Crumb 1: First: An editor window.\n{middle}\nCrumb 3: Last: The end.\n'
-            first.write_text(original.replace(middle, 'Crumb 2:\tMiddle: Copy \t this crumb.  '))
+            first.write_text(original)
             second_text = 'Another editor window.'
             second.write_text(second_text + '\n')
             Path(str(second) + '.characters').write_text(
@@ -218,7 +218,8 @@ def session(app, run):
             output('xdotool', 'type', '--clearmodifiers', 'qCoPy')
             key(alpha, 'Return')
             key(alpha, 'ctrl+c')
-            assert clipboard_bytes() == b'Crumb 2: Middle: Copy'
+            copied = clipboard_bytes()
+            assert copied == b'Crumb 2: Middle: Copy', repr(copied)
             key(alpha, 'Escape')
             key(alpha, 'ctrl+Prior')
             key(alpha, 'ctrl+Down')
@@ -330,7 +331,7 @@ def session(app, run):
             output('xdotool', 'key', '--clearmodifiers', '1')
             key(beta, 'ctrl+s')
             wait_for('physical style shortcut saves a marker without inserting its digit',
-                     lambda: second.read_text() == expected + 'A heading.\n==========\n')
+                     lambda: second.read_text() == expected + '\n— A heading.\n\n')
             print('The Style and Merriam-Webster shortcuts consumed their second key.', flush=True)
             key(beta, 'alt+w')
             clients.remove(beta)
@@ -381,7 +382,7 @@ def check_live_resize(app, run, launch, screen):
         wait_for('retiling to full window width', lambda: rectangle(writer)[2] == wide[2])
         assert typing.wait(timeout=8) == 0
     output('xdotool', 'key', '--clearmodifiers', 'ctrl+s')
-    expected = (manuscript + text + '\n').encode()
+    expected = (manuscript + text + '\n\n').encode()
     wait_for('typing saved at last crumb', lambda: path.read_bytes() == expected)
     print(f'Krohnkite resized a 3,371-crumb manuscript from {narrow[2]} to {wide[2]} pixels '
           'during typing. All input reached the final body.', flush=True)

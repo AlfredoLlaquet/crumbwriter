@@ -18,12 +18,15 @@ def check(app, run):
         folder.mkdir(mode=0o700)
         env["XDG_" + name.upper() + ("_DIR" if name == "runtime" else "_HOME")] = str(folder)
 
+    preferences = run / "config" / "crumbwriter" / "settings.ini"
+    preferences.parent.mkdir()
+    preferences.write_text("[editor]\nsave-delay=1\n", encoding="utf-8")
     manuscript = run / "Typing.txt"
     notes = run / "Reading notes.txt"
     notes.write_text("A second manuscript in the same Wayland window.\n", encoding="utf-8")
     first = "Notes//Crumb 1: First: Original.\n"
     second = "Crumb 2: Second:"
-    manuscript.write_bytes((first + second).encode())
+    manuscript.write_bytes((first + second + "\n").encode())
     compositor_log = run / "weston.log"
     client_log = run / "client.log"
     processes = []
@@ -57,8 +60,9 @@ def check(app, run):
             return titles[-1][0]
         return None
 
-    def save_and_check(expected):
-        expected += "\n"
+    def save_and_check(expected, terminal=True):
+        if terminal:
+            expected += "\n"
         keyboard("key", "--clearmodifiers", "ctrl+s")
         wait_for(f"saved UTF-8 bytes {expected!r}", lambda: manuscript.read_bytes() == expected.encode("utf-8"))
         wait_for("the window to acknowledge the completed save", lambda: active_toplevel(manuscript))
@@ -105,9 +109,11 @@ def check(app, run):
         keyboard("key", "--clearmodifiers", "ctrl+Next")
         keyboard("type", "--clearmodifiers", "--delay", "14", "  I'd say  \"Pepe,\" new--s ... next.  ")
         typed = " I’d say “Pepe,” new—s … next."
-        wait_for("live save without trailing spaces",
-                 lambda: manuscript.read_bytes() == (first + second + typed + "\n").encode())
+        pending = "  I’d say  “Pepe,” new—s … next.  "
+        wait_for("live save preserves the spaces being edited",
+                 lambda: manuscript.read_bytes() == (first + second + pending + "\n").encode())
         keyboard("type", "--clearmodifiers", "Another word.")
+        keyboard("key", "--clearmodifiers", "--delay", "60", "ctrl+Prior", "ctrl+Next")
         typed += " Another word."
         save_and_check(first + second + typed)
         print("Wayland typing converted punctuation and kept one word separator across live save.", flush=True)
@@ -116,11 +122,11 @@ def check(app, run):
         save_and_check(first + second + typed + " fox")
         keyboard("key", "--clearmodifiers", "--repeat", "3", "--delay", "60", "BackSpace")
         wait_for("live save after erasing the last word",
-                 lambda: manuscript.read_bytes() == (first + second + typed + "\n").encode())
+                 lambda: manuscript.read_bytes() == (first + second + typed + " \n").encode())
         keyboard("type", "--clearmodifiers", "panda")
         save_and_check(first + second + typed + " panda")
         keyboard("key", "--clearmodifiers", "--delay", "60", "Left", "Left", "ctrl+w")
-        save_and_check(first + second + typed)
+        save_and_check(first + second + typed + " ")
         print("Wayland backspacing preserved the separator across autosave; Ctrl+W deleted the whole word.", flush=True)
 
         # Cross a crumb boundary both ways: first title, first body, second title.
@@ -141,31 +147,35 @@ def check(app, run):
 
         keyboard("key", "--clearmodifiers", "--delay", "60", "ctrl+Next", "Down", "Down", "ctrl+Return")
         keyboard("type", "--clearmodifiers", "V")
-        save_and_check(verified + "\n\nV")
+        save_and_check(verified + "\n\nV", terminal=False)
         keyboard("key", "--clearmodifiers", "ctrl+z")
         save_and_check(verified)
         print("Wayland virtual typing materialized two newlines and one undo restored the original bytes.", flush=True)
 
         keyboard("key", "--clearmodifiers", "ctrl+a")
-        for row, text in enumerate(("Tide Tables", "", "The Moon", "-", "A goose counted.", "The moon waited.")):
-            if row:
+        paragraphs = ["Tide Tables", "The Moon", "A goose counted.", "The moon waited."]
+        for i, paragraph in enumerate(paragraphs):
+            if i:
                 keyboard("key", "--clearmodifiers", "Return")
-            if text:
-                keyboard("type", "--clearmodifiers", text)
-        prose = "Tide Tables\n\nThe Moon\n--------\nA goose counted.\nThe moon waited."
-        save_and_check(prose)
+            keyboard("type", "--clearmodifiers", paragraph)
+        save_and_check("\n".join(paragraphs), terminal=False)
+        keyboard("key", "--clearmodifiers", "--delay", "80", "ctrl+Prior", "Down", "Home", "ctrl+shift+k", "1")
+        prose = "Tide Tables\n\n— The Moon\n\nA goose counted.\nThe moon waited."
+        save_and_check(prose, terminal=False)
         keyboard("key", "--clearmodifiers", "ctrl+shift+4")
         keyboard("type", "--clearmodifiers", "moon")
-        keyboard("key", "--clearmodifiers", "Return", "ctrl+space")
-        keyboard("type", "--clearmodifiers", "j")  # The next visible paragraph follows the folded heading.
-        keyboard("key", "--clearmodifiers", "Return")
-        keyboard("type", "--clearmodifiers", "Lunar ")
-        revised = prose.replace("The Moon\n--------\n", "Lunar ")
-        save_and_check(revised)
+        keyboard("key", "--clearmodifiers", "--delay", "80", "Return", "End")
+        keyboard("type", "--clearmodifiers", " tonight")
+        prose = prose.replace("— The Moon", "— The Moon tonight")
+        save_and_check(prose, terminal=False)
         keyboard("key", "--clearmodifiers", "--delay", "80", "ctrl+shift+k", "2")
-        heading = "Lunar A goose counted."
-        save_and_check(revised.replace(heading, heading + "\n" + "-" * len(heading)))
-        print("Generic mode navigated to a chapter by keyboard and accepted a two-paragraph movement.", flush=True)
+        prose = prose.replace("— The Moon", "– – The Moon")
+        save_and_check(prose, terminal=False)
+        keyboard("key", "--clearmodifiers", "--delay", "80", "ctrl+shift+F9", "ctrl+Home", "Delete")
+        save_and_check(prose[1:], terminal=False)
+        keyboard("key", "--clearmodifiers", "ctrl+z")
+        save_and_check(prose, terminal=False)
+        print("Wayland title navigation, restyling, raw forward Delete and undo preserved the source.", flush=True)
         keyboard("key", "--clearmodifiers", "alt+w")
         if editor.wait(timeout=8) != 0:
             raise AssertionError("Closing the editor failed")

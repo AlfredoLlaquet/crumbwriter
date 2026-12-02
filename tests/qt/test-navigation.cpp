@@ -158,7 +158,15 @@ int main(int argc, char **argv)
     check(history->columnCount() == 1 && displayedNames(history) == QStringList{"Untitled", "Owl", "Owl"},
           "title-only history keeps duplicate titles at separate destinations and labels an empty title");
     auto *historySearch = panel.findChild<QLineEdit *>("historySearch");
+    window.activateWindow();
     panel.focusHistory();
+    QElapsedTimer focusTimer;
+    focusTimer.start();
+    while (!historySearch->hasFocus() && focusTimer.elapsed() < 5000) {
+        QApplication::processEvents();
+        QThread::msleep(5);
+    }
+    check(historySearch->hasFocus(), "the history search regains keyboard focus after the genre menu closes");
     historySearch->setText("oW");
     check(historySearch->hasFocus() && history->currentItem() == history->topLevelItem(1),
           "history search selects the first case-insensitive substring");

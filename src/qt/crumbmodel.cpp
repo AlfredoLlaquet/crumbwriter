@@ -12,9 +12,7 @@
 #include <QtGui/QTextDocument>
 
 #include <glib.h>
-extern "C" {
 #include "../crumb.h"
-}
 
 #include <algorithm>
 #include <iterator>

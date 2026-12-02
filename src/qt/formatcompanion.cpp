@@ -3,9 +3,7 @@
 #include "titlespacing.h"
 #include "genericparagraph.h"
 #include "guillemetmarkup.h"
-extern "C" {
 #include "crumb.h"
-}
 #include <QCryptographicHash>
 #include <QFileInfo>
 #include <QLockFile>

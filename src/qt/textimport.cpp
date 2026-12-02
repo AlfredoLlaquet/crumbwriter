@@ -1,8 +1,6 @@
 #include "documentformats.h"
 #include "prettytext.h"
-extern "C" {
 #include "crumb.h"
-}
 #include <QMap>
 #include <QRegularExpression>
 #include <glib.h>

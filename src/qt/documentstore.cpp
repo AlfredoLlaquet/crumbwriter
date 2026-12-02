@@ -7,9 +7,7 @@
 #include "genericparagraph.h"
 #include "manuscriptspacing.h"
 
-extern "C" {
 #include "crumb.h"
-}
 
 #include <QDir>
 #include <QFile>

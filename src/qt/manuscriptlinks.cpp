@@ -3,9 +3,7 @@
 #include <QDesktopServices>
 #include <QMessageBox>
 #include <glib.h>
-extern "C" {
 #include "../crumb.h"
-}
 
 QVector<ManuscriptLinks::Link> ManuscriptLinks::findAll(const QString &line)
 {

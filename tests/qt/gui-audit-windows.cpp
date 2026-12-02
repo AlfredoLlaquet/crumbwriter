@@ -286,7 +286,7 @@ void captureBookmarkList(GuiAudit &audit, QDialog *manager)
 
 void auditBookmarks(GuiAudit &audit, MainWindow &window)
 {
-    key(window.editor(), Qt::Key_B, Qt::ControlModifier);
+    key(window.editor(), Qt::Key_B, Qt::ControlModifier | Qt::ShiftModifier);
     auto *form = visible<QDialog>(window, "bookmarkEditWindow");
     visible<QComboBox>(*form, "bookmarkCategory")->setEditText("Places");
     audit.capture("bookmark-add", form);
@@ -538,24 +538,37 @@ void auditFiles(GuiAudit &audit, MainWindow &window)
 
 void auditReloadWarnings(GuiAudit &audit, MainWindow &window)
 {
-    // A Save As destination can already contain someone else's companion
-    // files. This real conflict leaves all four lists pending; Cancel must
-    // preserve their contents in both copies. Only temporary files are used.
+    // Edits to legacy companion files stay pending until the manuscript is saved.
+    // Exercise all four reload confirmations while those edits are still in memory.
     QTemporaryDir temp;
     const QString original = window.path();
     const QString copy = temp.filePath("Copy.txt");
-    for (const auto suffix : {".characters", ".recurring", ".dictionary", ".bookmarks"}) {
-        QFile conflict(copy + suffix);
-        if (!conflict.open(QIODevice::WriteOnly) || conflict.write("Existing destination entry\n") < 0)
-            throw std::runtime_error("Could not write the conflicting companion fixtures");
+    QFile seed(copy), characters(copy + ".characters");
+    if (!seed.open(QIODevice::WriteOnly) || seed.write("Book//Crumb 1: Night: Observatory") < 0
+        || !characters.open(QIODevice::WriteOnly) || characters.write("Ada Finch\n") < 0)
+        throw std::runtime_error("Could not write the legacy manuscript and its character list");
+    seed.close();
+    characters.close();
+    if (!window.openDocumentInTab(copy)) throw std::runtime_error("Could not open the reload fixture");
+    auto *editor = window.editor();
+    editorFocus(window);
+    editor->insertLiteral(" tonight");
+    const int term = editor->manuscriptText().indexOf("Observatory");
+    for (auto chord : {Qt::Key_C, Qt::Key_R}) {
+        editor->selectRange(term, term + 11, false);
+        key(editor, chord, Qt::ControlModifier | Qt::ShiftModifier);
     }
-    key(window.editor(), Qt::Key_S, Qt::ControlModifier | Qt::ShiftModifier);
-    auto *save = visible<QFileDialog>(window);
-    save->hide();
-    save->selectFile(copy);
-    save->show();
-    static_cast<QDialog *>(save)->accept();
-    waitFor([&] { return window.path() == copy; }, "The conflict fixture could not be saved as a new manuscript");
+    key(editor, Qt::Key_D, Qt::ControlModifier | Qt::ShiftModifier);
+    auto *words = visible<QDialog>(window, "manuscriptDictionary");
+    visible<QLineEdit>(*words, "dictionaryWord")->setText("Qzvexprism");
+    button(*words, "Add")->click();
+    dismiss(words);
+    editorFocus(window);
+    key(editor, Qt::Key_B, Qt::ControlModifier | Qt::ShiftModifier);
+    auto *bookmark = visible<QDialog>(window, "bookmarkEditWindow");
+    visible<QLineEdit>(*bookmark, "bookmarkName")->setText("Night watch");
+    button(*bookmark, "Add")->click();
+    editorFocus(window);
     try {
         for (const QString &name : {QStringLiteral("characters"), QStringLiteral("recurring")}) {
             auto *tool = visible<QToolButton>(window, name + "Menu");
@@ -598,9 +611,9 @@ void auditGeneric(GuiAudit &audit, MainWindow &window)
     QTemporaryDir temp;
     QFile file(temp.filePath("The Observatory.txt"));
     if (!file.open(QIODevice::WriteOnly)
-        || file.write("The Observatory\n\nNight watch\n==========\nA clear night\n-------------\n"
-                      "Ada Finch adjusted the focus.\nAt the eyepiece\n~~~~~~~~~~~~~~~\n"
-                      "The first star\n..............\nShe wrote «Vega» in the log.") < 0)
+        || file.write("━ The Observatory\n\n— Night watch\n– – A clear night\n"
+                      "Ada Finch adjusted the focus.\n– – – At the eyepiece\n"
+                      "– – – – The first star\n– – – – – Vega\nShe wrote «Vega» in the log.") < 0)
         throw std::runtime_error("Could not write the generic manuscript fixture");
     file.close();
     audit.require(!window.openDocumentInTab(temp.filePath("Missing.txt")),
@@ -613,9 +626,9 @@ void auditGeneric(GuiAudit &audit, MainWindow &window)
     audit.require(window.tabCount() >= 2 && visible<QTabWidget>(window, "manuscript")->currentWidget() == window.editor(),
                   "A newly opened manuscript occupies its own editor tab");
     const auto &model = window.editor()->model();
-    audit.require(model.headingLevel(2) == 1 && model.headingLevel(4) == 2 &&
-                  model.headingLevel(7) == 3 && model.headingLevel(9) == 4,
-                  "All four heading levels are present in the generic manuscript view");
+    audit.require(model.paragraphRole(0) == ParagraphRole::DocumentTitle && model.headingLevel(2) == 1
+                  && model.headingLevel(3) == 2 && model.headingLevel(5) == 3 && model.headingLevel(6) == 4
+                  && model.headingLevel(7) == 5, "All six Pretty Text title styles are present in the manuscript");
     audit.capture("generic-manuscript", &window);
     key(window.editor(), Qt::Key_I, Qt::ControlModifier | Qt::ShiftModifier);
     auto *stats = visible<QDialog>(window, "statisticsDialog");

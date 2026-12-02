@@ -1,9 +1,7 @@
 #include "manuscripteditor.h"
 #include "editorcolors.h"
 #include "storage.h"
-extern "C" {
 #include "crumb.h"
-}
 
 #include <QtCore/QFile>
 #include <QtCore/QTemporaryDir>

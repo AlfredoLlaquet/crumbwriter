@@ -195,8 +195,16 @@ void testNativeRows(ManuscriptEditor& editor)
         CHECK(editor.manuscriptText() == filled && editor.document()->isRedoAvailable());
         editor.setShowManuscriptMarkup(true);
         QApplication::processEvents();
-        for (int n = 1; n < 4; ++n)
-            CHECK(height(n) == height(0));
+        // A native fallback font can have different metrics for the literal ━ glyph.
+        // Match a plain text editor displaying exactly the same raw characters.
+        QPlainTextEdit plain;
+        plain.setFont(raw);
+        plain.resize(editor.size());
+        plain.setPlainText(filled);
+        for (int n = 0; n < 4; ++n) {
+            const QTextCursor reference(plain.document()->findBlockByNumber(n));
+            CHECK(height(n) == plain.cursorRect(reference).height());
+        }
         editor.setShowManuscriptMarkup(false);
         editor.redo();
         CHECK(editor.manuscriptText().contains(QStringLiteral("\nMx\n")));

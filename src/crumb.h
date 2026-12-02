@@ -3,6 +3,8 @@
 
 #include <glib.h>
 
+G_BEGIN_DECLS
+
 typedef struct {
     gboolean valid;
     guint64 number;
@@ -40,5 +42,7 @@ guint cw_crumb_words(const gchar *line, gboolean first_line);
  * Length, from and the returned half-open bounds are byte offsets. A browser
  * URL parser must still validate the candidate before it can be opened. */
 gboolean cw_next_web_link(const gchar *line, gint length, gint from, gint *start, gint *end);
+
+G_END_DECLS
 
 #endif
