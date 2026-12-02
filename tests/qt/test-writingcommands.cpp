@@ -102,9 +102,10 @@ void writingCommands(const QTemporaryDir &dir, Preferences &prefs)
     MainWindow window(prefs);
     require(window.loadDocument(file), "open manuscript");
     window.show();
+    window.activateWindow();
     auto *editor = window.editor();
     editor->setFocus();
-    QApplication::processEvents();
+    require(until([&] { return editor->hasFocus(); }), "manuscript has keyboard focus before direct-add shortcuts");
     const auto chord = Qt::ControlModifier | Qt::ShiftModifier;
     auto *raw = action(window, "Show pretty text");
     auto *continuation = action(window, "Continue list");
