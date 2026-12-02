@@ -28,6 +28,7 @@
 #include <QPlainTextEdit>
 #include <QPushButton>
 #include <QScopeGuard>
+#include <QScreen>
 #include <QTabWidget>
 #include <QTableView>
 #include <QTextEdit>
@@ -521,7 +522,9 @@ void auditSymbols(GuiAudit &audit, MainWindow &window)
     const auto arrow = grid->model()->match(grid->model()->index(0, 0), Qt::UserRole,
                                             QStringLiteral("→"), 1, Qt::MatchExactly);
     if (!arrow.isEmpty()) grid->setCurrentIndex(arrow.first());
-    audit.capture("symbols", picker);
+    const bool fits = picker->width() <= picker->screen()->availableGeometry().width();
+    audit.require(fits, QString("Insert Symbol fits on the desktop (dialog width %1)").arg(picker->width()));
+    if (fits) audit.capture("symbols", picker);
     dismiss(picker);
 }
 

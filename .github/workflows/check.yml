@@ -170,13 +170,17 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           gh release download --pattern '*-FreeBSD-15-amd64.pkg' --output packages/UpgradeFixture.pkg
-          previous=$(gh api --method GET "repos/$GH_REPO/actions/artifacts" -f name=freebsd15-installer -F per_page=100 \
-            --jq "first(.artifacts[] | select(.expired == false and .workflow_run.head_branch == \"development\" and .workflow_run.id < $GITHUB_RUN_ID) | .id) // empty")
-          if [ -n "$previous" ]; then
+          target=$(python3 packaging/release/assets.py freebsd15)
+          candidates=$(gh api --method GET "repos/$GH_REPO/actions/artifacts" -f name=freebsd15-installer -F per_page=100 \
+            --jq ".artifacts[] | select(.expired == false and .workflow_run.head_branch == \"development\" and .workflow_run.id < $GITHUB_RUN_ID) | .id")
+          for previous in $candidates; do
             gh api "repos/$GH_REPO/actions/artifacts/$previous/zip" > "$RUNNER_TEMP/preceding-freebsd.zip"
+            name=$(unzip -Z1 "$RUNNER_TEMP/preceding-freebsd.zip" '*-FreeBSD-15-amd64.pkg')
+            if [ "$name" = "$target" ]; then continue; fi
             mkdir -p preceding
-            unzip -p "$RUNNER_TEMP/preceding-freebsd.zip" '*-FreeBSD-15-amd64.pkg' > preceding/UpgradeFixture.pkg
-          fi
+            unzip -p "$RUNNER_TEMP/preceding-freebsd.zip" "$name" > preceding/UpgradeFixture.pkg
+            break
+          done
       - uses: vmactions/freebsd-vm@811efaaac0668df8bfb8308c3ec997b5ab50037b # v1.6.0
         with:
           release: ${{ matrix.release }}

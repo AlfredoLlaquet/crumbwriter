@@ -41,14 +41,21 @@ QSize symbolCellSize(const QListView *grid)
     const QFontMetrics metrics = grid->fontMetrics();
     const int height = std::max(48, qRound(metrics.height() * 1.4));
     const int padding = 2 * (grid->style()->pixelMetric(QStyle::PM_FocusFrameHMargin, nullptr, grid) + 2);
+    // Samples contain one symbol, or a space between two width markers.
+    // Some fallback fonts return distant ink coordinates for an empty glyph.
+    const int maxSampleWidth = 4 * metrics.height();
     int width = height;
     const auto &catalog = SymbolCatalog::instance();
     for (int row : catalog.search({})) {
         const auto sample = catalog.at(row).sample();
-        const int advance = metrics.horizontalAdvance(sample);
+        const int advance = std::clamp(metrics.horizontalAdvance(sample), 0, maxSampleWidth);
         const auto ink = metrics.tightBoundingRect(sample);
-        const int overhang = std::max({0, -ink.left(), ink.right() + 1 - advance});
-        width = std::max(width, advance + 2 * overhang + padding);
+        int sampleWidth = advance;
+        if (ink.isValid() && ink.left() >= -maxSampleWidth && ink.right() < maxSampleWidth) {
+            const int overhang = std::max({0, -ink.left(), ink.right() + 1 - advance});
+            sampleWidth = std::min(maxSampleWidth, advance + 2 * overhang);
+        }
+        width = std::max(width, sampleWidth + padding);
     }
     return {width, height};
 }
