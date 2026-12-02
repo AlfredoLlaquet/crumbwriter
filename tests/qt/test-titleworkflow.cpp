@@ -139,6 +139,29 @@ void styleAndSpacingMatrix(ManuscriptEditor &editor)
     }
 }
 
+void sharedTitleLine(ManuscriptEditor &editor)
+{
+    for (bool before : {false, true}) for (bool after : {false, true}) {
+        TitleSpacing spacing;
+        spacing.enabled = {before, after, false, false};
+        editor.setTitleSpacing(spacing);
+        for (const auto& between : QStringList{"", "intervening prose", "\n"}) {
+            const QString original = "━ Upper\n" + between + "\nLower";
+            editor.loadText(original);
+            editor.jumpTo(editor.document()->lastBlock().position(), false);
+            editor.applyHeading(2);
+            const bool insert = before && !between.isEmpty();
+            CHECK(editor.manuscriptText() == "━ Upper\n" + between + (insert ? "\n\n" : "\n") + "– – Lower" + (after ? "\n" : ""));
+            const auto upperNeighbor = editor.document()->findBlockByNumber(1);
+            editor.jumpTo(upperNeighbor.position(), false);
+            const bool sized = editor.titleSpacingSide(upperNeighbor) >= 0;
+            const auto styled = editor.manuscriptText();
+            editor.changeRule(true);
+            CHECK(sized ? editor.manuscriptText() == styled : editor.onRule());
+        }
+    }
+}
+
 void neighboringTitles(ManuscriptEditor &editor)
 {
     for (int sides = 0; sides < 4; ++sides) {
@@ -356,6 +379,7 @@ int main(int argc, char **argv)
     editor.show();
     editor.setFocus();
     styleAndSpacingMatrix(editor);
+    sharedTitleLine(editor);
     neighboringTitles(editor);
     saveAndRestore(prefs, directory);
     std::puts("Title workflows passed (192 style and spacing cases, 40 neighboring-title cases, window input and file round trips).");

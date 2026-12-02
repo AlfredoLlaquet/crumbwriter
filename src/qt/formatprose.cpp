@@ -46,7 +46,7 @@ std::unique_ptr<QTextDocument> formattedDocument(ManuscriptEditor *editor)
         cursor.setBlockFormat(paragraph);
         cursor.setBlockCharFormat(style);
         const auto text = ManuscriptText::blockText(block);
-        const auto parsed = PrettyText::analyze(text, generic, editor->literalGuillemets());
+        const auto parsed = PrettyText::analyze(text, generic);
         if (parsed.horizontal) {
             paragraph.setProperty(QTextFormat::BlockTrailingHorizontalRulerWidth,
                 QVariant::fromValue(QTextLength(QTextLength::PercentageLength, 100)));

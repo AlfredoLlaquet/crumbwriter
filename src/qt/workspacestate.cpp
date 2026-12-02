@@ -1,4 +1,5 @@
 #include "mainwindow.h"
+#include "prettytext.h"
 #include "documentstore.h"
 #include "manuscripteditor.h"
 #include "manuscriptsession.h"
@@ -19,7 +20,7 @@ QJsonObject MainWindow::workspaceState() const
             if (session == active_) active = tabs.size();
             const auto caret = session->editor_->textCursor();
             tabs.append(QJsonObject{{"path", session->path()}, {"draft", session->store_->draftPath()},
-                                    {"prettyTextPositions", true}, {"anchor", caret.anchor()}, {"caret", caret.position()},
+                                    {"prettyTextPositions", true}, {"shortDividers", true}, {"anchor", caret.anchor()}, {"caret", caret.position()},
                                     {"scroll", session->editor_->verticalScrollBar()->value()}});
         }
     }
@@ -53,8 +54,9 @@ QStringList MainWindow::restoreWorkspace(const QJsonObject &state)
         active_->openingCaret_ = -1;
         auto restorePosition = [&](const char* key) {
             const int position = tab.value(key).toInt();
-            return tab.value("prettyTextPositions").toBool() ? position
+            const int pretty = tab.value("prettyTextPositions").toBool() ? position
                 : FormatCompanion::convertPosition(active_->legacyPositions_, position);
+            return tab.value("shortDividers").toBool() ? pretty : PrettyText::upgradedPosition(active_->oldDividers_, pretty);
         };
         active_->editor_->selectRange(restorePosition("anchor"), restorePosition("caret"), false);
         auto *editor = active_->editor_;

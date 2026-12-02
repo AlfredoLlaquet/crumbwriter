@@ -42,6 +42,7 @@ void MainWindow::buildToolbar(QVBoxLayout *layout)
     bar->setObjectName("manuscriptToolbar");
     bar->setIconSize(QSize(18, 18));
     bar->setMovable(false);
+    bar->layout()->setSpacing(1);
     bar->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
     auto tool = [&](const QString &name, Symbol symbol, const QString &tip, auto fn) {
         auto *action = bar->addAction(CommandIcons::icon(symbol, bar), name);
@@ -51,10 +52,10 @@ void MainWindow::buildToolbar(QVBoxLayout *layout)
     };
     tool("Open", Symbol::Open, "Open manuscripts in tabs (Ctrl+O)",
          [this] { active_->chooseFile(false); });
-    appendTool_ = tool("New Crumb", Symbol::Add, "Append a crumb (Ctrl+N)",
-                       [this] { active_->appendCrumb(); });
     tool("Save", Symbol::Save, "Save (Ctrl+S)",
          [this] { active_->save(false); });
+    appendTool_ = tool("Crumb", Symbol::Add, "Append a crumb (Ctrl+N)",
+                       [this] { active_->appendCrumb(); });
     tool("Find", Symbol::Find, "Find forward (Ctrl+F)",
          [this] { active_->search_->find(false); });
     buildFormattingTools(bar);
@@ -168,8 +169,8 @@ void MainWindow::buildMenu()
     });
     boldAction_->setCheckable(true);
     italicAction_->setCheckable(true);
-    insertRule_ = add(edit, tr("Insert horizontal line"), "Ctrl+Shift+H", [this] { editor()->changeRule(true); });
-    deleteRule_ = add(edit, tr("Delete horizontal line"), {}, [this] { editor()->changeRule(false); });
+    insertRule_ = add(edit, tr("Insert divider"), "Ctrl+Shift+H", [this] { editor()->changeRule(true); });
+    deleteRule_ = add(edit, tr("Delete divider"), {}, [this] { editor()->changeRule(false); });
     continueAction_ = add(edit, tr("Continue list"), "Ctrl+Shift+Enter", [this] { editor()->continueList(); });
     recalculateBranch_ = add(edit, tr("Recalculate branch"), {}, [this] {
         const auto activity = showActivity(tr("Recalculating list numbers in this branch…"));
@@ -203,7 +204,6 @@ void MainWindow::buildMenu()
 
     add(view, "Arrange Panels and Columns…", "Ctrl+Shift+F10", [this] { layouts_->arrange(this); });
     add(view, "Restore Default Layouts", {}, [this] { layouts_->restoreDefaults(); });
-    add(tools, tr("Manuscript settings…"), {}, [this] { active_->options_->showSettings(); });
     add(tools, tr("Compare with startup backup…"), {}, [this] { active_->options_->showBackupComparison(); });
     add(tools, "Manuscript statistics…", "Ctrl+Shift+I", [this] { active_->showStatistics(); });
     add(tools, "Set Today’s Count…", {}, [this] { active_->side_->showTodayCountDialog(); });
@@ -266,7 +266,7 @@ void MainWindow::updateModeControls()
     mode_->setText(generic ? "Generic mode" : "Crumb mode");
     mode_->setToolTip("The first line selects Crumb mode when it contains // outside a URL.");
     fitFooter();
-    appendTool_->setText(generic ? "New Paragraph" : "New Crumb");
+    appendTool_->setText(generic ? "Paragraph" : "Crumb");
     appendTool_->setToolTip(generic ? "Append a paragraph (Ctrl+N)" : "Append a crumb (Ctrl+N)");
     appendAction_->setText(generic ? "New paragraph\tCtrl+N" : "New crumb\tCtrl+N");
     copyAction_->setText(generic ? "Copy paragraph\tCtrl+Q" : "Copy crumb\tCtrl+Q");

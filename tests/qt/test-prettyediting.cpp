@@ -124,13 +124,44 @@ void unicodeAndClipboard(ManuscriptEditor& editor)
     check(QApplication::clipboard()->text() == "North\nProse gate", "external clipboard contains only the visible writing");
     editor.loadText("");
     editor.paste();
-    source(editor, text, "in-app paste preserves source heading and emphasis");
+    source(editor, "North\nProse gate", "the writing view pastes the visible text without introducing markup");
     editor.setShowManuscriptMarkup(true);
     editor.selectAll();
     editor.paste();
     source(editor, "North\nProse gate", "raw paste follows the ordinary text clipboard");
     editor.setShowManuscriptMarkup(false);
 }
+void reservedInput(ManuscriptEditor& editor)
+{
+    editor.loadText("Before\nSeveral words");
+    const auto selected = editor.document()->lastBlock().position();
+    editor.selectRange(selected, selected + 7, false);
+    for (const QString &input : QStringList{"«", "»", "‹", "›", "«word»", "First\n— Title",
+                                              "━ ", "– – heading", PrettyText::rule(), PrettyText::oldDivider() + "\n"}) {
+        const auto text = input == PrettyText::rule() ? input + "\n" : input;
+        ime(editor, text);
+        editor.insertLiteral(text); // Insert Symbol and term insertion share this entry point.
+        QApplication::clipboard()->setText(text);
+        editor.paste();
+        source(editor, "Before\nSeveral words", "a rejected edit preserves both text and selection");
+        check(editor.textCursor().selectedText() == "Several", "reserved input preserves its replacement selection");
+    }
+    editor.loadText("Before");
+    editor.jumpTo(6, false);
+    ime(editor, " and—after");
+    source(editor, "Before and—after", "an em dash inside prose remains available");
+    editor.loadText("");
+    key(editor, Qt::Key_unknown, QStringLiteral("—"));
+    source(editor, "", "the symbol key cannot start a marker on an empty line");
+    editor.insertLiteral("—Wait");
+    source(editor, "—Wait", "a dash attached to a word is ordinary punctuation");
+    editor.setShowManuscriptMarkup(true);
+    editor.selectAll();
+    editor.insertLiteral("━ Heading\n«bold» and ‹italic›");
+    source(editor, "━ Heading\n«bold» and ‹italic›", "source editing accepts every reserved mark");
+    editor.setShowManuscriptMarkup(false);
+}
+
 void rawInput(ManuscriptEditor& editor)
 {
     editor.loadText("");
@@ -260,6 +291,7 @@ int main(int argc, char** argv)
     QApplication::processEvents();
     syntaxAndEmphasis(editor);
     unicodeAndClipboard(editor);
+    reservedInput(editor);
     rawInput(editor);
     rawForwardDelete(editor);
     deferredSpaces(editor);

@@ -2,7 +2,7 @@ In this file, the agents must maintain the change history, record the decisions 
 
 # Crumb Writer
 
-Version 4.0. Created and directed by Alfredo Llaquet-Alsina. Implemented by ChatGPT.
+Version 4.1. Created and directed by Alfredo Llaquet-Alsina. Implemented by ChatGPT.
 
 ## Contents
 
@@ -41,6 +41,12 @@ Read this document before changing the repository. In the same change, enter the
 
 ## Change history
 
+On December 2, 2026, development advanced to 4.1. A title followed by exactly one blank above a new title shares that blank. Only an empty line suppresses insertion. An adjacent regular line’s configured height still applies when it contains words. The editor uses 25-character dividers, upgrades whole 40-character dividers, and excludes dividers from Visit History. Normal input rejects reserved markup through the keyboard, input methods, clipboard, replacement and Insert Symbol. The source view accepts literal characters. The per-manuscript guillemet switch was retired. Help, toolbar, menus and the format reference use “divider” throughout.
+
+The toolbar places Open, Save, Crumb or Paragraph, Find, and Font together. Its checkable Divider button shares the insertion restriction for lines sized by neighboring titles. Settings omits the markup sample. Bookmarks can move a selected entry to the manuscript caret without changing its name or category. The list labels describe their keyboard commands. About displays the complete BSD first badge above the text and gives the license summary sufficient height.
+
+For a FreeBSD 15 development test, include `[freebsd15]` in the head commit message on development. The [build workflow](.github/workflows/check.yml) builds one native amd64 package, runs the editor suite and native desktop checks on 15.1, and exercises upgrading the latest published package in a clean VM. Download **freebsd15-installer** from the completed run. Regular pushes, pull requests and release calls retain their full platform matrix. The [package installation test](packaging/unix/test-install.sh) recognizes either a real prior release or the synthetic fixture used by the full matrix.
+
 On December 2, 2026, GitHub published [Crumb Writer 4.0](https://github.com/AlfredoLlaquet/crumbwriter/releases/tag/v4.0) as an immutable release from [the tested commit](https://github.com/AlfredoLlaquet/crumbwriter/commit/1bfee9e23979371a59f385cdf40fc2306b4716a5). The [release workflow](https://github.com/AlfredoLlaquet/crumbwriter/actions/runs/46852463060) verified the native installers and the release record. After publication, the README download table, commands, source instructions, and checksum links were updated to match the release assets. The OpenBSD port retains the checksum of the source archive attached to the tag.
 
 On December 2, 2026, the 4.0 release candidate corrected forward Delete (Supr) in the literal Pretty Text view. A Delete key event carrying U+007F must run the same editor command as one with an empty text payload. The editor regression covers ordinary text, a literal formatting marker, paragraph breaks, a selection, undo, redo, and end of file.
@@ -78,16 +84,16 @@ The migration check compared the rendered guide with all 36 original headings an
 
 Crumb Writer 4 is the inaugural Pretty Text edition. The [README](README.md) describes the current controls. The [technical specification](docs/Pretty-Text-Format.txt) defines the UTF-8 source format. The version 3.3 guide and its operational examples below document the earlier edition and explain the files that the migration must read.
 
-The application version is `4.0`. The FreeBSD 15 release package uses `4.0_3` so it upgrades all development builds through `4.0_2`. FreeBSD 14 uses `4.0`.
+Development is version `4.1`. The published 4.0 FreeBSD 15 package uses `4.0_3` so it upgrades all development builds through `4.0_2`. FreeBSD 14 uses `4.0`.
 
 The previous FreeBSD revision `4.0_1` had SHA-256 `ec79b27e3dab41553a61fbd438d4b1f82626be7c9e3a6cc9447e220f8df0e973`. FreeBSD 15.0 ran it with Qt 6.9.3 and 15.1 ran the same bytes with Qt 6.11.2. That upgrade preserved an existing manuscript and its companion files byte for byte. When changing bookmark conversion, run the standalone `make tests/qt/test-bookmarks` target as well as the CMake tests. Its link list must include the format companion, the Pretty Text parser and the C manuscript parser.
 
 | Decision | Consequence for implementation and verification |
 | --- | --- |
-| The manuscript must be readable in a word-wrapped plain text editor. | Keep each heading on its own single line with its exact prefix. Support any number of Main Titles at any position, all five numbered levels, nested emphasis, and whole-line rules. Use the same parser in the writing view, navigation, search and rich export. |
+| The manuscript must be readable in a word-wrapped plain text editor. | Keep each heading on its own single line with its exact prefix. Support any number of Main Titles at any position, all five numbered levels, nested emphasis, and whole-line dividers. Use the same parser in the writing view, navigation, search and rich export. |
 | Writers may edit the literal source. | Show pretty text uses one monospaced font, native wrapping and literal selection, clipboard and search. A raw edit preserves tabs, spaces, punctuation and blank lines. A view change must preserve undo history. |
 | Blank paragraphs and visual title margins have different meanings. | Keep the four enabled flags and four point heights in General and in the named manuscript’s `.fmt`. Defaults are 10 pt before and 6 pt after for both kinds. Only physical blanks start enabled. Check the file-specific values even when an effect is off. |
-| A title is a real paragraph as soon as its style is chosen. | Save the complete prefix and separator even with zero words. The delimiter distinguishes an empty Title 1 from a literal lone em dash. A Regular Text → title change inserts one real paragraph on each enabled side in the same edit. Changing title levels or reverting to Regular Text preserves existing lines. Review [source recognition](src/qt/prettytext.h), [editor layout and caret](src/qt/manuscripteditor.cpp), [keyboard input](src/qt/editorinput.cpp), and the [format reference](docs/Pretty-Text-Format.txt). |
+| A title is a real paragraph as soon as its style is chosen. | Save the complete prefix and separator even with zero words. The delimiter distinguishes an empty Title 1 from a literal lone em dash. A Regular Text → title change inserts a real paragraph on each enabled side in the same edit. Reuse an empty preceding paragraph only when it immediately follows another title. Changing title levels or reverting to Regular Text preserves existing lines. Review [source recognition](src/qt/prettytext.h), [editor layout and caret](src/qt/manuscripteditor.cpp), [keyboard input](src/qt/editorinput.cpp), and the [format reference](docs/Pretty-Text-Format.txt). |
 | Spacing follows adjacency and each side’s enable flag, independently of content. | Determine the regular paragraph’s size from its neighboring titles. On a shared line try the lower title’s enabled before size, then the upper title’s enabled after size. Apply visual margins to titles only. End-of-title Enter enters the existing regular line when insertion after is on, or creates one if needed. Give editable paragraphs the same font size in formatted exports from either view, including the paragraph mark in DOCX and the paragraph style in ODT. Keep raw editing literal. Exercise [document interchange](tests/qt/test-interchange.cpp), [title spacing](tests/qt/test-titlespacing.cpp) and the [full title workflow](tests/qt/test-titleworkflow.cpp). |
 | Writers can reach formatting and term operations at their normal points of use. | Keep **Writing**, **Terms**, and **Title spacing** in order in [Settings](src/qt/preferences.cpp). Keep independent B and I checkboxes before Style in the [toolbar](src/qt/formattingtoolbar.cpp). A selected rule has the paragraph selection color for four pixels on each side. In either [term panel](src/qt/synonympanel.cpp), right-click must target the clicked entry with one gesture. Pair the direct-add character and recurring commands and Ctrl+Shift+C/R in [window actions](src/qt/windowcommands.cpp). |
 | Automatic operations need feedback while they run, even when they finish quickly. | Show the filename in the existing status footer for open, import and export. Report the tab number and total during session restoration and the scope on explicit list recalculation. Restore the prior status afterward. Review [main window](src/qt/mainwindow.cpp), [tabs](src/qt/manuscripttabs.cpp), [session restoration](src/qt/workspacestate.cpp), and [commands](src/qt/windowcommands.cpp). |
@@ -104,7 +110,7 @@ Run `make check` with a Qt display and the supported English dictionaries instal
 
 For title changes, exercise a fresh tab, existing prose, top and bottom of the file, all six heading styles, and long wrapped text. Cross all four before/after insertion choices with the margin switches. Read the actual saved UTF-8 bytes after editing, undo, redo, switching views, and reopening. Test one shared line with just the upper side enabled, just the lower side enabled, both enabled, and neither. Repeat with text in that line. Independently check term actions from both lists, with focus elsewhere, hidden panels, and synonyms. Check both formatting checkboxes together and apart, selected rules, and the offline Help links through the normal controls.
 
-The [source parser](src/qt/prettytext.cpp) reads one paragraph at a time and maps visible characters to offsets in the original Qt string. Formatted search, clipboard, and emphasis commands need those mappings. A rule still occupies a physical paragraph. The writing view can paint one stroke for it while the raw view selects any of its forty characters. Keep ordinary cursor movement, raw IME commits, and the two-step formatting shortcuts covered by editor tests.
+The [source parser](src/qt/prettytext.cpp) reads one paragraph at a time and maps visible characters to offsets in the original Qt string. Formatted search, clipboard, and emphasis commands need those mappings. A divider occupies a physical paragraph. The writing view can paint one stroke for it while the raw view selects any of its 25 characters. Keep ordinary cursor movement, raw IME commits, and the two-step formatting shortcuts covered by editor tests.
 
 The [list engine](src/qt/genericlist.cpp) records membership before a structural edit, when the difference between a restart and an impending gap is still known. It reconciles edited body items and numbered descendants with the surviving text. Raw edits and ordinary file opening bypass that process. The [title spacing settings](src/qt/titlespacing.h) store four JSON objects in the matching `.fmt` companion. Their keys are `blankBefore`, `blankAfter`, `marginBefore`, and `marginAfter`, each with an `enabled` flag and an integer `points` height. File equality compares even the inactive heights.
 
@@ -130,12 +136,12 @@ All 3,600 keys arrived with their expected caret positions. The largest end-of-p
 | --- | --- |
 | [docs/Pretty-Text-Format.txt](docs/Pretty-Text-Format.txt) | The normative format and editor recommendations, distributed verbatim in offline Help and installed documentation. |
 | [data/hidden-syntax.ttf](data/hidden-syntax.ttf) | Original zero-advance font used for hidden source characters in the formatted editor. |
-| [src/qt/prettytext.h](src/qt/prettytext.h) and [prettytext.cpp](src/qt/prettytext.cpp) | Heading and rule recognition, emphasis parsing, visible characters and mappings back to the source. |
+| [src/qt/prettytext.h](src/qt/prettytext.h) and [prettytext.cpp](src/qt/prettytext.cpp) | Heading and divider recognition, emphasis parsing, visible characters and mappings back to the source. |
 | [src/qt/titlespacing.h](src/qt/titlespacing.h) | Factory values, validation and serialization of all eight title-spacing values. |
 | [src/qt/formatcompanion.h](src/qt/formatcompanion.h) and [formatcompanion.cpp](src/qt/formatcompanion.cpp) | Exact-file recognition, older-format translation, bookmark mapping and conversion recovery. |
 | [src/qt/textimport.cpp](src/qt/textimport.cpp) | Encoding and fixed-width detection, logical paragraphs, and underlined headings for text import. |
 | [tests/qt/test-prettytext.cpp](tests/qt/test-prettytext.cpp) | Editor, persistence, migration, import, export and format-reference regression cases for version 4. |
-| [tests/qt/test-prettyediting.cpp](tests/qt/test-prettyediting.cpp) | Exercises formatted and literal editing, including forward Delete with both keyboard event payloads, paragraph joins, selection, undo, emphasis, rules, and hidden characters. |
+| [tests/qt/test-prettyediting.cpp](tests/qt/test-prettyediting.cpp) | Exercises formatted and literal editing, including forward Delete with both keyboard event payloads, paragraph joins, selection, undo, emphasis, dividers, and hidden characters. |
 | [tests/qt/test-smartlists.cpp](tests/qt/test-smartlists.cpp) | Exercises the editor’s body lists and numbered headings through edits that split, join, restart, or move items. |
 | [tests/qt/test-titlespacing.cpp](tests/qt/test-titlespacing.cpp) | Checks physical title blanks, visual margins, file settings, and safe changes between native manuscript formats. |
 | [tests/qt/test-titleworkflow.cpp](tests/qt/test-titleworkflow.cpp) | Drives formatting from the window and editor, including title creation, visible line and caret sizes, adjacent titles, and persistence across edits. |
@@ -259,7 +265,7 @@ show how a plain text file can become a published work.
 In the reader guide, use “document” for an open work, “plain text file” for
 what is saved, “writing area” for the editor, and “cursor” for the typing
 position. Use literary terms where they fit the example and keep names such
-as Manuscript Settings, Manuscript Dictionary, and Manuscript Statistics
+as Manuscript Dictionary and Manuscript Statistics
 when directing readers to those windows. The README’s “Plain text file
 format” section covers the shared encoding, file lines, and mode detection.
 When editing the guide, check its heading links, examples, and companion
@@ -284,15 +290,15 @@ filenames. tests/test-release-assets.py checks the versioned download links.
 
 * manuscriptoptions.cpp shares TextCompanion’s lock, baseline check and
   atomic write. A manuscript named Harbor.txt can use Harbor.txt.config,
-  a UTF-8 key=value file. literal-guillemets=true displays the marks literally.
+  a UTF-8 key=value file. The retired literal-guillemets key is consulted only when translating pre-4.0 emphasis.
   The legacy disable-general-title setting has no effect. Blank lines, comments
   and unknown keys are preserved on ordinary edits. Opening defaults creates
   no file. Save As and draft handling keep options beside the relevant text.
-  Changing options reinterprets the active editor and outline immediately.
+  In a Pretty Text manuscript, guillemets always follow the format specification.
 
 * genericparagraph.h and CrumbModel own marker recognition, heading levels,
   provisional rows, counts and the outline. TitleOutline presents hierarchy
-  or alphabetical results. guillemetmarkup.h pairs marks within one physical
+  or alphabetical results. The legacy guillemetmarkup.h pairs marks within one physical
   paragraph. guillemetediting.cpp implements Ctrl+K and exact wrap/unwrap.
   ManuscriptEditor reveals the literal signs at the caret, preserves the raw
   UTF-8 text in selections and saves, and keeps presentation out of undo.

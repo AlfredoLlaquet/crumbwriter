@@ -250,6 +250,8 @@ NavigationPanel::NavigationPanel(ManuscriptEditor *editor, QSettings *settings, 
             search->setPlaceholderText(tr("Search visit history"));
             search->setAccessibleName(search->placeholderText());
             search->setToolTip(tr("Search visit history (Ctrl+Shift+3). Up and Down move between matches. Enter returns to the passage."));
+            heading->setToolTip(tr("Ctrl+Shift+3 searches Visit History. Up and Down choose a match. "
+                                   "Enter or Ctrl+Enter returns to the passage. Escape returns to the manuscript. F9 shows or hides navigation."));
         }
         search->showEntryMenu = [this, tree, search, genres](const QPoint &position) {
             auto *menu = new QMenu(tree);
@@ -289,12 +291,6 @@ NavigationPanel::NavigationPanel(ManuscriptEditor *editor, QSettings *settings, 
     const QPointer<NavigationPanel> panel(this);
     editor_->onVirtualChanged = [panel] { if (panel) panel->updateCurrent(); };
     editor_->onViAccepted = [panel] { if (panel) panel->updateCurrent(); };
-    editor_->onLiteralGuillemetsChanged = [panel] {
-        if (!panel) return;
-        panel->updateGenres();
-        for (auto *visit : panel->visitedLines_) panel->updateVisit(visit);
-        if (!panel->historySearch_->text().isEmpty()) panel->historySearch_->refresh();
-    };
     reset();
 }
 
@@ -333,6 +329,9 @@ void NavigationPanel::updateMode()
     genresSearch_->setToolTip(generic ?
         tr("Search titles (Ctrl+Shift+4). Up and Down move between matches. Enter goes to the title.") :
         tr("Search genres (Ctrl+Shift+4). Up and Down move between matches. Enter adds the next crumb. Ctrl+Enter finds all genre occurrences."));
+    genreHeading_->setToolTip(genresSearch_->toolTip() + (generic ? tr(" Ctrl+Enter also goes to the title.")
+        : tr(" F6 and Shift+F6 visit the previous and next mention of a genre at the caret."))
+        + tr(" Shift+F7 changes the order. Escape returns to the manuscript. F9 shows or hides navigation."));
     genreOrder_->setProperty("layoutDefaultOrder", generic);
     const QSignalBlocker blocked(genreOrder_);
     genreOrder_->setChecked(settings_->value(orderPreference(generic), generic).toBool());
@@ -383,6 +382,7 @@ bool NavigationPanel::isVisitLine(int row) const
     const auto &model = editor_->model();
     return row >= 0 && row < editor_->document()->blockCount() &&
            (model.isGeneric() ? !model.record(row).blank && model.paragraphRole(row) != ParagraphRole::TitleMarker
+                                && model.paragraphRole(row) != ParagraphRole::HorizontalRule
                               : model.record(row).valid);
 }
 
@@ -393,8 +393,8 @@ void NavigationPanel::updateVisit(QTreeWidgetItem *item)
     QString full = model.isGeneric() ? record.text : record.title.isEmpty() ? tr("Untitled") : record.title;
     auto* visit = static_cast<VisitItem*>(item);
     if (!editor_->showManuscriptMarkup()
-        && PrettyText::hasPresentation(full, model.isGeneric(), editor_->literalGuillemets()))
-        full = PrettyText::analyze(full, model.isGeneric(), editor_->literalGuillemets()).words;
+        && PrettyText::hasPresentation(full, model.isGeneric()))
+        full = PrettyText::analyze(full, model.isGeneric()).words;
     if (visit->fullText == full) return;
     // The full tooltip is read on demand. Typing beyond the short preview
     // should not repaint a sidebar row whose displayed text is identical.
@@ -540,7 +540,7 @@ void NavigationPanel::updateGenres()
     const auto *current = genres_->currentItem();
     const QVariant selected = current ? current->data(0, Qt::UserRole) : QVariant();
     if (generic) {
-        outline_.rebuild(genres_, model, editor_->document(), byNumber, editor_->literalGuillemets());
+        outline_.rebuild(genres_, model, editor_->document(), byNumber);
         if (genresSearch_->text().isEmpty()) outline_.follow(genres_, editor_->textCursor().blockNumber());
         else genresSearch_->refresh();
         return;

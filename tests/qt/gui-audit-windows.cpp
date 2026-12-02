@@ -240,6 +240,12 @@ void auditInformation(GuiAudit &audit, MainWindow &window)
 
     action(topMenu(window, "Help"), "About Crumb Writer…")->trigger();
     auto *about = visible<QDialog>(window, "aboutDialog");
+    auto *badge = visible<QPushButton>(*about, "bsdFirstBadge");
+    auto *summary = visible<QLabel>(*about, "aboutLicenseSummary");
+    audit.require(badge->height() >= badge->iconSize().height() + 8
+                  && badge->geometry().bottom() < summary->geometry().top(), "BSD first artwork fits above the text");
+    audit.require(summary->height() >= summary->heightForWidth(summary->width())
+                  && about->rect().contains(summary->geometry()), "the full license summary fits below the Qt version");
     audit.capture("about", about);
     visible<QPushButton>(*about, "viewLicense")->click();
     auto *license = visible<QDialog>(*about, "licenseDialog");
@@ -424,12 +430,6 @@ void auditSpelling(GuiAudit &audit, MainWindow &window)
 void auditWritingAids(GuiAudit &audit, MainWindow &window)
 {
     auto *editor = window.editor();
-    if (audit.wantsView("manuscript-settings")) {
-        action(topMenu(window, "Tools"), "Manuscript settings…")->trigger();
-        auto *dialog = visible<QDialog>(window, "manuscriptSettingsDialog");
-        audit.capture("manuscript-settings", dialog);
-        dismiss(dialog);
-    }
     if (audit.wantsView("startup-backup")) {
         const auto original = editor->textCursor();
         const int anchor = original.anchor(), caret = original.position();
@@ -717,7 +717,7 @@ void auditWindows(GuiAudit &audit, MainWindow &window)
         inspect(views, [&] { auditSynonyms(audit, window, name); });
     }
     inspect({"spelling", "dictionary", "editor-context-menu", "spelling-menu"}, [&] { auditSpelling(audit, window); });
-    inspect({"offline-thesaurus", "today-count", "manuscript-settings", "startup-backup"}, [&] { auditWritingAids(audit, window); });
+    inspect({"offline-thesaurus", "today-count", "startup-backup"}, [&] { auditWritingAids(audit, window); });
     inspect({"symbols"}, [&] { auditSymbols(audit, window); });
     inspect({"name-completion"}, [&] { auditNameCompletion(audit, window); });
     inspect({"file-open", "file-save-as"}, [&] { auditFiles(audit, window); });

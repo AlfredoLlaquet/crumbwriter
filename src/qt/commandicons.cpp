@@ -65,6 +65,9 @@ public:
             painter->drawPolyline(QPolygonF{{5.5, 2.5}, {5.5, 7}, {11, 7}, {11, 2.5}});
             painter->drawPolyline(QPolygonF{{5.5, 15.5}, {5.5, 10.5}, {12.5, 10.5}, {12.5, 15.5}});
             break;
+        case Symbol::Divider:
+            painter->drawLine(QLineF(1.5, 9, 16.5, 9));
+            break;
         case Symbol::Find:
             painter->drawEllipse(QRectF(2, 2, 10, 10));
             painter->drawLine(QLineF(10.7, 10.7, 15.7, 15.7));

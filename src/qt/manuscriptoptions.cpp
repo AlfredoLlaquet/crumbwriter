@@ -8,27 +8,16 @@
 #include "manuscriptoptions.h"
 #include "backupcomparison.h"
 #include "documentstore.h"
-#include "guillemetmarkup.h"
-#include "genericparagraph.h"
 #include <QTextBlock>
 #include "manuscripteditor.h"
 
 #include <QCheckBox>
-#include <QDialogButtonBox>
 #include <QFileInfo>
 #include <QLabel>
 #include <QPushButton>
 #include <QVBoxLayout>
 
 namespace {
-const QByteArray literalQuotesKey("literal-guillemets");
-
-QString documentLabel(const DocumentStore *store)
-{
-    return QObject::tr("Generic mode settings for %1").arg(store->path().isEmpty()
-             ? QObject::tr("this untitled manuscript") : QFileInfo(store->path()).fileName());
-}
-
 QByteArray keyOf(const QByteArray &line)
 {
     const auto equals = line.indexOf('=');
@@ -42,28 +31,6 @@ bool enabled(const QByteArray &bytes, const QByteArray &key)
         if (keyOf(line) == key)
             result = line.mid(line.indexOf('=') + 1).trimmed() == "true";
     return result;
-}
-
-QByteArray setFlag(const QByteArray &original, const QByteArray &key, bool value)
-{
-    if (enabled(original, key) == value) return original;
-    auto lines = original.split('\n');
-    if (original.isEmpty()) lines.clear();
-    const QByteArray entry = key + '=' + (value ? "true" : "false");
-    bool found = false;
-    for (auto &line : lines) {
-        if (keyOf(line) != key) continue;
-        line = entry;
-        found = true;
-    }
-    if (!found) {
-        qsizetype pos = lines.size();
-        while (pos && lines[pos - 1].isEmpty()) --pos;
-        lines.insert(pos, entry);
-    }
-    auto bytes = lines.join('\n');
-    if (!bytes.endsWith('\n')) bytes += '\n';
-    return bytes;
 }
 
 class SpacingGroup final : public QGroupBox {
@@ -186,14 +153,13 @@ private:
 ManuscriptOptions::ManuscriptOptions(ManuscriptEditor *editor, DocumentStore *store, QObject *parent)
     : QObject(parent), editor_(editor), store_(store) {}
 
-void ManuscriptOptions::apply()
+bool ManuscriptOptions::legacyLiteralDialogue() const
 {
-    editor_->setLiteralGuillemets(enabled(config_.bytes(), literalQuotesKey));
+    return enabled(config_.bytes(), "literal-guillemets");
 }
 
 bool ManuscriptOptions::resetForPath(const QString &path, QString *error)
 {
-    if (settings_) settings_->close();
     if (comparison_) comparison_->close();
     bool success = config_.openManuscript(path, error);
     fmtDamaged = false;
@@ -218,14 +184,12 @@ bool ManuscriptOptions::resetForPath(const QString &path, QString *error)
         }
     }
     if (spacingPage_) spacingPage_->loadFile(editor_->titleSpacing());
-    apply();
     return success;
 }
 
 bool ManuscriptOptions::carryToPath(const QString &path, QString *error)
 {
     const bool success = config_.saveAs(path, error);
-    if (success) apply();
     if (success && !path.isEmpty()) {
         QFile fmt(path + ".fmt");
         if (!QFileInfo::exists(fmt.fileName()) && !QFileInfo(fmt.fileName()).isSymLink()
@@ -237,10 +201,6 @@ bool ManuscriptOptions::carryToPath(const QString &path, QString *error)
                 fmtDamaged = false;
             }
         }
-    }
-    if (settings_) {
-        auto *label = settings_->findChild<QLabel *>("settingsManuscriptName");
-        if (label) label->setText(documentLabel(store_));
     }
     return success;
 }
@@ -256,61 +216,9 @@ bool ManuscriptOptions::copyToDraft(const QString &draft, QString *error)
     return FormatCompanion::write(draft + ".fmt", formatBytes(), error);
 }
 
-void ManuscriptOptions::preserveLiteralDialogue(QString* error)
-{
-    config_.write(setFlag(config_.bytes(), literalQuotesKey, true), error);
-    editor_->setLiteralGuillemets(true);
-}
-
 void ManuscriptOptions::setLineStyle(int style)
 {
     editor_->applyHeading(style);
-}
-
-void ManuscriptOptions::showSettings()
-{
-    if (!settings_) {
-        auto *dialog = new QDialog(editor_);
-        settings_ = dialog;
-        dialog->setAttribute(Qt::WA_DeleteOnClose);
-        dialog->setObjectName("manuscriptSettingsDialog");
-        dialog->setWindowTitle(tr("Manuscript Settings"));
-        auto *layout = new QVBoxLayout(dialog);
-        auto *context = new QLabel(documentLabel(store_), dialog);
-        context->setObjectName("settingsManuscriptName");
-        context->setTextFormat(Qt::PlainText);
-        context->setWordWrap(true);
-        layout->addWidget(context);
-        auto *literal = new QCheckBox(tr("Display &guillemets literally"), dialog);
-        literal->setObjectName("literalGuillemets");
-        literal->setChecked(editor_->literalGuillemets());
-        layout->addWidget(literal);
-        auto *error = new QLabel(dialog);
-        error->setTextFormat(Qt::PlainText);
-        error->setWordWrap(true);
-        error->setVisible(false);
-        layout->addWidget(error);
-        auto *buttons = new QDialogButtonBox(QDialogButtonBox::Save | QDialogButtonBox::Cancel, dialog);
-        layout->addWidget(buttons);
-        connect(buttons, &QDialogButtonBox::rejected, dialog, &QDialog::reject);
-        connect(buttons, &QDialogButtonBox::accepted, dialog, [this, dialog, literal, error] {
-            const auto bytes = setFlag(config_.bytes(), literalQuotesKey, literal->isChecked());
-            QString message;
-            const bool changed = bytes != config_.bytes();
-            if (changed && !config_.write(bytes, &message)) {
-                error->setText(message);
-                error->show();
-                return;
-            }
-            apply();
-            if (changed && onChanged) onChanged();
-            dialog->accept();
-        });
-        literal->setFocus();
-    }
-    settings_->show();
-    settings_->raise();
-    settings_->activateWindow();
 }
 
 void ManuscriptOptions::showBackupComparison()
@@ -376,6 +284,7 @@ bool ManuscriptOptions::setSpacing(const TitleSpacing& value, QString* error)
         store_->markEdited();
     }
     editor_->setTitleSpacing(value);
+    if (onChanged) onChanged();
     return true;
 }
 QWidget *ManuscriptOptions::spacingPage(QWidget *parent)

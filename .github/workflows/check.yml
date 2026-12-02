@@ -11,19 +11,44 @@ permissions:
   contents: read
 
 jobs:
+  targets:
+    runs-on: ubuntu-24.04
+    outputs:
+      full: ${{ steps.scope.outputs.full }}
+      build: ${{ steps.scope.outputs.build }}
+      install: ${{ steps.scope.outputs.install }}
+    steps:
+      - id: scope
+        env:
+          FREEBSD15_ONLY: ${{ github.event_name == 'push' && github.ref == 'refs/heads/development' && contains(github.event.head_commit.message, '[freebsd15]') }}
+        run: |
+          python3 - <<'PYTHON'
+          import json, os
+          full = os.environ["FREEBSD15_ONLY"] != "true"
+          build = [{"release": "15.1", "major": "15"}]
+          if full:
+              build.append({"release": "14.4", "major": "14"})
+          install = build + ([{"release": "14.5", "major": "14"}] if full else [])
+          with open(os.environ["GITHUB_OUTPUT"], "a") as out:
+              print(f"full={str(full).lower()}", file=out)
+              print(f"build={json.dumps(build)}", file=out)
+              print(f"install={json.dumps(install)}", file=out)
+          PYTHON
+
   openbsd:
+    needs: targets
+    if: needs.targets.outputs.full == 'true'
     uses: ./.github/workflows/openbsd.yml
 
   freebsd:
+    needs: targets
     name: Build and test on FreeBSD ${{ matrix.release }}
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - { release: '15.1', major: '15' }
-          - { release: '14.4', major: '14' }
+        include: ${{ fromJSON(needs.targets.outputs.build) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -39,7 +64,11 @@ jobs:
           run: |
             set -eu
             make -j2 crumbwriter tests/qt/test-gui-audit
-            python3 packaging/unix/build.py --upgrade-fixture /tmp/crumbwriter-packages
+            if [ '${{ needs.targets.outputs.full }}' = true ]; then
+              python3 packaging/unix/build.py --upgrade-fixture /tmp/crumbwriter-packages
+            else
+              python3 packaging/unix/build.py /tmp/crumbwriter-packages
+            fi
             # Xvfb reports the chosen display only after it can accept clients.
             display_file=$(mktemp)
             Xvfb -screen 0 1280x800x24 -nolisten tcp -displayfd 1 > "$display_file" &
@@ -90,15 +119,18 @@ jobs:
           mkdir -p "$RUNNER_TEMP/packages"
           name=$(python3 packaging/release/assets.py freebsd${{ matrix.major }})
           scp "freebsd:/tmp/crumbwriter-packages/$name" "$RUNNER_TEMP/packages/"
-          scp freebsd:/tmp/crumbwriter-packages/UpgradeFixture.pkg "$RUNNER_TEMP/packages/"
+          if [ '${{ needs.targets.outputs.full }}' = true ]; then
+            scp freebsd:/tmp/crumbwriter-packages/UpgradeFixture.pkg "$RUNNER_TEMP/packages/"
+          fi
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: freebsd${{ matrix.major }}-installer
           path: ${{ runner.temp }}/packages/crumbwriter-*-FreeBSD-${{ matrix.major }}-amd64.pkg
           if-no-files-found: error
           compression-level: 0
-          retention-days: 7
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+          retention-days: 30
+      - if: needs.targets.outputs.full == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: freebsd${{ matrix.major }}-upgrade-fixture
           path: ${{ runner.temp }}/packages/UpgradeFixture.pkg
@@ -108,16 +140,13 @@ jobs:
 
   freebsd-install:
     name: Install, upgrade and remove on clean FreeBSD ${{ matrix.release }}
-    needs: freebsd
+    needs: [targets, freebsd]
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - { release: '15.1', major: '15' }
-          - { release: '14.4', major: '14' }
-          - { release: '14.5', major: '14' }
+        include: ${{ fromJSON(needs.targets.outputs.install) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -126,10 +155,17 @@ jobs:
         with:
           name: freebsd${{ matrix.major }}-installer
           path: packages
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      - if: needs.targets.outputs.full == 'true'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: freebsd${{ matrix.major }}-upgrade-fixture
           path: packages
+      - name: Fetch the published FreeBSD 15 package for the upgrade test
+        if: needs.targets.outputs.full == 'false'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: gh release download --pattern '*-FreeBSD-15-amd64.pkg' --output packages/UpgradeFixture.pkg
       - uses: vmactions/freebsd-vm@811efaaac0668df8bfb8308c3ec997b5ab50037b # v1.6.0
         with:
           release: ${{ matrix.release }}
@@ -138,6 +174,8 @@ jobs:
           run: sh packaging/unix/test-install.sh packages
 
   linux:
+    needs: targets
+    if: needs.targets.outputs.full == 'true'
     name: Linux
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -200,6 +238,8 @@ jobs:
           xvfb-run -a -s "-screen 0 1280x800x24" dbus-run-session -- python3 tests/check-wayland.py "$install_root/bin/crumbwriter"
 
   deb-package:
+    needs: targets
+    if: needs.targets.outputs.full == 'true'
     name: Build and install on ${{ matrix.distribution }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -246,6 +286,8 @@ jobs:
           retention-days: 7
 
   plasma:
+    needs: targets
+    if: needs.targets.outputs.full == 'true'
     name: Plasma 6 with Krohnkite
     runs-on: ubuntu-24.04
     container: debian:trixie-slim

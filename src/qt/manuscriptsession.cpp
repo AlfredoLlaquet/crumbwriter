@@ -113,6 +113,7 @@ ManuscriptSession::ManuscriptSession(MainWindow *host, Preferences &preferences,
             options_->pendingLegacy = false;
             legacyLines_.clear();
             legacyPositions_.clear();
+            oldDividers_.clear();
             if (ManuscriptPath::same(path, pendingSavePath_)) pendingSavePath_.clear();
             QString error;
             if (!bookmarks_->publishSave(&error)) showNotice(error);
@@ -259,17 +260,11 @@ bool ManuscriptSession::load(const QString& name, bool recovery, int interpretat
         legacyLines_.clear();
         legacyPositions_.clear();
         if (legacy) {
-            text = FormatCompanion::convert(text, editor_->literalGuillemets(), &legacyLines_, &legacyPositions_,
+            text = FormatCompanion::convert(text, options_->legacyLiteralDialogue(), &legacyLines_, &legacyPositions_,
                 options_->legacyTitleRules(interpretation == 3));
             options_->pendingLegacy = true;
-
         }
-        editor_->loadText(text);
-        if (legacy && !editor_->model().isGeneric() && (text.contains(u'«') || text.contains(u'‹'))) {
-            options_->preserveLiteralDialogue(&configError);
-            if (!configError.isEmpty())
-                showNotice(configError);
-        }
+        editor_->loadText(text, &oldDividers_);
         openingCaret_ = editor_->isVisible() ? -1 : editor_->textCursor().position();
         const QString dailyError = editor_->model().openDailyCount(recovery ? name : store_->path());
         if (!dailyError.isEmpty()) showNotice(dailyError);
@@ -415,7 +410,7 @@ void ManuscriptSession::save(bool asNew)
     if (asNew || path().isEmpty()) { chooseFile(true); return; }
     if (!options_->pendingLegacy)
         updateCompanions(CompanionAction::Flush);
-    if (options_->pendingLegacy || (!path().isEmpty() && !QFileInfo::exists(path() + ".fmt")))
+    if (options_->pendingLegacy || !oldDividers_.isEmpty() || (!path().isEmpty() && !QFileInfo::exists(path() + ".fmt")))
         store_->markEdited();
     store_->save();
 }

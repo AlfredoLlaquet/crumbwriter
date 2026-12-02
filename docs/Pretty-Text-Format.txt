@@ -1,10 +1,10 @@
 ━ Technical Specifications of the Pretty Text Format
 
-Pretty Text is a UTF-8 manuscript format for prose. The same file can be read in a plain text editor with word wrap or displayed with proportional type, styled headings, bold, italics, and horizontal rules. This document is itself written in Pretty Text.
+Pretty Text is a UTF-8 manuscript format for prose. The same file can be read in a plain text editor with word wrap or displayed with proportional type, styled headings, bold, italics, and dividers. This document is itself written in Pretty Text.
 
 — What the format defines
 
-The format has six parts. They are UTF-8 encoding, continuous-line paragraphs, heading markers, bold markers, italic markers, and horizontal-rule markers. The main body of this specification defines how to read and write them. Appendix A describes optional behavior for prose editors.
+The format has six parts. They are UTF-8 encoding, continuous-line paragraphs, heading markers, bold markers, italic markers, and divider markers. The main body of this specification defines how to read and write them. Appendix A describes optional behavior for prose editors.
 
 A reader can interpret the file from its text alone. A numbered item, a bullet, a curly quotation mark, and an ellipsis are ordinary characters. The file records the author's words and punctuation. It carries no instructions to create a list, recalculate a number, or substitute punctuation.
 
@@ -15,7 +15,7 @@ The following six lines can be copied into an empty text file and read on their 
 ━ The Ferry
 — The last crossing
 “Don’t lose the «red» case,” she said. “It’s ‹fragile›.”
-⸺⸺⸺⸺⸺⸺⸺⸺⸺⸺⸺⸺⸺⸺⸺⸺⸺⸺⸺⸺⸺⸺⸺⸺⸺⸺⸺⸺⸺⸺⸺⸺⸺⸺⸺⸺⸺⸺⸺⸺
+⸺⸺⸺⸺⸺⸺⸺⸺⸺⸺⸺⸺⸺⸺⸺⸺⸺⸺⸺⸺⸺⸺⸺⸺⸺
 – – The harbor gate
 The porter whispered «‹This way.›»
 
@@ -25,7 +25,7 @@ Encode the file as valid UTF-8. Writers should use LF for a line ending and omit
 
 Each paragraph occupies one physical line, however long it is. Word wrap is a display choice. It never inserts a stored line break. Two adjacent nonempty lines are two separate paragraphs, including when neither has a blank line around it. Preserve the number and order of stored blank lines, including leading and trailing blank paragraphs. A final line terminator is optional. For example, one paragraph followed by a single LF is one paragraph. A second LF records an empty paragraph after it.
 
-Interpret structural characters by their Unicode code points. A dash that looks similar in a particular typeface is still a different character. Read the entire physical line when identifying a heading or rule. A change of window width cannot change its meaning.
+Interpret structural characters by their Unicode code points. A dash that looks similar in a particular typeface is still a different character. Read the entire physical line when identifying a heading or divider. A change of window width cannot change its meaning.
 
 — Heading markers
 
@@ -52,17 +52,17 @@ The two styles can be nested in either order. Both «‹turn slowly›» and ‹
 
 Only a nonempty, properly closed span within a single paragraph carries emphasis. Close an inner span before closing its outer span. Render unmatched delimiters and crossed spans literally. An independent, well-formed span elsewhere retains its meaning. An empty pair remains visible as written. Rendering matched emphasis hides the enclosing marks. Reading or copying the source preserves their exact characters.
 
-— Horizontal rules
+— Dividers
 
-A horizontal rule occupies a whole physical line containing exactly forty consecutive two-em dashes (U+2E3A). The following line is one complete rule.
+A divider occupies a whole physical line containing exactly 25 consecutive two-em dashes (U+2E3A). The following line is one complete divider.
 
-⸺⸺⸺⸺⸺⸺⸺⸺⸺⸺⸺⸺⸺⸺⸺⸺⸺⸺⸺⸺⸺⸺⸺⸺⸺⸺⸺⸺⸺⸺⸺⸺⸺⸺⸺⸺⸺⸺⸺⸺
+⸺⸺⸺⸺⸺⸺⸺⸺⸺⸺⸺⸺⸺⸺⸺⸺⸺⸺⸺⸺⸺⸺⸺⸺⸺
 
-A formatted reader may draw a line across the available writing width. A plain text reader shows the forty characters themselves. Thirty-nine or forty-one characters, a leading or trailing space, and two adjacent em dashes in place of a two-em dash all fail the test. Two consecutive valid rule lines represent two rules.
+A formatted reader may draw a line across the available writing width. A plain text reader shows the 25 characters themselves. 24 or 26 characters, a leading or trailing space, and two adjacent em dashes in place of a two-em dash all fail the test. Two consecutive valid divider lines represent two dividers. For compatibility, Crumb Writer converts a whole line of exactly 40 two-em dashes from version 4.0 to the 25-character form. It preserves longer runs and runs embedded in prose.
 
 — Reading a manuscript
 
-Read each physical line in order. First recognize an exact horizontal rule, then a complete heading prefix, then any inline emphasis in the remaining wording. Ordinary paragraphs can contain the same inline emphasis as headings. Preserve the other text as it stands. Pretty Text defines no special meaning for tables, numbering fields, bullets, braces, or hard-wrapped columns.
+Read each physical line in order. First recognize an exact divider, then a complete heading prefix, then any inline emphasis in the remaining wording. Ordinary paragraphs can contain the same inline emphasis as headings. Preserve the other text as it stands. Pretty Text defines no special meaning for tables, numbering fields, bullets, braces, or hard-wrapped columns.
 
 The following heading contains a literal number. Its three en dashes establish Title 3. Its digits and periods are part of the title and will still say 3.1. when a reader opens the file tomorrow.
 
@@ -77,6 +77,10 @@ These three lines are regular paragraphs. A reader can display them exactly as w
 — Appendix A — Recommendations for prose editors
 
 This appendix recommends writing aids for applications such as Crumb Writer. A reader can implement the complete file format without implementing any of them. A writer using an ordinary text editor can produce the same manuscript by typing the characters directly.
+
+– – Reserved characters in the writing view
+
+Crumb Writer reserves « and » for bold and ‹ and › for italics. Use quotation marks for quotations. In the formatted writing view, entering a guillemet or introducing a structural title or divider marker directly is refused. This applies to typing, pasted text, and Insert Symbol. An em dash between words remains ordinary punctuation. Use the style controls for headings and emphasis, and Insert divider for a divider. Show pretty text permits direct entry of all source characters.
 
 – – Spaces in prose
 
@@ -96,9 +100,9 @@ Store the visible bullets, digits, letters, periods, and spaces as ordinary UTF-
 
 – – Blank lines and visual margins around titles
 
-In Crumb Writer’s normal writing view, changing a regular paragraph into a title immediately gives the line and caret the title size, even before the first word. Each enabled insertion option adds one fresh, independently editable line on its side. The defaults enable both sides at 10 pt before and 6 pt after. Changing title levels keeps the surrounding lines. Returning the title to Regular Text keeps them too. Converting that regular paragraph to a title again inserts another line on each enabled side.
+In Crumb Writer’s normal writing view, changing a regular paragraph into a title immediately gives the line and caret the title size, even before the first word. Each enabled insertion option adds one independently editable line on its side. If the preceding line is blank and immediately follows another title, the existing blank supplies the line before the new title. A populated line in that position receives its configured height but does not suppress insertion. The defaults enable both sides at 10 pt before and 6 pt after. Changing title levels keeps the surrounding lines. Returning the title to Regular Text keeps them too. Converting that regular paragraph to a title again applies the same insertion rules.
 
-The configured line size applies to the immediately adjacent regular paragraph on an enabled side, whether empty or populated. Text and caret use that size. The writer can enter it, type, or delete it normally. If two titles share a single regular paragraph, use the lower title’s before size if enabled, otherwise the upper title’s after size if enabled. With two or more intervening paragraphs, each title affects only its own immediate neighbor. Adjacent titles retain their own sizes. The ordinary text size applies wherever neither side supplies a size.
+The configured line size applies to the immediately adjacent regular paragraph on an enabled side, whether empty or populated. Text and caret use that size. The writer can enter it, type, or delete it normally. If two titles share a single regular paragraph, use the lower title’s before size if enabled, otherwise the upper title’s after size if enabled. With two or more intervening paragraphs, each title affects only its own immediate neighbor. Adjacent titles retain their own sizes. The ordinary text size applies wherever neither side supplies a size. Divider insertion is unavailable on any line assigned a before or after title height.
 
 With insertion after enabled, Enter at the end of a title moves to the start of the regular paragraph immediately below it. When there is no such paragraph, Enter inserts one. With insertion after disabled, Enter splits the paragraph as usual.
 
@@ -106,7 +110,7 @@ Additional visual margins are a separate preference. Crumb Writer’s factory ma
 
 – – Editing Pretty Text directly
 
-When an editor offers direct source editing, it should behave like an ordinary plain text editor with word wrap. Crumb Writer calls this view Show pretty text. Use one regular monospaced font and one size. Show the title prefixes, guillemets, and rule characters as written. Each blank line occupies an ordinary text row, including immediately beside a title.
+When an editor offers direct source editing, it should behave like an ordinary plain text editor with word wrap. Crumb Writer calls this view Show pretty text. Use one regular monospaced font and one size. Show the title prefixes, guillemets, and divider characters as written. Each blank line occupies an ordinary text row, including immediately beside a title.
 
 In this view a tab stays a tab, repeated and trailing spaces survive, and straight quotes, two hyphens, and three periods remain as typed. Enter inserts a line break. Typing or pasting a marked title preserves the surrounding lines. Disable smart punctuation, smart lists, whitespace cleanup, automatic title spacing, and formatting commands. Keep ordinary text editing, search, undo, and saving available. Returning to the formatted view changes the presentation and preserves the literal edits.
 
@@ -116,7 +120,7 @@ Crumb Writer stores the current manuscript’s eight spacing values in a separat
 
 Crumb Writer also recognizes Alfredo Llaquet-Alsina’s inline-footnotes, for example ‹{the pilot’s note}›. It displays the guillemets, braces, and wording as written. This is an authoring convention of that editor. A general Pretty Text implementation does not need a footnote feature.
 
-Crumb Writer also uses this companion when opening earlier manuscripts. A matching .fmt identifies current text, even if its spacing values cannot be read. A recognized earlier companion beside the exact filename, without a matching .fmt, identifies a manuscript for legacy conversion. A text file with no companions opens as written. Crumb Writer translates the titles and italics recognized by the earlier editor, preserves intentional blanks and literal dialogue, and records the conversion on save. Crumb Writer Help’s Opening an earlier manuscript topic explains the choices when opening and saving.
+Crumb Writer also uses this companion when opening earlier manuscripts. A matching .fmt identifies current text, even if its spacing values cannot be read. A recognized earlier companion beside the exact filename, without a matching .fmt, identifies a manuscript for legacy conversion. A text file with no companions opens as written. Crumb Writer translates the titles and italics recognized by the earlier editor, preserves intentional blanks and source punctuation, and records the conversion on save. Crumb Writer Help’s Opening an earlier manuscript topic explains the choices when opening and saving.
 
 — Publication
 

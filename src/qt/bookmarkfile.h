@@ -30,6 +30,7 @@ public:
     QString nextName(const QString &category) const;
 
     bool add(QString category, QString name, int line, QString *error = nullptr);
+    bool moveBookmark(const QString &category, const QString &name, int line, QString *error = nullptr);
     bool renameBookmark(const QString &category, const QString &name,
                         QString newCategory, QString newName, QString *error = nullptr);
     bool renameCategory(const QString &category, QString newName, QString *error = nullptr);

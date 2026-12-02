@@ -39,7 +39,7 @@ constexpr HelpRow shortcuts[] = { { "Manuscript modes", "First line",
                                       "The status bar shows the current mode." },
     { "Pretty Text", "Ctrl+B / Ctrl+K", "Toggle explicit bold / italics in the writing view" },
     { "Pretty Text", "Ctrl+Shift+F9", "Switch between writing and literal, word-wrapped Pretty Text" },
-    { "Pretty Text", "Ctrl+Shift+H", "Insert a horizontal line at this paragraph" },
+    { "Pretty Text", "Ctrl+Shift+H", "Insert a divider at this paragraph" },
     { "Terms", "Ctrl+Shift+C / Ctrl+Shift+R", "Add the selection from one paragraph to Characters / Recurring" },
     { "Spelling", "Ctrl+Shift+F8", "Confirm adding a flagged word to the manuscript dictionary" },
     { "Generic mode", "Titles",
@@ -159,6 +159,7 @@ constexpr HelpRow shortcuts[] = { { "Manuscript modes", "First line",
         "Open a matching bookmark. Bookmarks follow edits above them. Deleting a bookmarked line moves its "
         "bookmark to the next surviving line" },
     { "Bookmarks window", "Ctrl+F / Up / Down", "Focus the filter / move through matching bookmarks" },
+    { "Bookmarks window", "Alt+M", "Move the selected bookmark to the paragraph or crumb at the manuscript caret" },
     { "Bookmarks window", "F2 / Delete", "Edit the selected bookmark or category / confirm removal" },
     { "Bookmarks window", "F5 / Escape", "Reload bookmarks from disk / close this window" },
     { "Find and Replace", "Ctrl+F / Ctrl+G", "Search forward / backward from the manuscript caret" },
@@ -176,9 +177,6 @@ constexpr HelpRow shortcuts[] = { { "Manuscript modes", "First line",
     { "Manuscripts", "Ctrl+F4 / Ctrl+Shift+T",
         "Close this tab / reopen the last closed manuscript at its previous position" },
     { "Manuscripts", "Ctrl+Shift+N / Window menu", "Open a new window / move the current tab to its own window" },
-    { "Manuscript settings", "Tools → Manuscript settings",
-        "Choose whether to display guillemets literally for this manuscript. Settings travel with its .config "
-        "file." },
     { "Generic lists", "Ctrl+Shift+Enter",
         "Request one continuation. On an empty proposal, Enter ends the list and Backspace removes the proposal." },
     { "Startup backup", "Tools → Compare with startup backup",
@@ -372,15 +370,10 @@ void Preferences::show(QWidget *parent, ManuscriptOptions *manuscript)
     mono->setFontFilters(QFontComboBox::MonospacedFonts);
     mono->setCurrentFont(rawFont());
     form->addRow("Pretty Text font", mono);
-    auto* sample = new QLabel(QStringLiteral("━  —  – –  «bold»  ‹italic›  ⸺"), dialog);
-    sample->setFont(rawFont());
-    form->addRow(sample);
-    QObject::connect(mono, &QFontComboBox::currentFontChanged, dialog, [this, sample](const QFont& font) {
+    QObject::connect(mono, &QFontComboBox::currentFontChanged, dialog, [this](const QFont& font) {
         set("raw-family", font.family());
-        sample->setFont(rawFont());
     });
-    auto *rawSize = spin("Pretty Text size (points)", "raw-size", rawFont().pointSize(), 6, 96);
-    QObject::connect(rawSize, &QSpinBox::valueChanged, sample, [this, sample] { sample->setFont(rawFont()); });
+    spin("Pretty Text size (points)", "raw-size", rawFont().pointSize(), 6, 96);
     auto *theme = new QComboBox(dialog);
     theme->addItem("Follow desktop", "desktop");
     theme->addItem("Light", "light");

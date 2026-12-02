@@ -126,6 +126,18 @@ public:
         search_->setAccessibleName(search_->placeholderText());
         search_->setToolTip(tr("Search any synonym (%1). Up and Down move between matches. "
                                "Enter finds occurrences. Ctrl+Enter or a left-click inserts a name. Choose a spelling when the entry has several.").arg(keys));
+        const auto addSelection = suffix == ".characters" ? QStringLiteral("Ctrl+Shift+C") : QStringLiteral("Ctrl+Shift+R");
+#ifdef Q_OS_MACOS
+        const auto addEntry = QStringLiteral("Ctrl+I");
+#else
+        const auto addEntry = QStringLiteral("Insert");
+#endif
+        label->setToolTip(tr("%1 searches %2. %3 adds the manuscript selection directly.\n"
+                             "Up and Down choose a match. Enter finds occurrences. Ctrl+Enter inserts a name.\n"
+                             "%4 adds an entry. F2 edits it. Delete removes it. F5 reloads this list.\n"
+                             "Escape returns to the manuscript. Shift+F9 shows or hides the term lists.\n"
+                             "In the manuscript, F5 completes a name. F6 and Shift+F6 visit its previous and next mentions.")
+                              .arg(keys, title, addSelection, addEntry));
         search_->installEventFilter(this);
         layout->addWidget(search_);
         list_->setObjectName(id_ + QStringLiteral("List"));

@@ -87,6 +87,15 @@ int main(int argc, char** argv)
         "malformed and footnote");
     check(PrettyText::isRule(PrettyText::rule()) && !PrettyText::isRule(PrettyText::rule() + u'⸺'), "rule width");
     ManuscriptEditor e;
+    check(PrettyText::rule().size() == 25, "one divider has 25 two-em dashes");
+    const auto old = PrettyText::oldDivider();
+    const QString oldDividers = old + "\nMixed " + old + "\n" + old + "\n" + old + u'⸺';
+    QVector<int> starts;
+    const auto upgraded = PrettyText::upgradeDividers(oldDividers, &starts);
+    check(starts.size() == 2 && upgraded == PrettyText::rule() + "\nMixed " + old + "\n" + PrettyText::rule() + "\n" + old + u'⸺',
+          "only complete 40-character divider lines migrate");
+    check(PrettyText::upgradedPosition(starts, 39) == 25 && PrettyText::upgradedPosition(starts, int(oldDividers.size())) == upgraded.size(),
+          "stored selections follow shortened dividers");
     e.resize(420, 240);
     e.show();
     e.setFocus();
@@ -173,7 +182,7 @@ int main(int argc, char** argv)
     e.copy();
     fixture(e, "", 0, 0);
     e.paste();
-    same(e.manuscriptText(), "– – \nText\n━ ", "internal paste preserves empty titles mid-document and at EOF");
+    same(e.manuscriptText(), "\nText\n", "writing-view paste inserts the visible paragraphs from a formatted copy");
     fixture(e, "Last", 0, 4);
     key(e, Qt::Key_Down);
     key(e, Qt::Key_Down);

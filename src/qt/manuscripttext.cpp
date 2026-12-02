@@ -139,7 +139,7 @@ QString ManuscriptText::selectedText(const QTextCursor &cursor)
         if (raw)
             result += text.mid(start, end - start);
         else {
-            const auto p = PrettyText::analyze(text, generic, doc->property("prettyLiteral").toBool());
+            const auto p = PrettyText::analyze(text, generic);
             const int from = p.visibleOffset(start);
             result += p.words.mid(from, p.visibleOffset(end) - from);
         }
@@ -159,7 +159,7 @@ QString ManuscriptText::VisibleText::reset(const QTextDocument *doc, bool foldMa
             text += u'\n';
         const auto line = blockText(block);
         const auto parsed = PrettyText::analyze(
-            line, !doc->property("crumbMode").toBool(), doc->property("prettyLiteral").toBool());
+            line, !doc->property("crumbMode").toBool());
         int last = 0;
         for (int i = 0; i <= parsed.source.size(); ++i) {
             const int offset = parsed.source.value(i, int(line.size()));
@@ -221,14 +221,14 @@ void ManuscriptText::replaceVisibleRange(QTextCursor &cursor, const QString &tex
         return;
     }
     auto first = doc->findBlock(cursor.selectionStart()), last = doc->findBlock(cursor.selectionEnd());
-    const bool generic = !doc->property("crumbMode").toBool(), literal = doc->property("prettyLiteral").toBool();
+    const bool generic = !doc->property("crumbMode").toBool();
     const auto firstText = blockText(first), lastText = first == last ? firstText : blockText(last);
-    if (!PrettyText::hasPresentation(firstText, generic, literal) && !PrettyText::hasPresentation(lastText, generic, literal)) {
+    if (!PrettyText::hasPresentation(firstText, generic) && !PrettyText::hasPresentation(lastText, generic)) {
         insert(cursor, text);
         return;
     }
-    const auto a = PrettyText::analyze(firstText, generic, literal),
-               b = first == last ? a : PrettyText::analyze(lastText, generic, literal);
+    const auto a = PrettyText::analyze(firstText, generic),
+               b = first == last ? a : PrettyText::analyze(lastText, generic);
     if (!a.headingStyle && !b.headingStyle && a.spans.isEmpty() && b.spans.isEmpty()) {
         insert(cursor, text);
         return;
@@ -242,7 +242,7 @@ void ManuscriptText::replaceVisibleRange(QTextCursor &cursor, const QString &tex
         const auto line = a.replace(firstText, cursor.selectionStart() - first.position(),
             cursor.selectionEnd() - first.position(), text, inherited);
         updateBlock(first, firstText, line);
-        const auto revised = PrettyText::analyze(line, generic, literal);
+        const auto revised = PrettyText::analyze(line, generic);
         const int next = left + int(text.size());
         const int at = next > 0 ? revised.source.value(next - 1, int(line.size()) - 1) + 1
                                 : revised.source.value(0, PrettyText::prefixSize(revised.headingStyle));
@@ -279,7 +279,7 @@ void ManuscriptText::replaceVisibleRange(QTextCursor &cursor, const QString &tex
     const int lastBreak = content.left(target).lastIndexOf(u'\n');
     const auto block
         = doc->findBlockByNumber(doc->findBlock(base).blockNumber() + int(content.left(target).count(u'\n')));
-    const auto parsed = PrettyText::analyze(block.text(), generic, literal);
+    const auto parsed = PrettyText::analyze(block.text(), generic);
     const int next = target - lastBreak - 1;
     cursor.setPosition(block.position()
         + (next ? parsed.source.value(next - 1, block.length() - 2) + 1

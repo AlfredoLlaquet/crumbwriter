@@ -326,14 +326,64 @@ void ManuscriptEditor::continueList()
     ensureCursorVisible();
 }
 
+bool ManuscriptEditor::allowsWritingInput(const QTextCursor& selection, const QString& input, bool freshLine) const
+{
+    if (showManuscriptMarkup_ || input.isEmpty()) return true;
+    if (input.contains(u'«') || input.contains(u'»') || input.contains(u'‹') || input.contains(u'›')) return false;
+    if (!model_->isGeneric()) return true;
+
+    const auto first = document()->findBlock(selection.selectionStart());
+    const auto last = document()->findBlock(selection.selectionEnd());
+    const bool multiline = input.contains(u'\n') || input.contains(u'\r');
+    const int left = freshLine ? 0 : selection.selectionStart() - first.position();
+    const auto structural = [](QChar c) { return c == u'━' || c == u'—' || c == u'–' || c == u'⸺'; };
+    constexpr int context = 41; // One character beyond the longest historical divider.
+    if (!multiline && (left > context || (!structural(input.front())
+            && !structural(document()->characterAt(first.position())) && !horizontal(input.front())))) return true;
+
+    // Only the beginning of a physical line and a complete divider can be markup.
+    // Read bounded context even when the writer is editing a very long paragraph.
+    auto slice = [this](int start, int count) {
+        auto cursor = at(start);
+        cursor.setPosition(start + count, QTextCursor::KeepAnchor);
+        return cursor.selectedText();
+    };
+    const QString before = freshLine ? QString() : slice(first.position(), qMin(left, context));
+    const int end = selection.selectionEnd();
+    const QString after = freshLine ? QString() : slice(end, qMin(context, last.position() + last.length() - 1 - end));
+    const auto original = freshLine ? 0 : PrettyText::heading(slice(first.position(), qMin(context, first.length() - 1)));
+    const auto normalized = ManuscriptSpacing::normalizeInsertion(input, true, true);
+    auto lines = normalized.split(u'\n');
+    lines.first().prepend(before);
+    lines.last().append(after);
+    for (qsizetype i = 0; i < lines.size(); ++i) {
+        const auto& line = lines[i];
+        if (line.isEmpty() || !structural(line.front())) continue;
+        const int heading = PrettyText::heading(ManuscriptSpacing::normalizeInsertion(line.left(context), true, true));
+        if (heading && (i || heading != original)) return false;
+        if (line.size() == 1 && line.front() != u'⸺' && (!left || i)) return false;
+        if (PrettyText::isRule(line) || line == PrettyText::oldDivider()) return false;
+    }
+    return true;
+}
+
 void ManuscriptEditor::typeText(const QString &text, int replaceStart, int replaceLength)
 {
     if (isReadOnly())
         return;
     const auto current = textCursor();
+    auto target = current;
+    if (replaceStart || replaceLength) {
+        const int base = current.selectionStart();
+        const int start = clampPosition(base + replaceStart);
+        target.setPosition(start);
+        target.setPosition(clampPosition(start + replaceLength + (start <= base ? current.selectionEnd() - base : 0)),
+                           QTextCursor::KeepAnchor);
+    }
+    if (!allowsWritingInput(target, text, rows_ || (!current.hasSelection() && onRule()))) return;
     if (text == u"\n" && !replaceStart && !replaceLength && !rows_ && !current.hasSelection()
         && !showManuscriptMarkup_ && model_->isGeneric() && PrettyText::heading(current.block().text())) {
-        const auto title = PrettyText::analyze(current.block().text(), true, literalGuillemets_);
+        const auto title = PrettyText::analyze(current.block().text(), true);
         if (title.visibleOffset(current.positionInBlock()) == title.words.size()) {
             finishTyping();
             clearProposal();
@@ -370,7 +420,7 @@ void ManuscriptEditor::typeText(const QString &text, int replaceStart, int repla
     }
     if (!c.hasSelection() && model_->isGeneric() && PrettyText::isRule(c.block().text()) && !text.isEmpty()) {
         // A rule is one structural item. Start prose on the following line,
-        // never among its forty source characters.
+        // never among its source characters.
         c.movePosition(QTextCursor::EndOfBlock);
         c.insertBlock();
         if (text == u"\n") {
@@ -450,8 +500,7 @@ void ManuscriptEditor::typeText(const QString &text, int replaceStart, int repla
 
 void ManuscriptEditor::insertSelection(const QString &text, Input kind)
 {
-    if (isReadOnly())
-        return;
+    if (isReadOnly() || !allowsWritingInput(textCursor(), text, rows_)) return;
     finishTyping();
     QScopedValueRollback<bool> guard(editing_, true);
     clearAlignment();
@@ -500,6 +549,7 @@ int ManuscriptEditor::replaceRangeLiteral(int start, int end, const QString &tex
         return start;
     auto c = at(start);
     c.setPosition(clampPosition(end), QTextCursor::KeepAnchor);
+    if (!allowsWritingInput(c, text)) return c.selectionEnd();
     finishTyping();
     QScopedValueRollback<bool> guard(editing_, true);
     const QString removed = copyRemoval ? removedSelection(c) : QString();
@@ -513,7 +563,6 @@ int ManuscriptEditor::replaceRangeLiteral(int start, int end, const QString &tex
 }
 
 namespace {
-constexpr auto prettyClipboard = "application/x-crumbwriter-pretty-text";
 constexpr auto continuedCut = "application/x-crumbwriter-list-continuation";
 }
 
@@ -521,8 +570,7 @@ void ManuscriptEditor::insertFromMimeData(const QMimeData *source)
 {
     if (!source || !source->hasText())
         return;
-    auto text = !showManuscriptMarkup_ && source->hasFormat(prettyClipboard) ?
-                    QString::fromUtf8(source->data(prettyClipboard)) : source->text();
+    auto text = source->text();
     if (!showManuscriptMarkup_ && smartLists_ && model_->isGeneric() && source->hasFormat(continuedCut))
         text = GenericList::placeCut(std::move(text), textCursor(), proposal_, numberHeadings_);
     insertLiteral(text);
@@ -540,28 +588,6 @@ QMimeData *ManuscriptEditor::createMimeDataFromSelection() const
     const auto c = textCursor();
     const auto visible = ManuscriptText::selectedText(c);
     mime->setText(visible);
-    if (!showManuscriptMarkup_ && c.hasSelection()) {
-        // Other applications receive only the writing. A paste back into
-        // Crumb Writer can preserve a moved heading, rule or emphasized word.
-        QStringList lines;
-        const auto last = document()->findBlock(c.selectionEnd());
-        for (auto block = document()->findBlock(c.selectionStart()); block.isValid(); block = block.next()) {
-            const auto source = ManuscriptText::blockText(block);
-            const auto p = PrettyText::analyze(source, model().isGeneric(), literalGuillemets_);
-            const int lo = qMax(0, c.selectionStart() - block.position());
-            const int hi = qMin(int(source.size()), c.selectionEnd() - block.position());
-            const int start = p.visibleOffset(lo), end = p.visibleOffset(hi);
-            if (hi > lo && start == 0 && end == p.words.size())
-                lines.append(source);
-            else
-                lines.append(PrettyText::marked(QStringView(p.words).mid(start, end - start), p.styles.mid(start, end - start)));
-            if (block == last)
-                break;
-        }
-        const auto source = lines.join(u'\n');
-        if (source != visible)
-            mime->setData(prettyClipboard, source.toUtf8());
-    }
     return mime;
 }
 
@@ -824,7 +850,7 @@ bool ManuscriptEditor::moveVisibleCharacter(QTextCursor& c, bool backward, bool 
         if (!b.isValid())
             return false;
         const auto text = b.text();
-        return PrettyText::hasPresentation(text, model().isGeneric(), literalGuillemets_);
+        return PrettyText::hasPresentation(text, model().isGeneric());
     };
     const bool structuredHere = structured(block);
     const auto neighbor = backward ? block.previous() : block.next();
@@ -832,11 +858,11 @@ bool ManuscriptEditor::moveVisibleCharacter(QTextCursor& c, bool backward, bool 
         return false;
     if (!structuredHere && !structured(neighbor))
         return false;
-    const auto parsed = PrettyText::analyze(block.text(), model().isGeneric(), literalGuillemets_);
+    const auto parsed = PrettyText::analyze(block.text(), model().isGeneric());
     const int pos = parsed.visibleOffset(c.positionInBlock());
     if (backward ? pos == 0 : pos == parsed.words.size()) {
         if (neighbor.isValid()) {
-            const auto next = PrettyText::analyze(neighbor.text(), model().isGeneric(), literalGuillemets_);
+            const auto next = PrettyText::analyze(neighbor.text(), model().isGeneric());
             const int prefix = PrettyText::prefixSize(next.headingStyle);
             const int column = backward ? (next.source.isEmpty() ? prefix : next.source.last() + 1)
                                         : next.source.value(0, prefix);

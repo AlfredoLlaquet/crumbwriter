@@ -84,7 +84,11 @@ printf '%s\n' 'literal-guillemets=true' > "$name.config"
 
 install_package "$fixture"
 test "$(installed_version)" = "$fixture_version"
-test -f "$prefix/share/crumbwriter/upgrade-fixture"
+if [ "$fixture_version" = 0.0.1 ]; then
+    test -f "$prefix/share/crumbwriter/upgrade-fixture"
+else
+    test "$(crumbwriter --version)" = "Crumb Writer ${fixture_version%_*}"
+fi
 if [ -n "$external_display" ]; then
     DISPLAY=$external_display
 else

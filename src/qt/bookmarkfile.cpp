@@ -380,6 +380,18 @@ bool BookmarkFile::add(QString category, QString name, int line, QString *error)
     return store(std::move(next), error);
 }
 
+bool BookmarkFile::moveBookmark(const QString &category, const QString &name, int line, QString *error)
+{
+    const int index = findBookmark(data_.entries, category, name);
+    if (index < 0) return fail(error, QStringLiteral("This bookmark no longer exists."));
+    if (line < 1 || line > anchors_.lineCount())
+        return fail(error, QStringLiteral("Choose an existing manuscript line."));
+    if (data_.entries[index].line == line) return true;
+    Data next = data_;
+    anchors_.attach(next.entries[index], line);
+    return store(std::move(next), error);
+}
+
 bool BookmarkFile::renameBookmark(const QString &category, const QString &name,
                                   QString newCategory, QString newName, QString *error)
 {

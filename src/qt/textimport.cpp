@@ -94,7 +94,7 @@ QVector<LineKind> classify(const QStringList& lines)
 QString importText(QString text, bool fixed)
 {
     text.replace("\r\n", "\n").replace(u'\r', u'\n');
-    const auto lines = text.split(u'\n');
+    const auto lines = PrettyText::upgradeDividers(text).split(u'\n');
     const auto kinds = classify(lines);
     QStringList output;
     bool previousProse = false;
@@ -126,7 +126,7 @@ QString importText(QString text, bool fixed)
 
 int wrapWidth(const QString& text)
 {
-    const auto lines = text.split(u'\n');
+    const auto lines = PrettyText::upgradeDividers(text).split(u'\n');
     const auto kinds = classify(lines);
     struct Vote { int supported = 0; int continuations = 0; };
     QMap<int, Vote> changes;

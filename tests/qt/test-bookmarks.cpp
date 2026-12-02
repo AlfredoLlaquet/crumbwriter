@@ -16,6 +16,7 @@
 #include <QtWidgets/QComboBox>
 #include <QtWidgets/QDialog>
 #include <QtWidgets/QLabel>
+#include <QtWidgets/QPushButton>
 #include <QtWidgets/QLineEdit>
 #include <QtWidgets/QTreeWidget>
 
@@ -407,6 +408,19 @@ void dialogs(const QString &directory)
     name->setText("Return");
     key(name, Qt::Key_Return);
     check(tree->currentItem()->text(1) == "Return", "bookmark rename was not displayed");
+    filter->setText("Return");
+    auto *move = browser->findChild<QPushButton*>("moveBookmark");
+    for (auto *button : browser->findChildren<QPushButton*>())
+        check(!button->toolTip().isEmpty(), "every bookmark manager button explains its action");
+    line = 2;
+    check(move && move->isEnabled(), "a selected bookmark can be moved");
+    move->click();
+    check(tree->currentItem() && tree->currentItem()->text(2) == "2" && tree->currentItem()->text(1) == "Return",
+          "Move keeps the bookmark name and uses the manuscript caret");
+    destination = 0;
+    key(filter, Qt::Key_Return);
+    check(destination == 2, "Go to uses the moved bookmark anchor");
+    marks.showWindow();
     cursor = QTextCursor(&manuscript);
     cursor.movePosition(QTextCursor::EndOfBlock);
     cursor.movePosition(QTextCursor::End, QTextCursor::KeepAnchor);

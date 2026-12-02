@@ -112,6 +112,7 @@ public:
     QTreeWidget *items = nullptr;
     QLabel *notice = nullptr;
     QPushButton *go = nullptr;
+    QPushButton *move = nullptr;
     QPushButton *rename = nullptr;
     QPushButton *remove = nullptr;
     QPushButton *reload = nullptr;
@@ -183,11 +184,20 @@ public:
 
         auto *buttons = new QDialogButtonBox(manager);
         go = buttons->addButton(QStringLiteral("&Go to"), QDialogButtonBox::ActionRole);
+        move = buttons->addButton(QStringLiteral("&Move"), QDialogButtonBox::ActionRole);
+        move->setObjectName("moveBookmark");
         rename = buttons->addButton(QStringLiteral("&Rename…"), QDialogButtonBox::ActionRole);
         remove = buttons->addButton(QStringLiteral("&Delete…"), QDialogButtonBox::ActionRole);
         reload = buttons->addButton(QStringLiteral("Re&load"), QDialogButtonBox::ActionRole);
         retry = buttons->addButton(QStringLiteral("Retry &Save"), QDialogButtonBox::ActionRole);
         auto *close = buttons->addButton(QDialogButtonBox::Close);
+        go->setToolTip(tr("Go to the selected bookmark (Enter)."));
+        move->setToolTip(tr("Move the selected bookmark to the paragraph or crumb at the manuscript caret (Alt+M)."));
+        rename->setToolTip(tr("Rename the selected bookmark or category (F2)."));
+        remove->setToolTip(tr("Delete the selected bookmark or category after confirmation (Delete)."));
+        reload->setToolTip(tr("Reload saved bookmarks from disk (F5)."));
+        retry->setToolTip(tr("Try saving pending bookmark changes again."));
+        close->setToolTip(tr("Close Bookmarks (Escape)."));
         for (QAbstractButton *button : buttons->buttons())
             static_cast<QPushButton *>(button)->setAutoDefault(false);
         layout->addWidget(buttons);
@@ -197,6 +207,19 @@ public:
         connect(items, &QTreeWidget::currentItemChanged, this, [this] { updateButtons(); });
         connect(items, &QTreeWidget::itemActivated, this, [this] { activate(); });
         connect(go, &QPushButton::clicked, this, [this] { activate(); });
+        connect(move, &QPushButton::clicked, this, [this] {
+            auto* item = items->currentItem();
+            if (!item || item->data(0, NameRole).toString().isEmpty()) return;
+            QString error;
+            const int line = currentLine();
+            if (!file.moveBookmark(item->data(0, CategoryRole).toString(), item->data(0, NameRole).toString(), line, &error)) {
+                message(notice, error);
+                return;
+            }
+            changed();
+            fill(false);
+            message(notice, tr("Bookmark moved to line %1.").arg(line));
+        });
         connect(rename, &QPushButton::clicked, this, [this] { editSelection(); });
         connect(remove, &QPushButton::clicked, this, [this] { deleteSelection(); });
         connect(reload, &QPushButton::clicked, this, [this] { reloadFile(); });
@@ -268,6 +291,7 @@ public:
     {
         QTreeWidgetItem *item = items->currentItem();
         go->setEnabled(item && item->data(0, LineRole).toInt() > 0);
+        move->setEnabled(item && !item->data(0, NameRole).toString().isEmpty());
         rename->setEnabled(item);
         remove->setEnabled(item);
         reload->setEnabled(!file.manuscriptPath().isEmpty());
@@ -469,6 +493,8 @@ public:
         form->setWindowTitle(add ? QStringLiteral("Add Bookmark")
                                  : grouped ? QStringLiteral("Rename Category") : QStringLiteral("Edit Bookmark"));
         apply->setText(add ? QStringLiteral("&Add") : QStringLiteral("&Save"));
+        apply->setToolTip(add ? tr("Add this bookmark at the chosen line.") : tr("Save the changes to this name or category."));
+        form->findChild<QDialogButtonBox*>()->button(QDialogButtonBox::Cancel)->setToolTip(tr("Close without saving these changes."));
         categoryField->clear();
         categoryField->addItems(file.categories());
         categoryField->setEditText(category);

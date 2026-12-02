@@ -269,7 +269,7 @@ void testRecoveredTabSettings(const QTemporaryDir &tmp)
     window.setAttribute(Qt::WA_DeleteOnClose, false);
     CHECK(window.openDocumentInTab(draft, true));
     auto *editor = window.editor();
-    CHECK(window.path().isEmpty() && editor->literalGuillemets());
+    CHECK(window.path().isEmpty());
     CHECK(window.openDocumentInTab(draft) && window.tabCount() == 1 && window.editor() == editor);
     CHECK(editor->model().paragraphRole(0) == ParagraphRole::Body);
     CHECK(until([&] { return editor->hasFocus(); }));
@@ -287,7 +287,7 @@ void testRecoveredTabSettings(const QTemporaryDir &tmp)
     write(discarded, "Another draft.\n");
     write(discarded + ".config", settings);
     CHECK(window.openDocumentInTab(discarded, true));
-    CHECK(window.editor()->literalGuillemets());
+    CHECK(read(promoted + ".config") == settings);
     window.closeCurrentTab();
     pressChoice(window, "Discard Unsaved Changes");
     CHECK(until([&] { return window.tabCount() == 1; }));

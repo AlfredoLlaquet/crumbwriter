@@ -27,7 +27,7 @@ public:
     QString manuscriptText() const;
     bool isLoadingText() const { return loadingText_; }
     QColor paperAtCaret() const;
-    void loadText(const QString &text);
+    void loadText(const QString &text, QVector<int>* oldDividers = nullptr);
     void openAtEnd();
     void setShowManuscriptMarkup(bool show);
     std::function<void()> onMarkupVisibilityChanged;
@@ -35,9 +35,6 @@ public:
     void setPaperPalette(const QPalette &palette);
     void setPaperActive(bool active);
     void setSmartPunctuation(bool enabled);
-    void setLiteralGuillemets(bool enabled);
-    bool literalGuillemets() const { return literalGuillemets_; }
-    std::function<void()> onLiteralGuillemetsChanged;
     void toggleGuillemets();
     void toggleEmphasis(int bit);
     struct EmphasisState {
@@ -177,6 +174,7 @@ private:
     void beginInputBlock(QTextCursor &cursor, EditRun run);
     void eraseSelection(QTextCursor cursor, EditRun run = EditRun::None, bool wholeWord = false);
     void insertSelection(const QString &text, Input kind);
+    bool allowsWritingInput(const QTextCursor& selection, const QString& text, bool freshLine = false) const;
     bool replaceAt(QTextCursor &cursor, const QString &text, Input kind);
     int emphasisStart(const QTextBlock& block) const;
     bool insertWithEmphasis(QTextCursor& cursor, const QString& text);
@@ -224,7 +222,6 @@ private:
     void surroundNewTitle(QTextBlock block);
 
     bool showManuscriptMarkup_ = false;
-    bool literalGuillemets_ = false;
     bool copyDeleted_ = false;
     bool editing_ = false;
     bool aligning_ = false;

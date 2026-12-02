@@ -86,5 +86,6 @@ private:
     bool searchOpen_ = false;
     QVector<int> legacyLines_;
     QVector<FormatCompanion::Position> legacyPositions_;
+    QVector<int> oldDividers_;
     int openingCaret_ = -1;
 };

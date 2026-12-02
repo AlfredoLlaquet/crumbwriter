@@ -243,12 +243,9 @@ void testEmphasisControls(const QTemporaryDir &directory)
     editor->jumpTo(0, false);
     check(!italic->isEnabled() && !bold->isEnabled(), "a rule without a text selection disables emphasis");
     editor->jumpTo(editor->document()->lastBlock().position(), false);
-    command(window, "Manuscript settings…")->trigger();
-    auto *settings = editor->findChild<QDialog *>("manuscriptSettingsDialog");
-    settings->findChild<QCheckBox *>("literalGuillemets")->setChecked(true);
-    settings->findChild<QDialogButtonBox *>()->button(QDialogButtonBox::Save)->click();
-    check(!italic->isEnabled() && !bold->isEnabled() && !boldAction->isEnabled(),
-          "saving literal-guillemet interpretation immediately disables presentation commands");
+    check(italic->isEnabled() && bold->isEnabled() && boldAction->isEnabled(), "prose always supports emphasis");
+    for (auto *action : window.findChildren<QAction*>())
+        check(!action->text().startsWith("Manuscript settings"), "the obsolete per-file dialogue switch is absent");
 }
 }
 
@@ -278,13 +275,11 @@ int main(int argc, char **argv)
     check(editor.manuscriptText() == "\n====\nBody.", "Regular Text preserves a literal marker after a blank line");
     editor.loadText("━ Explicit.\nBody.");
     check(editor.model().paragraphRole(0) == ParagraphRole::DocumentTitle, "legacy sidecar cannot suppress an explicit heading");
-    options.showSettings();
-    auto *dialog = editor.findChild<QDialog *>("manuscriptSettingsDialog");
-    auto *literal = dialog->findChild<QCheckBox *>("literalGuillemets");
-    literal->setChecked(true);
-    dialog->findChild<QDialogButtonBox *>()->button(QDialogButtonBox::Save)->click();
-    QApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
-    check(editor.literalGuillemets(), "saving immediately applies literal interpretation");
+    write(path + ".config", "literal-guillemets=true\nfuture-setting=keep\n");
+    check(options.resetForPath(path, &error) && options.legacyLiteralDialogue(), "older preferences remain available to legacy conversion");
+    editor.loadText("«word»");
+    editor.selectAll();
+    check(editor.selectionText() == "word", "a retired literal preference cannot disable emphasis");
     check(read(path + ".config").contains("future-setting=keep\n"), "unknown settings survive");
     const QString draft = directory.filePath("recovery.txt");
     check(options.copyToDraft(draft, &error) && read(draft + ".config") == read(path + ".config"),
@@ -293,12 +288,8 @@ int main(int argc, char **argv)
     check(options.carryToPath(copy, &error), "save settings beside a new manuscript name");
     check(read(copy + ".config") == read(path + ".config"), "Save As preserves source settings and copies bytes");
     write(copy + ".config", "An external editor wrote this\n");
-    options.showSettings();
-    dialog = editor.findChild<QDialog *>("manuscriptSettingsDialog");
-    dialog->findChild<QCheckBox *>("literalGuillemets")->setChecked(false);
-    dialog->findChild<QDialogButtonBox *>()->button(QDialogButtonBox::Save)->click();
-    check(dialog->isVisible() && read(copy + ".config") == "An external editor wrote this\n", "conflicting settings survive a failed save");
-    dialog->reject();
+    check(options.flush(&error) && read(copy + ".config") == "An external editor wrote this\n",
+          "opening a manuscript does not overwrite unrelated external settings");
     editor.loadText("Opening\nA revised paragraph.\n");
     options.showBackupComparison();
     auto *comparison = editor.findChild<QDialog *>("backupComparisonDialog");

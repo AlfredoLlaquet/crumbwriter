@@ -1,3 +1,4 @@
+#include "prettytext.h"
 #include "manuscripteditor.h"
 #include "navigation.h"
 
@@ -375,11 +376,11 @@ int main(int argc, char **argv)
     check(list->findItems("The Moon", Qt::MatchExactly).size() == 1 &&
           history->topLevelItem(0)->text(0) == "A final line.",
           "paired emphasis marks disappear from the title index and paragraph visits");
-    editor.setLiteralGuillemets(true);
-    check(list->findItems("The «Moon»", Qt::MatchExactly).size() == 1 &&
-          history->topLevelItem(0)->text(0) == "A final «line».",
-          "literal guillemets immediately appear in the outline and existing visits");
-    editor.setLiteralGuillemets(false);
+    editor.loadText(QStringLiteral("Before\n") + PrettyText::rule() + "\nAfter");
+    editor.jumpTo(0, false);
+    editor.jumpTo(editor.document()->findBlockByNumber(1).position(), false);
+    check(history->findItems(PrettyText::rule(), Qt::MatchExactly).isEmpty()
+          && history->findItems(QString(), Qt::MatchExactly).isEmpty(), "a divider is never a visit");
 
     editor.loadText("An opening sentence.\n— Only section\n\nEnd.");
     editor.jumpTo(0, false);

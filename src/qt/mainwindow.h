@@ -128,7 +128,8 @@ private:
     QFontComboBox *fontFamily_ = nullptr;
     QAction *writingFontControls_ = nullptr;
     QSpinBox *fontSize_ = nullptr;
-    QCheckBox *boldCheck_ = nullptr, *italicCheck_ = nullptr, *ruleCheck_ = nullptr;
+    QCheckBox *boldCheck_ = nullptr, *italicCheck_ = nullptr;
+    QToolButton *dividerButton_ = nullptr;
     QAction *boldAction_ = nullptr, *italicAction_ = nullptr, *insertRule_ = nullptr, *deleteRule_ = nullptr;
     QAction *addCharacter_ = nullptr, *addRecurring_ = nullptr;
     QAction *shuffleAction_ = nullptr, *continueAction_ = nullptr;

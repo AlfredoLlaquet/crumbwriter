@@ -12,7 +12,7 @@
 #include <iterator>
 
 void TitleOutline::rebuild(QTreeWidget *tree, const CrumbModel &model, const QTextDocument *document,
-                           bool hierarchical, bool literalGuillemets)
+                           bool hierarchical)
 {
     QSet<int> collapsed;
     for (auto *item : items_) {
@@ -31,7 +31,7 @@ void TitleOutline::rebuild(QTreeWidget *tree, const CrumbModel &model, const QTe
     if (!hierarchical) flat.reserve(lines.size());
     for (const int line : lines) {
         const auto &source = model.record(line).text;
-        const auto name = PrettyText::analyze(source, true, literalGuillemets).words;
+        const auto name = PrettyText::analyze(source, true).words;
         const int level = model.headingLevel(line);
         auto *item = new QTreeWidgetItem;
         items_.insert(line, item);

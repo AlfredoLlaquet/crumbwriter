@@ -26,8 +26,7 @@ public:
     std::function<void()> onChanged;
     bool pending() const { return config_.hasPending(); }
     void setLineStyle(int style);
-    void preserveLiteralDialogue(QString* error);
-    void showSettings();
+    bool legacyLiteralDialogue() const;
     void setGeneral(const TitleSpacing& value);
     FormatCompanion::LegacyTitles legacyTitleRules(bool knownOlderEdition) const;
     bool setSpacing(const TitleSpacing& value, QString* error);
@@ -41,12 +40,11 @@ public:
     void showBackupComparison();
 
 private:
-    void apply();
     std::optional<QByteArray> formatBaseline_;
     ManuscriptEditor *editor_;
     DocumentStore *store_;
     TextCompanion config_{QStringLiteral(".config")};
     TextCompanion recoveryConfig_{QStringLiteral(".config")};
-    QPointer<QDialog> settings_, comparison_;
+    QPointer<QDialog> comparison_;
     QPointer<TitleSpacingPage> spacingPage_;
 };

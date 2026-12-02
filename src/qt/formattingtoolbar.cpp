@@ -1,4 +1,6 @@
 #include "mainwindow.h"
+#include "commandicons.h"
+#include <QToolButton>
 #include "manuscripteditor.h"
 #include "manuscriptoptions.h"
 #include "manuscriptsession.h"
@@ -20,7 +22,7 @@ void MainWindow::buildFormattingTools(QToolBar *bar)
     auto group = [bar](int rightMargin, QAction **groupAction = nullptr) {
         auto *widget = new QWidget(bar);
         auto *layout = new QHBoxLayout(widget);
-        layout->setContentsMargins(6, 0, rightMargin, 0);
+        layout->setContentsMargins(groupAction ? 2 : 6, 0, rightMargin, 0);
         layout->setSpacing(6);
         auto *action = bar->addWidget(widget);
         if (groupAction) *groupAction = action;
@@ -69,10 +71,16 @@ void MainWindow::buildFormattingTools(QToolBar *bar)
     lineStyle_->setAccessibleName(tr("Style"));
     styleLabel->setBuddy(lineStyle_);
     styles->addWidget(lineStyle_);
-    ruleCheck_ = new QCheckBox(tr("Horizontal line"));
-    ruleCheck_->setObjectName("horizontalRule");
-    group(0)->addWidget(ruleCheck_);
-    connect(ruleCheck_, &QCheckBox::clicked, this, [this](bool on) {
+    dividerButton_ = new QToolButton(bar);
+    dividerButton_->setObjectName("dividerButton");
+    dividerButton_->setText(tr("Divider"));
+    dividerButton_->setToolTip(tr("Insert or remove a divider. Ctrl+Shift+H inserts a divider."));
+    dividerButton_->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+    dividerButton_->setIcon(CommandIcons::icon(CommandIcons::Symbol::Divider, dividerButton_));
+    dividerButton_->setIconSize(bar->iconSize());
+    dividerButton_->setCheckable(true);
+    group(0)->addWidget(dividerButton_);
+    connect(dividerButton_, &QToolButton::clicked, this, [this](bool on) {
         editor()->changeRule(on);
         syncFormattingTools();
         editor()->setFocus();
@@ -101,8 +109,8 @@ void MainWindow::syncFormattingTools()
     const bool raw = editor()->showManuscriptMarkup();
     const bool generic = model.isGeneric() && !raw;
     writingFontControls_->setVisible(!raw);
-    const QSignalBlocker bg(boldCheck_), ig(italicCheck_), rg(ruleCheck_);
-    const bool emphasize = !raw && !editor()->literalGuillemets() &&
+    const QSignalBlocker bg(boldCheck_), ig(italicCheck_), rg(dividerButton_);
+    const bool emphasize = !raw &&
         (editor()->textCursor().hasSelection() || !editor()->onRule());
     const auto state = emphasize ? editor()->emphasisState(PrettyText::Bold | PrettyText::Italic)
                                  : ManuscriptEditor::EmphasisState{};
@@ -118,10 +126,11 @@ void MainWindow::syncFormattingTools()
         italicAction_->setEnabled(emphasize);
         italicAction_->setChecked(italicCheck_->checkState() == Qt::Checked);
     }
-    ruleCheck_->setEnabled(generic);
-    ruleCheck_->setChecked(generic && editor()->onRule());
+    const bool canInsertDivider = generic && editor()->titleSpacingSide(editor()->textCursor().block()) < 0;
+    dividerButton_->setEnabled(canInsertDivider);
+    dividerButton_->setChecked(generic && editor()->onRule());
     if (insertRule_)
-        insertRule_->setEnabled(generic);
+        insertRule_->setEnabled(canInsertDivider);
     if (deleteRule_)
         deleteRule_->setEnabled(generic && editor()->onRule());
     if (continueAction_)

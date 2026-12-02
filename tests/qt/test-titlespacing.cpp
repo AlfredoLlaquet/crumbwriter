@@ -432,7 +432,7 @@ void testOpenedWindow(const QTemporaryDir& directory)
     put(crumbs, crumb);
     put(crumbs + ".characters", "River\n");
     CHECK(window.openDocumentInTab(crumbs));
-    CHECK(!window.editor()->model().isGeneric() && window.editor()->literalGuillemets());
+    CHECK(!window.editor()->model().isGeneric());
     CHECK(!QFileInfo::exists(crumbs + ".config") && !QFileInfo::exists(crumbs + ".fmt"));
     pressSave();
     timer.restart();
@@ -441,7 +441,7 @@ void testOpenedWindow(const QTemporaryDir& directory)
         QThread::msleep(2);
     }
     QApplication::processEvents();
-    CHECK(read(crumbs) == crumb && read(crumbs + ".config").contains("literal-guillemets=true"));
+    CHECK(read(crumbs) == crumb && !QFileInfo::exists(crumbs + ".config"));
 }
 
 }

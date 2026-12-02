@@ -7,7 +7,6 @@
 #include <QEvent>
 #include <QFile>
 #include <QLabel>
-#include <QHBoxLayout>
 #include <QPixmap>
 #include <QPlainTextEdit>
 #include <QPushButton>
@@ -102,23 +101,20 @@ void MainWindow::showAbout()
         font.setBold(true);
         font.setPointSizeF(title->fontInfo().pointSizeF() * 1.3);
         title->setFont(font);
-        auto *heading = new QHBoxLayout;
-        heading->addWidget(title);
-        heading->addStretch();
         auto *badge = new BadgeButton(dialog);
         badge->setObjectName("bsdFirstBadge");
         badge->setAccessibleName(tr("BSD first — open the badge project"));
         badge->setToolTip(tr("BSD first — open the badge project (Alt+B)"));
         badge->setShortcut(QKeySequence(QStringLiteral("Alt+B")));
         badge->setIconSize(QSize(72, 72));
+        badge->setFixedSize(badge->iconSize() + QSize(16, 16));
         badge->setFlat(true);
         badge->setAutoDefault(false);
         connect(badge, &QPushButton::clicked, dialog, [] {
             QDesktopServices::openUrl(QUrl(QStringLiteral("https://github.com/AlfredoLlaquet/bsd-first")));
         });
-        heading->addWidget(badge);
-        layout->addLayout(heading);
-        layout->addWidget(new QLabel(tr("The inaugural Pretty Text edition."), dialog));
+        layout->addWidget(badge, 0, Qt::AlignHCenter);
+        layout->addWidget(title);
         auto *statement = new QLabel(tr("This application was built and tested on BSD first to make it run well on as many operating systems as possible."), dialog);
         statement->setWordWrap(true);
         layout->addWidget(statement);
@@ -127,6 +123,7 @@ void MainWindow::showAbout()
         auto *notice = new QLabel(tr("The Unlicense dedicates Crumb Writer’s original code, documentation, and Pretty Text format reference to the "
                                      "public domain. The editor is provided “as is,” without "
                                      "warranty. Writers retain their rights to their manuscripts."), dialog);
+        notice->setObjectName("aboutLicenseSummary");
         notice->setWordWrap(true);
         layout->addWidget(notice);
 
@@ -153,6 +150,9 @@ void MainWindow::showAbout()
         buttons->button(QDialogButtonBox::Close)->setAutoDefault(false);
         connect(buttons, &QDialogButtonBox::rejected, dialog, &QDialog::close);
         layout->addWidget(buttons);
+        const int available = dialog->screen()->availableGeometry().width();
+        const int width = qMin(available, qMax(440, 58 * notice->fontMetrics().averageCharWidth()));
+        dialog->resize(width, layout->totalHeightForWidth(width));
         link->setFocus(Qt::TabFocusReason);
     }
     about_->show();

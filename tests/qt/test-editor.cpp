@@ -87,8 +87,7 @@ void guillemets()
     require(QApplication::clipboard()->text() == "‹two words›" && !format(italic + 1).fontItalic(),
         "raw copy and styling");
     ed.setShowManuscriptMarkup(false);
-    ed.setLiteralGuillemets(true);
-    require(!format(italic + 1).fontItalic() && ed.manuscriptText() == source, "literal dialogue stays unstyled");
+    require(format(italic + 1).fontItalic() && ed.manuscriptText() == source, "returning to writing restores emphasis");
 }
 
 void genericLists(ManuscriptEditor &ed)
@@ -144,9 +143,9 @@ void punctuation(ManuscriptEditor &ed)
     ed.loadText(QStringLiteral("Prose.\n\n\nAfter."));
     ed.jumpTo(ed.document()->findBlockByNumber(2).position(), false);
     type(ed, QStringLiteral("-- "));
-    expect(ed, QStringLiteral("Prose.\n\n\n— \n\nAfter."));
-    require(ed.model().paragraphRole(ed.textCursor().blockNumber()) == ParagraphRole::ChapterTitle,
-            "a complete em-dash-and-space prefix creates a title");
+    expect(ed, QStringLiteral("Prose.\n\n-- \nAfter."));
+    require(ed.model().paragraphRole(ed.textCursor().blockNumber()) == ParagraphRole::Body,
+            "smart punctuation cannot create a title from typed hyphens");
     ed.loadText({});
     type(ed, QStringLiteral("--Dialogue"));
     expect(ed, QStringLiteral("—Dialogue"));

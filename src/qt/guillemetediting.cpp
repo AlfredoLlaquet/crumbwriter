@@ -23,7 +23,7 @@ int ManuscriptEditor::emphasisStart(const QTextBlock& block) const
 ManuscriptEditor::EmphasisState ManuscriptEditor::emphasisState(int bits) const
 {
     const auto cursor = textCursor();
-    if (showManuscriptMarkup_ || literalGuillemets_)
+    if (showManuscriptMarkup_)
         return {};
     if (!cursor.hasSelection()) {
         if (cursor.positionInBlock() < emphasisStart(cursor.block()))
@@ -39,7 +39,7 @@ ManuscriptEditor::EmphasisState ManuscriptEditor::emphasisState(int bits) const
     EmphasisState result;
     for (auto b = document()->findBlock(cursor.selectionStart());
         b.isValid() && b.position() < cursor.selectionEnd(); b = b.next()) {
-        const auto p = PrettyText::analyze(b.text(), model().isGeneric(), literalGuillemets_);
+        const auto p = PrettyText::analyze(b.text(), model().isGeneric());
         const int start = p.visibleOffset(cursor.selectionStart() - b.position()),
                   end = p.visibleOffset(cursor.selectionEnd() - b.position());
         const int editable = emphasisStart(b);
@@ -61,7 +61,7 @@ void ManuscriptEditor::toggleGuillemets()
 
 void ManuscriptEditor::toggleEmphasis(int bit)
 {
-    if (showManuscriptMarkup_ || isReadOnly() || literalGuillemets_)
+    if (showManuscriptMarkup_ || isReadOnly())
         return;
     finishTyping();
     auto caret = textCursor();
@@ -120,13 +120,13 @@ bool ManuscriptEditor::insertWithEmphasis(QTextCursor& c, const QString& text)
     const auto block = c.block();
     const int offset = c.positionInBlock();
     const auto original = ManuscriptText::blockText(block);
-    const auto parsed = PrettyText::analyze(original, model().isGeneric(), literalGuillemets_);
+    const auto parsed = PrettyText::analyze(original, model().isGeneric());
     if (parsed.styleAtCaret(offset) == typingMask_ || offset < emphasisStart(block))
         return false;
     const int target = parsed.visibleOffset(offset) + int(text.size());
     const auto replacement = parsed.replace(original, offset, offset, text, typingMask_);
     ManuscriptText::updateBlock(block, original, replacement);
-    const auto revised = PrettyText::analyze(replacement, model().isGeneric(), literalGuillemets_);
+    const auto revised = PrettyText::analyze(replacement, model().isGeneric());
     c.setPosition(block.position() + revised.source.value(target - 1, int(replacement.size()) - 1) + 1);
     return true;
 }
@@ -154,7 +154,10 @@ void ManuscriptEditor::surroundNewTitle(QTextBlock block)
         after.movePosition(QTextCursor::EndOfBlock);
         after.insertBlock();
     }
-    if (spacing_.enabled[TitleSpacing::BlankBefore]) {
+    const auto previous = block.previous();
+    const bool sharedBlank = previous.isValid() && previous.text().trimmed().isEmpty()
+        && previous.previous().isValid() && PrettyText::heading(previous.previous().text());
+    if (spacing_.enabled[TitleSpacing::BlankBefore] && !sharedBlank) {
         QTextCursor before(block);
         before.insertBlock();
     }
@@ -236,12 +239,14 @@ void ManuscriptEditor::applyHeading(int style)
 
 bool ManuscriptEditor::onRule() const
 {
-    return model().isGeneric() && PrettyText::isRule(textCursor().block().text());
+    const auto block = textCursor().block();
+    return model().isGeneric() && block.length() == PrettyText::rule().size() + 1 && PrettyText::isRule(block.text());
 }
 
 void ManuscriptEditor::changeRule(bool insert)
 {
-    if (showManuscriptMarkup_ || isReadOnly() || !model().isGeneric())
+    if (showManuscriptMarkup_ || isReadOnly() || !model().isGeneric()
+        || (insert && titleSpacingSide(textCursor().block()) >= 0))
         return;
     finishTyping();
     clearProposal();

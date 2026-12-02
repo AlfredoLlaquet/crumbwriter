@@ -9,7 +9,7 @@ class QWidget;
 
 namespace CommandIcons {
 
-enum class Symbol { Open, Add, Save, Find, Menu, Back, Forward, ParentDirectory, NewFolder, ListView, DetailsView, ClearSearch };
+enum class Symbol { Open, Add, Save, Find, Divider, Menu, Back, Forward, ParentDirectory, NewFolder, ListView, DetailsView, ClearSearch };
 
 QIcon icon(Symbol symbol, QWidget *owner);
 void addSearchClearButton(QLineEdit *field);

@@ -187,7 +187,7 @@ struct SpellCheck::State {
         QVector<SpellingRange> result;
         const auto &rec = editor->model().record(block.blockNumber());
         std::optional<PrettyText::Line> formatted;
-        if (!editor->showManuscriptMarkup() && !editor->literalGuillemets()
+        if (!editor->showManuscriptMarkup()
             && (rec.text.contains(u'«') || rec.text.contains(u'‹'))) {
             formatted = PrettyText::analyze(rec.text, editor->model().isGeneric());
         }

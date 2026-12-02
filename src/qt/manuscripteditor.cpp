@@ -310,9 +310,9 @@ private:
 
     void applyGuillemets(const QString &text)
     {
-        if (!PrettyText::hasPresentation(text, model_.isGeneric(), editor_->literalGuillemets()))
+        if (!PrettyText::hasPresentation(text, model_.isGeneric()))
             return;
-        const auto parsed = PrettyText::analyze(text, model_.isGeneric(), editor_->literalGuillemets());
+        const auto parsed = PrettyText::analyze(text, model_.isGeneric());
         static const QString hiddenFamily = [] {
             QFontDatabase::addApplicationFont(":/help/hidden-syntax.ttf");
             return QStringLiteral("Crumb Writer Hidden Syntax");
@@ -459,7 +459,7 @@ QTextCursor ManuscriptEditor::writingEnd() const
     return cursor;
 }
 
-void ManuscriptEditor::loadText(const QString &text)
+void ManuscriptEditor::loadText(const QString &text, QVector<int>* oldDividers)
 {
     QScopedValueRollback<bool> loading(loadingText_, true);
     QScopedValueRollback<bool> guard(editing_, true);
@@ -479,7 +479,7 @@ void ManuscriptEditor::loadText(const QString &text)
     spellingHighlights_.clear();
     synonymHighlights_.clear();
     setExtraSelections({});
-    ManuscriptText::load(document(), text);
+    ManuscriptText::load(document(), PrettyText::upgradeDividers(text, oldDividers));
     model_->markOpened(0);
     if (showManuscriptMarkup_ || !smartLists_ || !numberHeadings_)
         rememberListContext();
@@ -556,7 +556,7 @@ void ManuscriptEditor::settleVisibleCursor()
             return b.position();
         const int prefix = model_->isGeneric() ? PrettyText::prefixSize(PrettyText::heading(line)) : 0;
         int offset = qMax(prefix, pos - b.position());
-        if (!literalGuillemets_ && (line.contains(u'«') || line.contains(u'‹'))) {
+        if (line.contains(u'«') || line.contains(u'‹')) {
             const auto p = PrettyText::analyze(line, model_->isGeneric());
             // Several opening delimiters can precede one visible character.
             // A single caret move should skip all of them.
@@ -583,6 +583,23 @@ void ManuscriptEditor::setShowManuscriptMarkup(bool show)
 {
     if (showManuscriptMarkup_ == show) return;
     if (show) rememberListContext();
+    else {
+        auto match = document()->find(PrettyText::oldDivider());
+        if (!match.isNull()) {
+            QTextCursor transaction(document());
+            transaction.beginEditBlock();
+            while (!match.isNull()) {
+                if (match.block().length() == PrettyText::oldDivider().size() + 1) {
+                    const int end = match.selectionEnd();
+                    match.setPosition(match.selectionStart() + int(PrettyText::rule().size()));
+                    match.setPosition(end, QTextCursor::KeepAnchor);
+                    match.removeSelectedText();
+                }
+                match = document()->find(PrettyText::oldDivider(), match.selectionEnd());
+            }
+            transaction.endEditBlock();
+        }
+    }
     const auto previous = textCursor();
     const bool restoreRaw = show && !rawCaret_.isNull() && previous.position() == projectedCaret_
         && previous.anchor() == projectedAnchor_ && document()->revision() == projectionRevision_;
@@ -625,17 +642,6 @@ void ManuscriptEditor::setShowManuscriptMarkup(bool show)
     viewport()->update();
     if (onMarkupVisibilityChanged)
         onMarkupVisibilityChanged();
-}
-
-void ManuscriptEditor::setLiteralGuillemets(bool enabled)
-{
-    if (literalGuillemets_ == enabled) return;
-    literalGuillemets_ = enabled;
-    document()->setProperty("prettyLiteral", enabled);
-    {
-        highlighter_->rehighlight();
-        if (onLiteralGuillemetsChanged) onLiteralGuillemetsChanged();
-    }
 }
 
 void ManuscriptEditor::finishTyping()

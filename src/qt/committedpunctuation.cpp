@@ -97,13 +97,15 @@ int CommittedPunctuation::resolve(QTextDocument *doc, bool generic)
             elisionEnd_ = start_ + 1;
         }
     } else if (character_ == u'-' && length == 2) {
+        // At column one, converting two hyphens before a space would create a title.
+        if (generic && doc->findBlock(start_).position() == start_ && doc->characterAt(start_ + length) == u' ')
+            return 0;
         result = u'—';
     } else if (character_ == u'.' && length == 3) {
         result = u'…';
     }
     if (result.isNull())
         return 0;
-    Q_UNUSED(generic);
     replace(doc, start_, start_ + length, result);
     return 1 - length;
 }

@@ -15,7 +15,7 @@ public:
     static constexpr int endRole = Qt::UserRole + 1;
     static constexpr int searchRole = Qt::UserRole + 3;
     void rebuild(QTreeWidget *tree, const CrumbModel &model, const QTextDocument *document,
-                 bool hierarchical, bool literalGuillemets);
+                 bool hierarchical);
     void clear() { items_.clear(); }
     void follow(QTreeWidget *tree, int line) const;
 private:

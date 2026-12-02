@@ -42,17 +42,20 @@ inline int prefixSize(int style)
 }
 inline const QString& rule()
 {
-    static const QString line(40, u'⸺');
+    static const QString line(25, u'⸺');
     return line;
 }
 inline bool isRule(QStringView line)
 {
-    return line.size() == 40 && line == rule();
+    return line.size() == rule().size() && line == rule();
 }
-inline bool hasPresentation(QStringView text, bool generic, bool literal = false)
+const QString& oldDivider();
+QString upgradeDividers(const QString& text, QVector<int>* oldStarts = nullptr);
+int upgradedPosition(const QVector<int>& oldStarts, int position);
+inline bool hasPresentation(QStringView text, bool generic)
 {
     return (generic && (heading(text) || isRule(text)))
-        || (!literal && (text.contains(u'«') || text.contains(u'‹')));
+        || text.contains(u'«') || text.contains(u'‹');
 }
 struct Span {
     int open, close, style;
@@ -71,6 +74,6 @@ struct Line {
     QString restyled(QStringView original, const QVector<quint8>& desired) const;
     QString replace(QStringView original, int start, int end, const QString& text, int style) const;
 };
-Line analyze(QStringView text, bool generic = true, bool literal = false);
+Line analyze(QStringView text, bool generic = true);
 QString marked(QStringView words, const QVector<quint8>& styles);
 }
