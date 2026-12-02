@@ -2,7 +2,7 @@ In this file, the agents must maintain the change history, record the decisions 
 
 # Crumb Writer
 
-Development version 4.0. Created and directed by Alfredo Llaquet-Alsina. Implemented by ChatGPT.
+Version 4.0. Created and directed by Alfredo Llaquet-Alsina. Implemented by ChatGPT.
 
 ## Contents
 
@@ -41,6 +41,8 @@ Read this document before changing the repository. In the same change, enter the
 
 ## Change history
 
+On December 2, 2026, GitHub published [Crumb Writer 4.0](https://github.com/AlfredoLlaquet/crumbwriter/releases/tag/v4.0) as an immutable release from [the tested commit](https://github.com/AlfredoLlaquet/crumbwriter/commit/1bfee9e23979371a59f385cdf40fc2306b4716a5). The [release workflow](https://github.com/AlfredoLlaquet/crumbwriter/actions/runs/46852463060) verified the native installers and the release record. After publication, the README download table, commands, source instructions, and checksum links were updated to match the release assets. The OpenBSD port retains the checksum of the source archive attached to the tag.
+
 On December 2, 2026, the 4.0 release candidate corrected forward Delete (Supr) in the literal Pretty Text view. A Delete key event carrying U+007F must run the same editor command as one with an empty text payload. The editor regression covers ordinary text, a literal formatting marker, paragraph breaks, a selection, undo, redo, and end of file.
 
 The release workflow can build a commit on development, verify the installers, and publish before main advances. FreeBSD 15 uses package revision 4.0_3 so installations of 4.0_2 can upgrade. The OpenBSD port now targets 4.0 and installs the format reference, current maintenance guide, and Unicode notice. The repository documentation directive adds the standard README footer. Alfredo’s working rules now call for one agent unless he directs otherwise.
@@ -74,7 +76,7 @@ The migration check compared the rendered guide with all 36 original headings an
 
 ## Version 4 development guide
 
-The development branch implements Crumb Writer 4, the inaugural Pretty Text edition. The [README](README.md) describes the current controls. The [technical specification](docs/Pretty-Text-Format.txt) defines the UTF-8 source format. The version 3.3 guide and its operational examples below document the earlier edition and explain the files that the migration must read.
+Crumb Writer 4 is the inaugural Pretty Text edition. The [README](README.md) describes the current controls. The [technical specification](docs/Pretty-Text-Format.txt) defines the UTF-8 source format. The version 3.3 guide and its operational examples below document the earlier edition and explain the files that the migration must read.
 
 The application version is `4.0`. The FreeBSD 15 release package uses `4.0_3` so it upgrades all development builds through `4.0_2`. FreeBSD 14 uses `4.0`.
 
@@ -139,7 +141,7 @@ All 3,600 keys arrived with their expected caret positions. The largest end-of-p
 | [tests/qt/test-titleworkflow.cpp](tests/qt/test-titleworkflow.cpp) | Drives formatting from the window and editor, including title creation, visible line and caret sizes, adjacent titles, and persistence across edits. |
 | [tests/qt/test-interchange.cpp](tests/qt/test-interchange.cpp) | Checks encoding detection, fixed-column reflow, structure recognition, and fidelity of imported and exported text. |
 | [tests/qt/test-writingcommands.cpp](tests/qt/test-writingcommands.cpp) | Exercises window actions, raw formatting controls, searching and replacing visible text, character and dictionary additions, and per-manuscript genre order. |
-| [packaging/release/changes/4.0.md](packaging/release/changes/4.0.md) | Version-specific notes and development package name. |
+| [packaging/release/changes/4.0.md](packaging/release/changes/4.0.md) | Version-specific notes, FreeBSD upgrade instructions, and the public package revision. |
 
 ## Version 3.3 implementation guide
 
