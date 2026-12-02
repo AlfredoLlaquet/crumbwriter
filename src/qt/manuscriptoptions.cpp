@@ -65,7 +65,123 @@ QByteArray setFlag(const QByteArray &original, const QByteArray &key, bool value
     if (!bytes.endsWith('\n')) bytes += '\n';
     return bytes;
 }
+
+class SpacingGroup final : public QGroupBox {
+public:
+    SpacingGroup(const QString &label, bool manuscript, QWidget *parent)
+        : QGroupBox(label, parent)
+    {
+        setCheckable(manuscript);
+        auto *grid = new QGridLayout(this);
+        const QStringList labels{tr("Insert a blank line before"), tr("Insert a blank line after"),
+                                 tr("Add a visual margin before"), tr("Add a visual margin after")};
+        for (int i = 0; i < 4; ++i) {
+            switches_[i] = new QCheckBox(labels[i], this);
+            heights_[i] = new QSpinBox(this);
+            heights_[i]->setRange(0, 1000);
+            heights_[i]->setSuffix(tr(" pt"));
+            heights_[i]->setAccessibleName(tr("%1 height (points)").arg(labels[i]));
+            grid->addWidget(switches_[i], i, 0);
+            grid->addWidget(heights_[i], i, 1);
+        }
+        auto *reset = new QPushButton(tr("Restore defaults"), this);
+        grid->addWidget(reset, 4, 0, 1, 2);
+        connect(reset, &QPushButton::clicked, this, [this] { display(TitleSpacing()); });
+    }
+
+    TitleSpacing value() const
+    {
+        TitleSpacing result;
+        for (int i = 0; i < 4; ++i) {
+            result.enabled[i] = switches_[i]->isChecked();
+            result.height[i] = heights_[i]->value();
+        }
+        return result;
+    }
+
+    void display(const TitleSpacing &value)
+    {
+        for (int i = 0; i < 4; ++i) {
+            switches_[i]->setChecked(value.enabled[i]);
+            heights_[i]->setValue(value.height[i]);
+        }
+    }
+
+private:
+    std::array<QCheckBox *, 4> switches_;
+    std::array<QSpinBox *, 4> heights_;
+};
 }
+
+class TitleSpacingPage final : public QWidget {
+public:
+    TitleSpacingPage(ManuscriptOptions &options, const TitleSpacing &file, QWidget *parent)
+        : QWidget(parent), options_(options)
+    {
+        auto *layout = new QVBoxLayout(this);
+        general_ = new SpacingGroup(tr("General"), false, this);
+        current_ = new SpacingGroup(tr("Current manuscript"), true, this);
+        reason_ = new QLabel(this);
+        reason_->setWordWrap(true);
+        layout->addWidget(general_);
+        layout->addWidget(current_);
+        layout->addWidget(reason_);
+        layout->addStretch();
+        general_->display(options_.general);
+        loadFile(file);
+        connect(current_, &QGroupBox::toggled, this, [this](bool on) {
+            if (!on) {
+                copyGeneral_ = true;
+                current_->display(general_->value());
+            }
+        });
+    }
+
+    void loadFile(const TitleSpacing &value)
+    {
+        file_ = value;
+        current_->display(file_);
+        const QSignalBlocker guard(current_);
+        current_->setChecked(!(file_ == options_.general));
+        copyGeneral_ = false;
+        reason_->clear();
+        reason_->hide();
+    }
+
+    void updateGeneral(const TitleSpacing &previous)
+    {
+        // Other open manuscript tabs can change General while this page holds
+        // unapplied edits. Refresh only the fields that still show their saved values.
+        if (general_->value() == previous) general_->display(options_.general);
+        if (!copyGeneral_ && current_->value() == file_ && current_->isChecked() == !(file_ == previous))
+            loadFile(file_);
+    }
+
+    bool apply()
+    {
+        const auto defaults = general_->value();
+        const auto next = current_->isChecked() ? current_->value() : copyGeneral_ ? defaults : file_;
+        QString error;
+        if (!(next == file_) && !options_.setSpacing(next, &error)) {
+            reason_->setText(error);
+            reason_->show();
+            return false;
+        }
+        if (!(defaults == options_.general)) {
+            options_.setGeneral(defaults);
+            if (options_.saveGeneral) options_.saveGeneral(defaults);
+        }
+        loadFile(next);
+        return true;
+    }
+
+private:
+    ManuscriptOptions &options_;
+    SpacingGroup *general_, *current_;
+    QLabel *reason_;
+    TitleSpacing file_;
+    bool copyGeneral_ = false;
+};
 
 ManuscriptOptions::ManuscriptOptions(ManuscriptEditor *editor, DocumentStore *store, QObject *parent)
     : QObject(parent), editor_(editor), store_(store) {}
@@ -101,6 +217,7 @@ bool ManuscriptOptions::resetForPath(const QString &path, QString *error)
                     = tr("Cannot read title spacing in %1. Using General for this session.").arg(file.fileName());
         }
     }
+    if (spacingPage_) spacingPage_->loadFile(editor_->titleSpacing());
     apply();
     return success;
 }
@@ -214,7 +331,10 @@ FormatCompanion::LegacyTitles ManuscriptOptions::legacyTitleRules(bool knownOlde
 
 void ManuscriptOptions::setGeneral(const TitleSpacing& value)
 {
+    if (value == general) return;
+    const auto previous = general;
     general = value;
+    if (spacingPage_) spacingPage_->updateGeneral(previous);
 }
 QByteArray ManuscriptOptions::formatBytes() const
 {
@@ -258,80 +378,18 @@ bool ManuscriptOptions::setSpacing(const TitleSpacing& value, QString* error)
     editor_->setTitleSpacing(value);
     return true;
 }
-void ManuscriptOptions::spacingDialog(QWidget* parent)
+QWidget *ManuscriptOptions::spacingPage(QWidget *parent)
 {
-    QDialog dialog(parent);
-    dialog.setWindowTitle(tr("Title spacing"));
-    auto* layout = new QVBoxLayout(&dialog);
-    std::array<std::array<QCheckBox*, 4>, 2> switches;
-    std::array<std::array<QSpinBox*, 4>, 2> heights;
-    std::array<QGroupBox*, 2> groups;
-    const QStringList names = { tr("Insert a blank line before"), tr("Insert a blank line after"),
-        tr("Add a visual margin before"), tr("Add a visual margin after") };
-    auto display = [&](int column, const TitleSpacing& v) {
-        for (int i = 0; i < 4; ++i) {
-            switches[column][i]->setChecked(v.enabled[i]);
-            heights[column][i]->setValue(v.height[i]);
-        }
-    };
-    auto values = [&](int column) {
-        TitleSpacing result;
-        for (int i = 0; i < 4; ++i) {
-            result.enabled[i] = switches[column][i]->isChecked();
-            result.height[i] = heights[column][i]->value();
-        }
-        return result;
-    };
-    auto applied = editor_->titleSpacing();
-    for (int c = 0; c < 2; ++c) {
-        groups[c] = new QGroupBox(c ? tr("Current manuscript") : tr("General"), &dialog);
-        groups[c]->setCheckable(c == 1);
-        auto* grid = new QGridLayout(groups[c]);
-        for (int i = 0; i < 4; ++i) {
-            switches[c][i] = new QCheckBox(names[i]);
-            heights[c][i] = new QSpinBox;
-            heights[c][i]->setRange(0, 1000);
-            heights[c][i]->setSuffix(" pt");
-            grid->addWidget(switches[c][i], i, 0);
-            grid->addWidget(heights[c][i], i, 1);
-        }
-        display(c, c ? applied : general);
-        auto* reset = new QPushButton(tr("Restore defaults"));
-        grid->addWidget(reset, 4, 0, 1, 2);
-        connect(reset, &QPushButton::clicked, &dialog, [&, c] { display(c, TitleSpacing()); });
-        layout->addWidget(groups[c]);
+    if (spacingPage_ && spacingPage_->parentWidget() != parent) delete spacingPage_.data();
+    if (!spacingPage_) {
+        auto *page = new TitleSpacingPage(*this, editor_->titleSpacing(), parent);
+        spacingPage_ = page;
+        connect(this, &QObject::destroyed, page, [page] { delete page; });
     }
-    groups[1]->setChecked(!(applied == general));
-    bool copyGeneral = false;
-    connect(groups[1], &QGroupBox::toggled, &dialog, [&](bool on) {
-        if (!on) {
-            copyGeneral = true;
-            display(1, values(0));
-        }
-    });
-    auto* reason = new QLabel;
-    layout->addWidget(reason);
-    auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Apply | QDialogButtonBox::Cancel);
-    layout->addWidget(buttons);
-    connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
-    auto applyDraft = [&] {
-        const auto next = groups[1]->isChecked() ? values(1) : copyGeneral ? values(0) : applied;
-        QString error;
-        if (!(next == applied) && !setSpacing(next, &error)) {
-            reason->setText(error);
-            return false;
-        }
-        general = values(0);
-        if (saveGeneral) saveGeneral(general);
-        applied = next;
-        copyGeneral = false;
-        display(1, applied);
-        const QSignalBlocker block(groups[1]);
-        groups[1]->setChecked(!(applied == general));
-        reason->clear();
-        return true;
-    };
-    connect(buttons->button(QDialogButtonBox::Apply), &QPushButton::clicked, &dialog, applyDraft);
-    connect(buttons, &QDialogButtonBox::accepted, &dialog, [&] { if (applyDraft()) dialog.accept(); });
-    dialog.exec();
+    return spacingPage_;
+}
+
+bool ManuscriptOptions::applySpacingPage()
+{
+    return spacingPage_ && spacingPage_->apply();
 }

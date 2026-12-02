@@ -67,7 +67,7 @@ bool receivesFocus(QWidget *widget)
     return widget->hasFocus();
 }
 
-void leftClick(QWidget *widget, const QPoint &pos)
+void click(QWidget *widget, const QPoint &pos, Qt::MouseButton button = Qt::LeftButton)
 {
     // A real pointer travels from the popup trigger to its menu item.
     const QPoint start = widget->mapFromGlobal(QCursor::pos());
@@ -77,11 +77,22 @@ void leftClick(QWidget *widget, const QPoint &pos)
         QApplication::sendEvent(widget, &move);
     }
     for (auto type : {QEvent::MouseButtonPress, QEvent::MouseButtonRelease}) {
-        auto buttons = type == QEvent::MouseButtonPress ? Qt::LeftButton : Qt::NoButton;
-        QMouseEvent event(type, pos, widget->mapToGlobal(pos), Qt::LeftButton, buttons, {});
+        auto buttons = type == QEvent::MouseButtonPress ? button : Qt::NoButton;
+        QMouseEvent event(type, pos, widget->mapToGlobal(pos), button, buttons, {});
         QApplication::sendEvent(widget, &event);
     }
     QApplication::processEvents();
+}
+
+void clickRow(QListView *list, int row, Qt::MouseButton button = Qt::LeftButton)
+{
+    QApplication::processEvents();
+    const auto index = list->model()->index(row, 0);
+    list->scrollTo(index);
+    QApplication::processEvents();
+    const auto cell = list->visualRect(index).intersected(list->viewport()->rect());
+    check(!cell.isEmpty() && list->indexAt(cell.center()) == index, "the requested sidebar row is visible");
+    click(list->viewport(), cell.center(), button);
 }
 
 void offlineHelp(MainWindow &window)
@@ -101,14 +112,17 @@ void offlineHelp(MainWindow &window)
     auto *page = guide->findChild<QTextBrowser *>();
     check(topics->currentItem()->text() == "Crumb Writer" && page->toPlainText().contains("Pretty Text"),
           "Help opens on the Pretty Text introduction");
-    auto link = page->document()->find("format specification");
-    check(!link.isNull(), "the guide home links to the offline specification");
-    link.setPosition(link.selectionStart() + 2);
-    page->setTextCursor(link);
-    page->ensureCursorVisible();
-    const QPoint click = page->cursorRect(link).center();
-    check(page->anchorAt(click) == "docs/Pretty-Text-Format.txt", "home-page format link target");
-    leftClick(page->viewport(), click);
+    auto clickLink = [page](const QString &label, const QString &target) {
+        auto link = page->document()->find(label);
+        check(!link.isNull(), "Help link text: " + label);
+        link.setPosition(link.selectionStart() + 2);
+        page->setTextCursor(link);
+        page->ensureCursorVisible();
+        const auto point = page->cursorRect(link).center();
+        check(page->anchorAt(point) == target, "Help link target: " + target);
+        click(page->viewport(), point);
+    };
+    clickLink("format specification", "docs/Pretty-Text-Format.txt");
     auto *reference = window.findChild<QDialog *>("prettyTextReference");
     check(reference, "format reference opens inside the editor from the offline home page");
     auto *source = reference->findChild<QTextBrowser *>();
@@ -124,7 +138,17 @@ void offlineHelp(MainWindow &window)
     source->copy();
     check(QApplication::clipboard()->text() == query, "reference text can be copied");
     reference->close();
-    guide->findChild<QLineEdit *>()->setText("Smart lists");
+    auto *filter = guide->findChild<QLineEdit *>();
+    filter->setText("Contents");
+    clickLink("Build on FreeBSD", "#build-and-run-on-freebsd");
+    check(topics->currentItem()->text() == "Build and run on FreeBSD", "Contents opens the FreeBSD build topic");
+    clickLink("source installation", "#first-installation");
+    check(topics->currentItem()->text() == "First installation" && page->toPlainText().contains("pkg install"),
+          "fourth-level Help topic opens its actual build instructions");
+    filter->setText("Title spacing");
+    check(topics->currentItem()->text() == "Title spacing" && page->toPlainText().contains("one regular line between two titles"),
+          "writing help explains shared spacing on neighboring headings");
+    filter->setText("Smart lists");
     check(topics->currentItem() && topics->currentItem()->text() == "Smart lists" &&
           page->toPlainText().contains("1, 1, 2, 3"), "filtered Help shows the searchable Smart lists topic");
     guide->close();
@@ -256,13 +280,13 @@ void controls(const QTemporaryDir &tmp)
         check(characters->isVisible(), "Characters can be shown");
         const auto row = characters->model()->index(1, 0);
         check(row.isValid(), "second sidebar entry loaded");
-        characters->customContextMenuRequested(characters->visualRect(row).center());
+        clickRow(characters, row.row(), Qt::RightButton);
         auto *entryMenu = qobject_cast<QMenu *>(QApplication::activePopupWidget());
         check(entryMenu && characters->currentIndex() == row, "right-click targets the clicked row");
         for (auto *a : entryMenu->actions()) {
             if (a->text().contains("Insert at caret")) {
                 check(a->isEnabled(), "sidebar insertion available");
-                leftClick(entryMenu, entryMenu->actionGeometry(a).center());
+                click(entryMenu, entryMenu->actionGeometry(a).center());
                 break;
             }
         }
@@ -270,9 +294,6 @@ void controls(const QTemporaryDir &tmp)
         ed->undo();
         ed->jumpTo(0, false);
         auto popup = [] { return qobject_cast<QMenu *>(QApplication::activePopupWidget()); };
-        auto clickRow = [](QListView *list, int index) {
-            leftClick(list->viewport(), list->visualRect(list->model()->index(index, 0)).center());
-        };
         ed->selectRange(0, 1, false);
         clickRow(characters, 0);
         check(popup() && popup()->actions().size() == 2 && popup()->activeAction()->text() == "Mara",
@@ -287,7 +308,7 @@ void controls(const QTemporaryDir &tmp)
         check(choices && choices->actions().size() == 2, "recurring element shows its choices");
         const auto choicePos = choices->actionGeometry(choices->actions().last()).center();
         check(choices->actionAt(choicePos) == choices->actions().last(), "mouse addresses the alternate form");
-        leftClick(choices, choicePos);
+        click(choices, choicePos);
         check(ed->manuscriptText().startsWith("A & B Book"), "a mouse choice inserts the literal alias over the selection");
         ed->undo();
         ed->jumpTo(0, false);
@@ -298,9 +319,9 @@ void controls(const QTemporaryDir &tmp)
         }();
         check(insert, "sidebar menu has Insert at caret");
         for (bool contextMenu : {false, true}) {
-            if (contextMenu) characters->customContextMenuRequested(characters->visualRect(characters->model()->index(0, 0)).center());
+            if (contextMenu) clickRow(characters, 0, Qt::RightButton);
             else menu->popup(characters->mapToGlobal(QPoint(0, 0)));
-            leftClick(menu, menu->actionGeometry(insert).center());
+            click(menu, menu->actionGeometry(insert).center());
             check(popup() && popup()->actions().first()->text() == "Mara", "both sidebar menus open name selection");
             key(popup(), Qt::Key_Down);
             key(popup(), Qt::Key_Return);

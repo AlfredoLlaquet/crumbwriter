@@ -101,7 +101,7 @@ if(BUILD_TESTING)
     endforeach()
     foreach(suite IN ITEMS model documentstore bookmarks editor search navigation synonyms spelling window vi resize
                            symbols synonymwriting appearance layout wordtools manuscriptoptions release31 prettytext
-                           prettyediting smartlists titlespacing interchange writingcommands)
+                           prettyediting smartlists titlespacing titleworkflow interchange writingcommands)
         add_executable(test-${suite} tests/qt/test-${suite}.cpp)
         target_link_libraries(test-${suite} PRIVATE crumbgui)
         add_test(NAME ${suite} COMMAND test-${suite})

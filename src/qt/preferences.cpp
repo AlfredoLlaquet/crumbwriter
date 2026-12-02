@@ -3,6 +3,7 @@
 #include <climits>
 #include "preferences.h"
 #include "controltheme.h"
+#include "manuscriptoptions.h"
 #include "promptlineedit.h"
 
 #include <QCheckBox>
@@ -18,6 +19,7 @@
 #include <QLineEdit>
 #include <QScreen>
 #include <QSpinBox>
+#include <QStackedWidget>
 #include <QStandardPaths>
 #include <QTabWidget>
 #include <QTreeWidget>
@@ -38,7 +40,7 @@ constexpr HelpRow shortcuts[] = { { "Manuscript modes", "First line",
     { "Pretty Text", "Ctrl+B / Ctrl+K", "Toggle explicit bold / italics in the writing view" },
     { "Pretty Text", "Ctrl+Shift+F9", "Switch between writing and literal, word-wrapped Pretty Text" },
     { "Pretty Text", "Ctrl+Shift+H", "Insert a horizontal line at this paragraph" },
-    { "Characters", "Ctrl+Shift+C", "Add the one-paragraph selection as a character" },
+    { "Terms", "Ctrl+Shift+C / Ctrl+Shift+R", "Add the selection from one paragraph to Characters / Recurring" },
     { "Spelling", "Ctrl+Shift+F8", "Confirm adding a flagged word to the manuscript dictionary" },
     { "Generic mode", "Titles",
         "Choose Main Title or Title 1–5 on any line. Titles follows the caret and keeps End of document last." },
@@ -87,12 +89,12 @@ constexpr HelpRow shortcuts[] = { { "Manuscript modes", "First line",
     { "Navigation", "Ctrl+Shift+J / Ctrl+click",
         "Open a URL, follow a numbered crumb reference, or find the preceding mention of a name or crumb genre. "
         "Back returns to the original writing position" },
-    { "Names", "F6 / Shift+F6",
+    { "Terms", "F6 / Shift+F6",
         "Previous / next mention of a character, recurring name, or crumb genre at the caret. Ctrl+Shift+click "
         "follows a name forward" },
-    { "Names", "F5 in manuscript",
+    { "Terms", "F5 in manuscript",
         "Accept a suggested ending or open name completions. Use arrows and Enter to choose. Escape dismisses" },
-    { "Names", "Ctrl+, → Names",
+    { "Terms", "Ctrl+, → Terms",
         "Choose completion and underlining for Characters and Recurring, the prefix length, and the underline "
         "color" },
     { "Symbols", "Ctrl+U", "Open Insert Symbol. Search by description, theme, symbol, or Unicode code point" },
@@ -123,7 +125,7 @@ constexpr HelpRow shortcuts[] = { { "Manuscript modes", "First line",
     { "Synonym lists", "F5 / Escape", "Reload the list from disk / return to the manuscript" },
     { "Generic mode", "Titles → End of document",
         "Go to the end of the final paragraph. This entry stays last in either sort order." },
-    { "Names", "Alt+E in Add or Edit",
+    { "Terms", "Alt+E in Add or Edit",
         "Exclude this group from autocomplete. Searches, underlines, spelling, and explicit insertion still use "
         "its names." },
     { "Manuscript", "Ctrl+2", "Select the whole word under the caret, including internal apostrophes and hyphens" },
@@ -313,9 +315,26 @@ void Preferences::set(const QString &key, const QVariant &value)
     if (changed) changed();
 }
 
-void Preferences::show(QWidget *parent, std::function<void(QWidget *)> editSpacing)
+void Preferences::selectManuscript(QWidget *parent, ManuscriptOptions *manuscript)
 {
-    if (dialog_ && dialog_->parentWidget() == parent) { dialog_->raise(); dialog_->activateWindow(); return; }
+    if (!dialog_ || dialog_->parentWidget() != parent || !spacingPages_) return;
+    currentManuscript_ = manuscript;
+    spacingPages_->setEnabled(manuscript != nullptr);
+    if (manuscript && !spacingPages_->isHidden()) {
+        auto *page = manuscript->spacingPage(spacingPages_);
+        if (spacingPages_->indexOf(page) == -1) spacingPages_->addWidget(page);
+        spacingPages_->setCurrentWidget(page);
+    }
+}
+
+void Preferences::show(QWidget *parent, ManuscriptOptions *manuscript)
+{
+    if (dialog_ && dialog_->parentWidget() == parent && dialog_->isVisible()) {
+        selectManuscript(parent, manuscript);
+        dialog_->raise();
+        dialog_->activateWindow();
+        return;
+    }
     if (dialog_) dialog_->close();
     auto *dialog = new QDialog(parent);
     dialog_ = dialog;
@@ -327,7 +346,10 @@ void Preferences::show(QWidget *parent, std::function<void(QWidget *)> editSpaci
     auto *writing = new QWidget(tabs);
     auto *form = new QFormLayout(writing);
     tabs->addTab(writing, "&Writing");
-    tabs->addTab(synonymPage(tabs), "&Names");
+    tabs->addTab(synonymPage(tabs), "&Terms");
+    spacingPages_ = new QStackedWidget(tabs);
+    tabs->addTab(spacingPages_, "Title &spacing");
+    selectManuscript(parent, manuscript);
     outer->addWidget(tabs);
     auto *family = new QFontComboBox(dialog);
     family->setObjectName("settingsFontFamily");
@@ -359,12 +381,6 @@ void Preferences::show(QWidget *parent, std::function<void(QWidget *)> editSpaci
     });
     auto *rawSize = spin("Pretty Text size (points)", "raw-size", rawFont().pointSize(), 6, 96);
     QObject::connect(rawSize, &QSpinBox::valueChanged, sample, [this, sample] { sample->setFont(rawFont()); });
-    auto* spacing = new QPushButton("Title spacing…", dialog);
-    form->addRow(spacing);
-    QObject::connect(spacing, &QPushButton::clicked, dialog, [editSpacing, dialog] {
-        if (editSpacing)
-            editSpacing(dialog);
-    });
     auto *theme = new QComboBox(dialog);
     theme->addItem("Follow desktop", "desktop");
     theme->addItem("Light", "light");
@@ -402,8 +418,25 @@ void Preferences::show(QWidget *parent, std::function<void(QWidget *)> editSpaci
         intervalError->setVisible(!secondsField->hasAcceptableInput());
     });
     toggle("&Restore open windows and tabs at startup", "reopen-last");
-    auto *buttons = new QDialogButtonBox(QDialogButtonBox::Close, dialog);
+    auto *buttons = new QDialogButtonBox(QDialogButtonBox::Close | QDialogButtonBox::Ok |
+                                         QDialogButtonBox::Apply | QDialogButtonBox::Cancel, dialog);
     outer->addWidget(buttons);
+    auto switchButtons = [this, parent, tabs, buttons, pages = spacingPages_.data()](int) {
+        const bool spacing = tabs->currentWidget() == pages;
+        if (spacing) selectManuscript(parent, currentManuscript_);
+        buttons->button(QDialogButtonBox::Close)->setVisible(!spacing);
+        for (auto action : {QDialogButtonBox::Ok, QDialogButtonBox::Apply, QDialogButtonBox::Cancel})
+            buttons->button(action)->setVisible(spacing);
+        buttons->button(spacing ? QDialogButtonBox::Ok : QDialogButtonBox::Close)->setDefault(true);
+    };
+    QObject::connect(tabs, &QTabWidget::currentChanged, dialog, switchButtons);
+    switchButtons(tabs->currentIndex());
+    QObject::connect(buttons->button(QDialogButtonBox::Apply), &QPushButton::clicked, dialog, [this] {
+        if (currentManuscript_) currentManuscript_->applySpacingPage();
+    });
+    QObject::connect(buttons, &QDialogButtonBox::accepted, dialog, [this, dialog] {
+        if (currentManuscript_ && currentManuscript_->applySpacingPage()) dialog->accept();
+    });
     QObject::connect(buttons, &QDialogButtonBox::rejected, dialog, &QDialog::close);
     dialog->show();
 }

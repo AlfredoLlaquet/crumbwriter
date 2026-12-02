@@ -8,6 +8,7 @@
 #include <QCheckBox>
 #include <QComboBox>
 #include <QDialogButtonBox>
+#include <QDomDocument>
 #include <QFile>
 #include <QMessageBox>
 #include <QPlainTextEdit>
@@ -101,6 +102,84 @@ void archiveWith(const QString& path, const QByteArray& part, const QByteArray& 
     archive_entry_free(entry);
     require(archive_write_close(zip) == ARCHIVE_OK, "finish Office input");
     archive_write_free(zip);
+}
+
+QDomDocument archiveXml(const QString &path, const QByteArray &member)
+{
+    std::unique_ptr<archive, decltype(&archive_read_free)> zip(archive_read_new(), archive_read_free);
+    archive_read_support_format_zip(zip.get());
+    require(archive_read_open_filename(zip.get(), QFile::encodeName(path).constData(), 65536) == ARCHIVE_OK, path);
+    archive_entry *entry;
+    while (archive_read_next_header(zip.get(), &entry) == ARCHIVE_OK) {
+        if (archive_entry_pathname(entry) != member) continue;
+        QByteArray xml(archive_entry_size(entry), Qt::Uninitialized);
+        require(archive_read_data(zip.get(), xml.data(), xml.size()) == xml.size(), "read exported XML");
+        QDomDocument doc;
+        require(DocumentFormats::readFormattedXml(xml, doc), "parse exported XML");
+        return doc;
+    }
+    require(false, "expected XML part in exported document");
+    return {};
+}
+
+void exportedParagraphSizes(const QTemporaryDir &tmp)
+{
+    using namespace DocumentFormats;
+    ManuscriptEditor editor;
+    auto writing = editor.writingFont();
+    writing.setPointSize(14);
+    editor.setViewFonts(writing, QFont("monospace", 12));
+    TitleSpacing config;
+    config.height[TitleSpacing::BlankAfter] = 4;
+    editor.setTitleSpacing(config);
+    const auto source = QStringLiteral("Plain\n\n━ \nBelow\nUpper\n— Words\n");
+    editor.loadText(source);
+    auto path = tmp.filePath("spacing");
+    QString error;
+    QByteArray writingHtml;
+    for (bool raw : {false, true}) {
+        editor.setShowManuscriptMarkup(raw);
+        auto doc = formattedDocument(&editor);
+        for (auto block = doc->begin(); block.isValid(); block = block.next()) {
+            require(block.blockFormat().lineHeightType() != QTextBlockFormat::FixedHeight,
+                    "an editable adjacent line gets its height from the font");
+        }
+        for (auto kind : {Format::Html, Format::Docx, Format::Odt}) {
+            require(exportFile(path, kind, {}, &editor, &error), error);
+            same(importFile(path, kind, {}, &error), source, "formatted export preserves all editable lines");
+            if (kind == Format::Html) {
+                if (!raw) writingHtml = read(path);
+                require(read(path) == writingHtml, "source view and writing view export identical formatted HTML");
+                require(writingHtml.count("font-size:10pt") == 2 && writingHtml.count("font-size:4pt") == 2,
+                        "HTML keeps both adjacency sizes for blank and populated paragraphs");
+                continue;
+            }
+            const bool word = kind == Format::Docx;
+            const auto part = archiveXml(path, word ? "word/document.xml" : "content.xml");
+            const auto body = part.elementsByTagName(word ? "w:body" : "office:text").at(0);
+            QMap<QString, QString> odtSizes;
+            const auto styles = part.elementsByTagName("style:style");
+            for (int i = 0; i < styles.size(); ++i) {
+                const auto style = styles.at(i).toElement();
+                odtSizes.insert(style.attribute("style:name"),
+                    style.firstChildElement("style:text-properties").attribute("fo:font-size"));
+            }
+            int line = 0;
+            QList<double> sizes;
+            for (auto p = body.firstChildElement(); !p.isNull(); p = p.nextSiblingElement()) {
+                if (line++ >= 7) break;
+                if (word) {
+                    const auto mark = p.firstChildElement("w:pPr").firstChildElement("w:rPr");
+                    sizes << mark.firstChildElement("w:sz").attribute("w:val").toDouble() / 2;
+                } else {
+                    sizes << odtSizes.value(p.attribute("text:style-name")).chopped(2).toDouble();
+                }
+            }
+            require(sizes.size() == 7 && sizes[0] == 14 && sizes[1] == 10 && sizes[3] == 4 &&
+                    sizes[4] == 10 && sizes[6] == 4 && sizes[2] > sizes[5] && sizes[5] > sizes[0],
+                    word ? "DOCX paragraph mark sizes" : "ODT paragraph style sizes");
+        }
+    }
 }
 
 void formats(const QTemporaryDir& tmp)
@@ -215,6 +294,7 @@ int main(int argc, char** argv)
     require(tmp.isValid(), "temporary directory");
     detection();
     formats(tmp);
+    exportedParagraphSizes(tmp);
     openDialog(tmp);
     return 0;
 }

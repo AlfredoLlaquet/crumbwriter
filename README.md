@@ -11,77 +11,38 @@
 
 # Crumb Writer
 
+Created and directed by **Alfredo Llaquet-Alsina**. Implemented by **ChatGPT**.
+
 **Crumb Writer 4 lets you write prose in a what-you-see-is-what-you-get (WYSIWYG) editor and saves the manuscript as Pretty Text.** You see your chosen proportional font, titles at different sizes, bold, and italics as you write. Smart punctuation supplies curly quotes, apostrophes, em dashes, and ellipses. Smart lists prepare the next number and adjust later items as you edit. Open the saved UTF-8 file in any plain text editor with word wrap and you can read the manuscript as it stands.
 
 That choice pays off long after the first draft. Your files stay small. You can search a folder full of documents for a half-remembered sentence or compare two drafts to see exactly which words changed. A publishing tool can use your chapter headings to build an ebook’s table of contents or turn each chapter into a page on a website. When you revise a sentence, it’s already in the source for the next edition. A separate export from DOCX or ODT is a step you can skip.
 
-Crumb Writer is free for FreeBSD, OpenBSD, Linux, Windows, and macOS.
+Crumb Writer is free for FreeBSD, OpenBSD, Linux, Windows, and macOS. [Choose a download and see how to install it](#download-crumb-writer).
 
-Created and directed by **Alfredo Llaquet-Alsina**. Implemented by **ChatGPT**.
+Open **File → New File** to start a manuscript. Type a paragraph, press **Enter** for the next one, and use **Ctrl+S** to name and save the file. To give a line a title, choose its level in **Style** on the toolbar. **File → Open** returns to a saved manuscript. **Help → Crumb Writer Help** opens this guide offline.
 
 The [Pretty Text guide](#pretty-text) shows the same passage in both views. **Help → Keyboard Shortcuts** (**F1**) lists the keys for your operating system. The [format specification](docs/Pretty-Text-Format.txt) is also in **Help → Pretty Text Format Specification**. For writing controls, see [direct text editing](#editing-pretty-text-directly), [title spacing](#title-spacing), [opening an earlier manuscript](#opening-an-earlier-manuscript), and [smart lists](#smart-lists).
 
 ## Contents
 
+- [Downloads and installation](#download-crumb-writer) · [FreeBSD](#install-and-update-on-freebsd) · [OpenBSD](#install-or-update-on-openbsd) · [Ubuntu and Debian](#install-and-update-on-ubuntu-or-debian) · [Windows](#install-or-update-on-windows) · [macOS](#install-or-update-on-macos)
 - [Pretty Text](#pretty-text) · [Editing Pretty Text directly](#editing-pretty-text-directly) · [Format specification](docs/Pretty-Text-Format.txt) · [Title spacing and manuscript settings](#title-spacing) · [Earlier manuscripts](#opening-an-earlier-manuscript) · [Smart lists](#smart-lists)
 - [Writing prose](#from-a-page-of-notes-to-a-whole-book) · [Finding words](#find-the-word-you-mean) · [Tracking characters and places](#keep-track-of-the-world-inside-your-writing)
 - [Document files](#what-travels-with-your-document) · [Writing your own crumbs](#write-your-own-crumbs)
-- [Downloads and installation](#download-crumb-writer) · [Verifying a download](#verify-a-download)
-- [Building on FreeBSD](#build-and-run-on-freebsd) · [Building on OpenBSD](#build-and-run-on-openbsd) · [Building on Ubuntu](#build-and-run-on-ubuntu)
 - [Import and export](#import-and-export) · [Plain text file format](#plain-text-file-format) · [Crumb mode](#writing-crumbs-in-crumb-mode) · [Generic mode](#writing-novels-and-other-prose-in-generic-mode)
 - [Word counts](#how-words-are-counted) · [Tabs and sessions](#working-with-several-documents) · [Writing and navigation](#writing-and-navigation)
-- [Find and replace](#find-and-replace) · [Names and spelling](#characters-recurring-and-spelling) · [Statistics](#statistics-and-daily-count) · [Bookmarks and saves](#bookmarks-and-saves) · [Licenses](#licenses-and-credits)
-
-## From a page of notes to a whole book
-
-**Generic mode** is where you write novels, short stories, memoirs, essays, and articles. The same tools suit a lecture series, a speech, a research journal, interview notes, meeting minutes, a project proposal, a software specification, a technical manual, or the checklist you need this afternoon.
-
-Choose a title style on any line to put it in the **Titles** outline. Select *borrowed* and press **Ctrl+K** for italics, or select a name and press **Ctrl+B** for bold. Use the **B** checkbox beside Font to toggle explicit bold. Empty selections set the style for the next text you type.
-
-## Find the word you mean
-
-American English spell check flags possible mistakes as you write, suggests corrections, and remembers the words you add to the document’s own dictionary. When a word is spelled perfectly and still feels wrong, **F7** opens an offline thesaurus. Alternatives are grouped by meaning, and **Enter** puts your choice straight into the sentence.
-
-For a closer look, put the cursor on a word or select a phrase. Press **Ctrl+Shift+L**, release the keys, then press **D** for its Merriam-Webster dictionary entry, **S** for that entry’s synonyms section, or **T** for the thesaurus. Your browser opens at the reference you chose, with the word already looked up.
-
-## Keep track of the world inside your writing
-
-Suppose chapter one introduces *Mara Vale*, chapter eight calls her *the night clerk*, and halfway through chapter sixteen you want to reread her last appearance. Give Mara one entry in **Characters** with both names. From either name, **F6** takes you to the previous mention under either identity. You can also see every occurrence with the surrounding passage. **Alt+Left** brings you back to the sentence you were writing.
-
-**Recurring** does the same for places, objects, organizations, and ideas. In a software specification, *emergency stop* and *E-stop* can belong to one entry. In a novel, *the spare key* and *the brass key* can belong to another. Both lists can quietly underline familiar terms and suggest their completion as you type.
-
-**Titles** shows which section you’re in and lets you jump to another. **Visit History** brings back the paragraph you were editing a few minutes ago. For a place you want to find again next month, give it a **bookmark** with a category and a name, such as **Revision → Who gave Mara the key?** The bookmark follows the passage when you add or remove paragraphs above it.
-
-## What travels with your document
-
-The writing itself lives in one file. As you use the editor’s other tools, Crumb Writer keeps their information in readable companion files beside it. For a document called `Harbor.txt`, these are the files you’ll see.
-
-| Companion file | What it keeps |
-| --- | --- |
-| `Harbor.txt.characters` | People and the names they go by |
-| `Harbor.txt.recurring` | Recurring subjects and their alternate names |
-| `Harbor.txt.bookmarks` | Named places to return to, organized by category |
-| `Harbor.txt.dictionary` | Words you want the spelling checker to recognize in this document |
-| `Harbor.txt.config` | This document’s preference for literal dialogue guillemets |
-| `Harbor.txt.fmt` | Four title-spacing switches and four heights saved with this manuscript |
-
-Send `Harbor.txt` to someone who wants to read it. Take the companions along when you move to another computer and want your names, vocabulary, and bookmarks to come with you. By default, Crumb Writer saves as you work and makes a dated backup when you open an existing document.
-
-## Write your own crumbs
-
-A crumb is a short literary piece. It might be a story, a poem, a joke, or an observation that says everything it needs to in a single sentence. Alfredo Llaquet-Alsina created the form and encourages everyone to write crumbs of their own. Your collection can have its own voice, its own recurring genres, and even its own word for a crumb.
-
-In **Crumb mode**, press **Ctrl+N** to start your next piece. Each crumb has a numbered header, a title, and a body. It occupies one line in the plain text file and wraps comfortably on screen. The side panel shows its title and word count, and the **Genres** list keeps track of any series you develop. If your last haiku was *Haiku #17*, choose *Haiku* and Crumb Writer starts *Haiku #18*, even if it happens to be crumb 250 in your collection.
-
-Alfredo’s collection is one example of what that plain text file can become. It powers the Crumb Reader at TheCrumbs.org, where readers can browse, search, and share a link to any individual piece. [Read the first crumb](https://www.thecrumbs.org/Reader/?crumb=1)
+- [Find and replace](#find-and-replace) · [Characters, recurring terms and spelling](#characters-recurring-and-spelling) · [Statistics](#statistics-and-daily-count) · [Bookmarks and saves](#bookmarks-and-saves) · [Licenses](#licenses-and-credits)
+- [Nerd Section](#nerd-section) · [Verify a download](#verify-a-download) · [Build on FreeBSD](#build-and-run-on-freebsd) · [OpenBSD](#build-and-run-on-openbsd) · [Ubuntu](#build-and-run-on-ubuntu) · [Source and testing](#source-and-testing)
 
 ## Download Crumb Writer
 
-The **Crumb Writer 4 development package** is for FreeBSD 15 amd64. After downloading `crumbwriter-4.0_1-FreeBSD-15-amd64.pkg`, close Crumb Writer and run the following command as root in the download directory. The package revision `4.0_1` upgrades an installation of the earlier 4.0 test build. **Help → About Crumb Writer** shows the application version, 4.0.
+The **Crumb Writer 4 development package** is for FreeBSD 15 amd64. After downloading `crumbwriter-4.0_2-FreeBSD-15-amd64.pkg`, close Crumb Writer and run the following command as root in the download directory. FreeBSD recognizes `4.0_2` as an upgrade from either earlier 4.0 test package. **Help → About Crumb Writer** shows the application version, 4.0.
 
 ~~~sh
-pkg install ./crumbwriter-4.0_1-FreeBSD-15-amd64.pkg
+pkg install ./crumbwriter-4.0_2-FreeBSD-15-amd64.pkg
 ~~~
+
+Run `pkg query %v crumbwriter` to confirm that the installed package revision is `4.0_2`. Launch Crumb Writer from your desktop or run `crumbwriter` in a graphical session.
 
 The downloads below are from the published **3.3** release. Public releases and their signed assets are listed on the [releases page](https://github.com/AlfredoLlaquet/crumbwriter/releases/latest).
 
@@ -95,18 +56,6 @@ The downloads below are from the published **3.3** release. Public releases and 
 | Debian 13, amd64 | 13 (trixie) | [crumbwriter_3.3-debian13_amd64.deb](https://github.com/AlfredoLlaquet/crumbwriter/releases/download/v3.3/crumbwriter_3.3-debian13_amd64.deb) |
 | Windows 10 version 1903 or later and Windows 11, x64 | Windows Server 2025 (x64) and Windows 11 on Arm (x64 emulation) | [CrumbWriter-3.3-Windows-x64-Setup.exe](https://github.com/AlfredoLlaquet/crumbwriter/releases/download/v3.3/CrumbWriter-3.3-Windows-x64-Setup.exe) |
 | macOS 15 or later, Apple silicon and Intel | macOS 15 on both CPU architectures | [CrumbWriter-3.3-macOS-Universal.dmg](https://github.com/AlfredoLlaquet/crumbwriter/releases/download/v3.3/CrumbWriter-3.3-macOS-Universal.dmg) |
-
-Crumb Writer uses Qt 6. On FreeBSD and Linux you can run it on a desktop such as GNOME or Xfce, under a standalone X11 window manager, or with a Wayland compositor.
-
-Choose the FreeBSD package for your major version. Its Qt libraries must be available from your configured package repository. Each Ubuntu LTS package covers its release series, including point updates. Debian 13 has its own package built against Debian’s libraries. On other Ubuntu and Debian versions, compatibility depends on the available Qt, Hunspell, and GLib versions. You can also build from source on other Linux distributions that provide those development packages.
-
-On Windows 11 on Arm, the installer runs the x64 build through Windows emulation. The Windows and Mac downloads include Qt, American English spelling, and the offline thesaurus. On FreeBSD, Ubuntu, and Debian, the package manager installs them.
-
-### License and warranty
-
-Crumb Writer’s original code, documentation, and Pretty Text format reference are dedicated to the public domain under the Unlicense. Anyone may use, copy, modify, sell, or redistribute it. The software is provided “as is,” without warranty. To the fullest extent permitted by applicable law, the authors disclaim liability for claims or damages arising from its use. The BSD first badge has a separate CC0 dedication, included with the app. You retain your rights to your writing. [Full text of the Unlicense](LICENSE)
-
-The bundled libraries, spelling dictionary, and WordNet thesaurus data have their own licenses. The Windows installation folder and the Mac app’s `Contents/Resources` folder contain `third-party/README.txt` and the individual notices. Corresponding library sources and build recipes are available alongside the installers on each release page. Inside the editor, **About Crumb Writer → View License** opens the full Crumb Writer license offline.
 
 ### Install and update on FreeBSD
 
@@ -165,135 +114,48 @@ The installer has no Windows publisher certificate. SmartScreen may display **Wi
 3. The app carries an ad hoc signature and has no Apple notarization. On the first launch, Gatekeeper may ask for approval. After attempting to open the verified app, open **System Settings → Privacy & Security**, locate the notice for **Crumb Writer**, and choose **Open Anyway**. This grants an exception to this copy of the app. [Apple’s guide to opening downloaded apps](https://support.apple.com/en-us/102445)
 4. To update, quit Crumb Writer and replace the application with the newer copy. To uninstall, move the application to Trash. Your documents and their companion files stay where you saved them.
 
-### Verify a download
+## From a page of notes to a whole book
 
-GitHub Actions creates a signed build record, called an **artifact attestation**, for each published release package and its checksum list. With GitHub CLI installed and signed in, run the command for the file just downloaded, in the folder containing it.
+**Generic mode** is where you write novels, short stories, memoirs, essays, and articles. The same tools suit a lecture series, a speech, a research journal, interview notes, meeting minutes, a project proposal, a software specification, a technical manual, or the checklist you need this afternoon.
 
-~~~text
-gh attestation verify crumbwriter-3.3-FreeBSD-15-amd64.pkg --repo AlfredoLlaquet/crumbwriter
-gh attestation verify crumbwriter-3.3-FreeBSD-14-amd64.pkg --repo AlfredoLlaquet/crumbwriter
-gh attestation verify crumbwriter-3.3.tgz --repo AlfredoLlaquet/crumbwriter
-gh attestation verify crumbwriter_3.3-ubuntu26.04_amd64.deb --repo AlfredoLlaquet/crumbwriter
-gh attestation verify crumbwriter_3.3-debian13_amd64.deb --repo AlfredoLlaquet/crumbwriter
-gh attestation verify crumbwriter_3.3-ubuntu24.04_amd64.deb --repo AlfredoLlaquet/crumbwriter
-gh attestation verify CrumbWriter-3.3-Windows-x64-Setup.exe --repo AlfredoLlaquet/crumbwriter
-gh attestation verify CrumbWriter-3.3-macOS-Universal.dmg --repo AlfredoLlaquet/crumbwriter
-~~~
+Choose a title style on any line to put it in the **Titles** outline. Select *borrowed* and press **Ctrl+K** for italics, or select a name and press **Ctrl+B** for bold. Between **Font** and **Style**, the **B** and *I* checkboxes turn bold and italics on or off. With just the caret, either checkbox sets that style for what you type next.
 
-A successful check identifies the repository, build workflow, and source revision that produced the downloaded bytes. Windows SmartScreen and Apple Gatekeeper make their own decisions when opening the program. [GitHub CLI verification guide](https://cli.github.com/manual/gh_attestation_verify)
+## Find the word you mean
 
-For a quick integrity check, download the checksum list for the same release and compare the 64 hexadecimal characters beside your filename with your local result. On FreeBSD, run `sha256 -q crumbwriter-3.3-FreeBSD-15-amd64.pkg`. On Ubuntu, run `sha256sum crumbwriter_3.3-ubuntu24.04_amd64.deb`. On macOS, run `shasum -a 256 CrumbWriter-3.3-macOS-Universal.dmg`. In Windows PowerShell, use `Get-FileHash .\CrumbWriter-3.3-Windows-x64-Setup.exe -Algorithm SHA256`. [Version 3.3 checksums](https://github.com/AlfredoLlaquet/crumbwriter/releases/download/v3.3/SHA256SUMS)
+American English spell check flags possible mistakes as you write, suggests corrections, and remembers the words you add to the document’s own dictionary. When a word is spelled perfectly and still feels wrong, **F7** opens an offline thesaurus. Alternatives are grouped by meaning, and **Enter** puts your choice straight into the sentence.
 
-The repository uses GitHub’s **immutable releases**. When a release is published with this setting, GitHub locks the tag to its source commit and locks the attached files. The signed build record independently lets a reader verify the downloaded bytes. [GitHub’s immutable release guide](https://docs.github.com/en/code-security/concepts/supply-chain-security/immutable-releases)
+For a closer look, put the cursor on a word or select a phrase. Press **Ctrl+Shift+L**, release the keys, then press **D** for its Merriam-Webster dictionary entry, **S** for that entry’s synonyms section, or **T** for the thesaurus. Your browser opens at the reference you chose, with the word already looked up.
 
-## Build and run on FreeBSD
+## Keep track of the world inside your writing
 
-### First installation
+Suppose chapter one introduces *Mara Vale*, chapter eight calls her *the night clerk*, and halfway through chapter sixteen you want to reread her last appearance. Give Mara one entry in **Characters** with both names. From either name, **F6** takes you to the previous mention under either identity. You can also see every occurrence with the surrounding passage. **Alt+Left** brings you back to the sentence you were writing.
 
-For a source installation on FreeBSD 14.x or 15.x, install the dependencies as root.
+**Recurring** does the same for places, objects, organizations, and ideas. In a software specification, *emergency stop* and *E-stop* can belong to one entry. In a novel, *the spare key* and *the brass key* can belong to another. Both lists can quietly underline familiar terms and suggest their completion as you type.
 
-~~~sh
-pkg install git pkgconf glib qt6-base hunspell en-hunspell en-mythes poppler-utils
-~~~
+**Titles** shows which section you’re in and lets you jump to another. **Visit History** brings back the paragraph you were editing a few minutes ago. For a place you want to find again next month, give it a **bookmark** with a category and a name, such as **Revision → Who gave Mara the key?** The bookmark follows the passage when you add or remove paragraphs above it.
 
-For the version 4 development source, clone this branch as your desktop account.
+## What travels with your document
 
-~~~sh
-git clone --branch development https://github.com/AlfredoLlaquet/crumbwriter.git
-cd crumbwriter
-~~~
+The writing itself lives in one file. As you use the editor’s other tools, Crumb Writer keeps their information in readable companion files beside it. For a document called `Harbor.txt`, these are the files you’ll see.
 
-From that checkout, run the following command as root. It builds the application and installs the executable, desktop launcher, icons, manual, and license under `/usr/local`.
+| Companion file | What it keeps |
+| --- | --- |
+| `Harbor.txt.characters` | People and the names they go by |
+| `Harbor.txt.recurring` | Recurring subjects and their alternate names |
+| `Harbor.txt.bookmarks` | Named places to return to, organized by category |
+| `Harbor.txt.dictionary` | Words you want the spelling checker to recognize in this document |
+| `Harbor.txt.config` | This document’s preference for literal dialogue guillemets |
+| `Harbor.txt.fmt` | Four title-spacing switches and four heights saved with this manuscript |
 
-~~~sh
-make install
-~~~
+Send `Harbor.txt` to someone who wants to read it. Take the companions along when you move to another computer and want your names, vocabulary, and bookmarks to come with you. By default, Crumb Writer saves as you work and makes a dated backup when you open an existing document.
 
-Open the desktop application launcher, type **Crumb Writer**, and press **Enter**. **Ctrl+O** opens a document with the cursor at the end. By default, the editor restores your open windows and tabs at startup. **F1** opens the searchable keyboard guide.
+## Write your own crumbs
 
-For a personal installation, run `make install PREFIX="$HOME/.local"` as your desktop account. That account’s graphical session needs `$HOME/.local/bin` on its `PATH` so the launcher can find the executable.
+A crumb is a short literary piece. It might be a story, a poem, a joke, or an observation that says everything it needs to in a single sentence. Alfredo Llaquet-Alsina created the form and encourages everyone to write crumbs of their own. Your collection can have its own voice, its own recurring genres, and even its own word for a crumb.
 
-### Update
+In **Crumb mode**, press **Ctrl+N** to start your next piece. Each crumb has a numbered header, a title, and a body. It occupies one line in the plain text file and wraps comfortably on screen. The side panel shows its title and word count, and the **Genres** list keeps track of any series you develop. If your last haiku was *Haiku #17*, choose *Haiku* and Crumb Writer starts *Haiku #18*, even if it happens to be crumb 250 in your collection.
 
-When updating a source build from 2.5.1 or earlier, install the thesaurus data as root with `pkg install en-mythes`. Save your writing and close Crumb Writer. Update the existing checkout as your desktop account.
-
-~~~sh
-cd crumbwriter
-git pull --ff-only
-~~~
-
-In the updated directory, repeat the original installation command and prefix. For a system installation, run `make install` as root. Reopen **Crumb Writer** from the application menu. **Help → About Crumb Writer** opens About, which shows the installed version.
-
-## Build and run on OpenBSD
-
-### Build the version 4 development source
-
-On OpenBSD 8.0, install the base and X sets and the build dependencies. Run this command as root.
-
-~~~sh
-pkg_add git cmake-core ninja qt6-qtbase glib2 libarchive hunspell poppler-utils python3
-~~~
-
-As your desktop account, build the executable and fetch the pinned English dictionaries and their original notices.
-
-~~~sh
-git clone --branch development https://github.com/AlfredoLlaquet/crumbwriter.git
-cd crumbwriter
-cmake -S . -B build -G Ninja -DBUILD_TESTING=OFF -DQt6_DIR="$(pkg_info -L qt6-qtbase | sed -n 's|/Qt6Config\.cmake$||p')"
-cmake --build build
-python3 packaging/shared/stage.py --destination "$PWD/build/word-data"
-~~~
-
-In the same checkout, install the application and its word data as root.
-
-~~~sh
-cmake --install build --prefix /usr/local
-install -d /usr/local/share/crumbwriter /usr/local/share/doc/crumbwriter/third-party
-cp -R build/word-data/dictionaries build/word-data/thesaurus /usr/local/share/crumbwriter/
-cp -R build/word-data/third-party/MyThes build/word-data/third-party/SCOWL /usr/local/share/doc/crumbwriter/third-party/
-~~~
-
-Launch `crumbwriter` in your desktop session. Run `crumbwriter --smoke-test` to check the installed program, dictionaries, and PDF tools.
-
-### Build the published 3.3 port
-
-The published OpenBSD 8.0 amd64 package uses the ports infrastructure. Install the base and X sets and use the **8.0 release** ports tree. The tree belongs in `/usr/ports`. With a fresh tree, run the following as root.
-
-~~~sh
-cd /tmp
-ftp -o ports.tar.gz https://cdn.openbsd.org/pub/OpenBSD/8.0/ports.tar.gz
-ftp -o SHA256.sig https://cdn.openbsd.org/pub/OpenBSD/8.0/SHA256.sig
-signify -C -p /etc/signify/openbsd-80-base.pub -x SHA256.sig ports.tar.gz
-tar -xzf ports.tar.gz -C /usr
-PKG_PATH=https://cdn.openbsd.org/pub/OpenBSD/8.0/packages/amd64/ pkg_add git cmake-core ninja qt6-qtbase glib2 libarchive hunspell poppler-utils desktop-file-utils gtk4-update-icon-cache xz
-~~~
-
-The command uses the signed packages built for the release ports tree. On a machine already using updated stable libraries, use its matching OpenBSD 8.0 stable ports tree (CVS tag OPENBSD_8_0). Clone the matching Crumb Writer release as your desktop account. From the checkout, run the remaining commands as root to install the port under `mystuff`, compile the editor and install the resulting package. The port fetches the versioned source archive, checks its digest and installs the spelling and thesaurus data.
-
-~~~sh
-git clone --branch v3.3 https://github.com/AlfredoLlaquet/crumbwriter.git
-cd crumbwriter
-mkdir -p /usr/ports/mystuff/editors/crumbwriter
-cp -R packaging/openbsd/port/. /usr/ports/mystuff/editors/crumbwriter/
-cd /usr/ports/mystuff/editors/crumbwriter
-make install
-~~~
-
-Run `crumbwriter --smoke-test` in your desktop session to check the installed editor, spelling, thesaurus and file handling. [OpenBSD ports guide](https://www.openbsd.org/faq/ports/ports.html)
-
-## Build and run on Ubuntu
-
-The release includes native Ubuntu 24.04 LTS, Ubuntu 26.04 LTS, and Debian 13 packages. From a terminal on the desktop account, install the build tools, Qt 6, GLib, Hunspell, and the American English spelling and thesaurus dictionaries, then build and install the desktop application.
-
-~~~sh
-sudo apt update
-sudo apt install git build-essential pkgconf qt6-base-dev qt6-wayland libglib2.0-dev libhunspell-dev libarchive-dev poppler-utils hunspell-en-us mythes-en-us libxcb-cursor0
-git clone --branch development https://github.com/AlfredoLlaquet/crumbwriter.git
-cd crumbwriter
-sudo make install
-~~~
-
-Open the desktop application menu, search for **Crumb Writer**, and press **Enter**. For a source update from 2.5.1 or earlier, first run `sudo apt install mythes-en-us`. For subsequent updates, close the application, run `git pull --ff-only` in the checkout, and run `sudo make install` again. On either platform, `make` as your desktop account can perform the compilation ahead of the system installation. Run `make check` in a graphical session for the parser, storage, and editor tests. [Unix package, desktop, and tiling checks](https://github.com/AlfredoLlaquet/crumbwriter/actions/workflows/check.yml)
+Alfredo’s collection is one example of what that plain text file can become. It powers the Crumb Reader at TheCrumbs.org, where readers can browse, search, and share a link to any individual piece. [Read the first crumb](https://www.thecrumbs.org/Reader/?crumb=1)
 
 ## Import and export
 
@@ -304,14 +166,6 @@ When opening a text file, Crumb Writer offers import if more than half of the el
 In the text import dialog, **Fixed cols.** joins consecutive wrapped lines into one paragraph. Blank paragraphs, marked headings, horizontal rules, separate list items, and Crumb records keep their boundaries. Leave the box clear to preserve deliberate breaks in verse. An underline made of three or more matching strokes beneath a title can supply its style. For example, an underline of equals signs produces a Main Title, while hyphens produce Title 1. Review the converted text before saving it under a new name.
 
 **File → Export** writes a separate copy. DOCX, ODT, HTML, and PDF use the writing font and size, heading hierarchy, bold, italics, and horizontal rules, even when **Show pretty text** is active. The receiving device needs the selected font for editable formats. PDF export checks the font’s embedding permissions. For legacy text, choose a code page. If it cannot represent a character, the export stops before replacing the destination. **Fixed-width text** defaults to 80 columns. Enter another width in **Columns** when required. At export, one space after a period expands to two. Ordinary **Save** keeps the native UTF-8 manuscript and its companion files.
-
-## Plain text file format
-
-Crumb Writer saves documents in both modes as **UTF-8 without a byte order mark (BOM)**. UTF-8 keeps accents, curly quotes, and symbols such as ♫ in the text itself. If you open a UTF-8 file that begins with a BOM, the editor omits that mark the next time it writes the file. The startup backup preserves the original bytes, including any BOM.
-
-One file line holds a paragraph in Generic mode or a piece in Crumb mode. The text wraps to the width of the writing area on screen. Resizing the window never inserts line breaks into the file. Deliberate blank lines survive wherever you put them, including before the first paragraph and after the last. A final line ending is optional. Saving preserves existing line endings where possible, and an empty document saves as an empty file.
-
-The first line determines the mode. A `//` outside a web address switches the editor to Crumb mode. All other first lines, including a blank line or `https://www.thecrumbs.org/`, select Generic mode. To open an older collection that begins with `Crumb 1:` in Crumb mode, insert the collection title and `//` before that first header. The mode updates as you edit and appears at the right end of the status bar.
 
 ## Writing Crumbs in Crumb Mode
 
@@ -355,7 +209,7 @@ In the writing view it reads as follows, with the Main Title larger than Title 1
 >
 > “Don’t lose the **red** case,” she said. “It’s *fragile*.”
 
-Any line can be Regular Text, Main Title or Title 1–5. Choose **Format → Style**, use the toolbar, or press **Ctrl+Shift+K**, release the keys, and press **0**, **M**, **1**, **2**, **3**, **4** or **5**. A manuscript can contain several Main Titles. Main Title keeps the largest type wherever you put it and shares the top outline level with Title 1. The writing view hides each prefix. In the file, the following six lines show all heading styles.
+Any line can be Regular Text, Main Title or Title 1–5. Choose **Format → Style**, use the toolbar, or press **Ctrl+Shift+K**, release the keys, and press **0**, **M**, **1**, **2**, **3**, **4** or **5**. A manuscript can contain several Main Titles. Main Title keeps the largest type wherever you put it and shares the top outline level with Title 1. Choosing a title immediately gives the line and caret its title size, even before you type. The writing view hides each prefix. In the file, the following six lines show all heading styles.
 
 ~~~text
 ━ Main Title
@@ -370,7 +224,7 @@ Double guillemets enclose bold and single guillemets enclose italics. Both `«�
 
 Copying formatted writing into another plain text editor gives you the words you see. Cutting or copying a passage and pasting it back into Crumb Writer’s formatted view also preserves its headings, rules, bold, and italics.
 
-**Edit → Insert horizontal line** (**Ctrl+Shift+H**) draws a line across the writing area. Its checkbox follows Style. An empty paragraph becomes the rule. On the last visual row of a paragraph, the rule goes after the paragraph. Otherwise it goes before it. Insert again on a rule to add another. The caret can stop on each rule separately. Typing there starts prose immediately below it. **Edit → Delete horizontal line**, Delete, Backspace, or clearing the checkbox removes the current rule. The source of one rule is exactly forty two-em dashes.
+**Edit → Insert horizontal line** (**Ctrl+Shift+H**) draws a line across the writing area. Its checkbox follows Style. An empty paragraph becomes the rule. On the last visual row of a paragraph, the rule goes after the paragraph. Otherwise it goes before it. Insert again on a rule to add another. The caret can stop on each rule separately. A selected rule shows four pixels of the selected paragraph’s background color above the stroke and four below it. Typing there starts prose immediately below it. **Edit → Delete horizontal line**, Delete, Backspace, or clearing the checkbox removes the current rule. The source of one rule is exactly forty two-em dashes.
 
 ~~~text
 ⸺⸺⸺⸺⸺⸺⸺⸺⸺⸺⸺⸺⸺⸺⸺⸺⸺⸺⸺⸺⸺⸺⸺⸺⸺⸺⸺⸺⸺⸺⸺⸺⸺⸺⸺⸺⸺⸺⸺⸺
@@ -384,14 +238,20 @@ The complete [Technical Specifications of the Pretty Text Format](docs/Pretty-Te
 
 ### Title spacing
 
-When a new heading acquires its first words in the writing view, the editor inserts real blank paragraphs. You can enter them, write on them, add more, or delete them. Each switch and height under **Tools → Settings → Writing → Title spacing** is independent.
+Choosing a title style for a Regular Text line immediately inserts a new, editable line on each enabled side, even when the title has no words yet or another blank line is already there. The caret stays on the title. **Tools → Settings** lists **Writing**, **Terms**, and **Title spacing** in that order. The last tab holds four independent switches and their heights.
 
 | Placement | Insert a blank line | Extra visual margin |
 | --- | --- | --- |
 | Before the title | On, 10 pt | Off, 10 pt |
 | After the title | On, 6 pt | Off, 6 pt |
 
-A title can touch either neighbor. If a blank line and a margin are both enabled on a side, their heights add. Changing a height redraws the writing view. Changing insertion affects newly created headings. Reopening, changing an existing title’s level, and switching views preserve the physical blank lines.
+Use **Up** and **Down** to enter the neighboring lines. With **Insert blank line after** enabled, **Enter** at the end of a title moves to the start of the regular line immediately below, even when it contains words. If the title ends the manuscript or the next line is another title or a horizontal rule, Enter creates a paragraph there. With the switch off, Enter splits the paragraph as usual.
+
+The configured size belongs to the regular line immediately on the enabled side of a title. Its text, blank row, and caret all use that size. Typing in the line leaves its size alone. Changing a title to Regular Text keeps the surrounding lines. Their type returns to the regular size unless another adjacent title supplies a size. Choosing a title again inserts fresh lines. Changing from one title level to another, reopening the manuscript, or switching views keeps the lines you already have.
+
+When titles touch, each keeps its own title size. With one regular line between two titles, the lower title’s **before** size takes precedence when enabled. Otherwise the upper title’s **after** size applies when enabled. With two or more intervening lines, each title sizes only its immediate neighbor on an enabled side. With both switches off, all intervening regular lines use the ordinary text size. These rules apply equally to empty lines and lines containing words.
+
+A visual margin adds space to the title itself. It has no caret position. Both kinds of spacing can be used together. Changing a switch or height redraws existing lines and titles while preserving the number of paragraphs in the file.
 
 **General** supplies the initial values for new manuscripts. When all eight values match, **Current manuscript** is unchecked and its fields are grayed out. Check the box to make a local change. A different value, even the height of a disabled margin, keeps the box checked after Apply. Clear it to copy all eight General values to this manuscript. **Restore defaults** restores the factory values in that group. The manuscript keeps its saved values when General changes. Applying only spacing settings to a named current manuscript updates its `.fmt` companion independently of the prose.
 
@@ -430,14 +290,6 @@ Start at the crumb’s header and count through the end of its body. Each group 
 
 When you’re on line 1, the word count in the side panel leaves out the collection title. The **word count for the whole document includes it**. In the Cranolos example, the first crumb has 11 words. Its full line has 15 because `Cranolos - Manolo’s Crumbs` adds four, including the hyphen with a space on each side. To get the average, the editor divides the document’s total word count by the number of recognized crumbs.
 
-To reproduce the count yourself on FreeBSD, Linux, or macOS, run the command below. On line 1, `sed` replaces the first literal `//` with a space. On every line, it replaces each em dash and each nonoverlapping ` / ` with a space. Then `wc -w` counts the words. For the first crumb alone, remove the collection title and its `//` separator before applying the last two substitutions to that line.
-
-~~~sh
-sed -e '1s@//@ @' -e 's/—/ /g' -e 's@ / @ @g' Crumbs.txt | wc -w
-~~~
-
-The exact count for unusual Unicode characters depends on the platform’s `wc -w`. FreeBSD and macOS check the remaining UTF-8 bytes individually. On Ubuntu, GNU `wc` reads whole characters in a UTF-8 locale. The Windows build reproduces FreeBSD 15.x’s `C.UTF-8` result, independent of the Windows display language. [FreeBSD implementation](https://github.com/freebsd/freebsd-src/blob/releng/15.0/usr.bin/wc/wc.c) · [Apple implementation](https://github.com/apple-oss-distributions/text_cmds/blob/main/wc/wc.c) · [GNU word counting](https://www.gnu.org/software/coreutils/manual/html_node/wc-invocation.html)
-
 Generic mode uses the same rules for spaces, em dashes, and slashes surrounded by spaces. A web address keeps its slashes. **Manuscript Statistics** counts headings as nonblank paragraphs. It leaves blank lines and heading markers out of the paragraph count, word count, and average.
 
 <a name="working-with-several-manuscripts"></a>
@@ -447,6 +299,8 @@ Generic mode uses the same rules for spaces, em dashes, and slashes surrounded b
 **Ctrl+O** opens a document in a tab. If it’s already open, you return to its tab, even in another window. Switch tabs with **Ctrl+Tab** and **Ctrl+Shift+Tab**. The panels follow the active document. Each tab keeps its own undo history, search, bookmarks, dictionary, selection, and scroll position. **File → New File** and **Window → New Tab** open a blank tab in the current window. **Ctrl+T**, the **+** beside the tabs, and a double-click on empty tab-bar space do the same. **Ctrl+Shift+N** opens another window. To put a document on a second monitor, use **Window → Move tab to new window**. Its editing history goes with it.
 
 By default the next launch restores the windows, tab order, selected tab, caret and scroll positions, including retained untitled drafts. **Settings → Restore open windows and tabs at startup** controls this behavior. A missing file is reported while the remaining tabs reopen. **Ctrl+F4** closes a tab. **Ctrl+Shift+T** reopens the most recently closed saved document where you left it. **Alt+W** closes the window. If any documents still have changes waiting to be saved, the editor identifies them before closing. In the writing area, **Ctrl+W** deletes a word and **Ctrl+N** appends a crumb or paragraph.
+
+The status line names a file while Crumb Writer opens, imports, or exports it. During session restoration it shows which tab is opening and the total number of tabs. When you ask it to recalculate list numbers, it identifies the scope of the calculation. Your usual status returns automatically.
 
 ## Writing and navigation
 
@@ -495,7 +349,8 @@ On a Mac, **Ctrl** means the physical **Control** key and **Alt** means **Option
 | Ctrl+Shift+D / Ctrl+Shift+I | Open Manuscript Dictionary / Manuscript Statistics for the current document |
 | Ctrl+B / Ctrl+K | Toggle bold / italics |
 | Ctrl+Shift+B / Alt+B | Add a bookmark / open Bookmarks (Ctrl+Shift+F7 to open on macOS) |
-| Ctrl+Shift+C | Add the selected name directly to Characters |
+| Ctrl+Shift+C | Add the selection directly to Characters |
+| Ctrl+Shift+R | Add the selection directly to Recurring |
 | Ctrl+Shift+F8 | Confirm adding a flagged word to this manuscript’s dictionary |
 | Ctrl+Shift+H | Insert a horizontal line |
 | Ctrl+Shift+F9 | Switch between the writing view and literal Pretty Text |
@@ -507,7 +362,7 @@ On a Mac, **Ctrl** means the physical **Control** key and **Alt** means **Option
 | Ctrl+, / F10 / F1 | Settings / File menu / searchable keyboard reference |
 | Ctrl+. | Choose a spelling correction for the word at the caret |
 
-Press **Ctrl+,** and choose **Appearance** to follow the desktop or select **Light** or **Dark**. The choice applies to the toolbar, search fields, lists, menus, and editor dialogs. The menu bar groups commands under **File**, **Edit**, **View**, **Format**, **Navigate**, **Tools**, **Window** and **Help**. **F10** opens File. Beside **Find**, **Font** selects an installed family and the adjacent number sets its size. A new installation uses 14-point Georgia on Windows, Charter on macOS and Noto Serif on BSD and Linux, with a system serif fallback. Existing font preferences take precedence. **Help → Crumb Writer Help** opens this guide offline. The three-line buttons beside **Characters** and **Recurring** open their list actions. A focused menu button opens with **Space**, **Enter**, or **Down**. **Escape** closes the menu.
+Press **Ctrl+,** and choose **Appearance** to follow the desktop or select **Light** or **Dark**. The choice applies to the toolbar, search fields, lists, menus, and editor dialogs. The menu bar groups commands under **File**, **Edit**, **View**, **Format**, **Navigate**, **Tools**, **Window** and **Help**. **F10** opens File. Beside **Find**, **Font** selects an installed family and the adjacent number sets its size. Next come the **B** and *I* checkboxes, **Style**, and the horizontal-line checkbox. A new installation uses 14-point Georgia on Windows, Charter on macOS and Noto Serif on BSD and Linux, with a system serif fallback. Existing font preferences take precedence. **Help → Crumb Writer Help** opens this guide offline. The three-line buttons beside **Characters** and **Recurring** open their list actions. A focused menu button opens with **Space**, **Enter**, or **Down**. **Escape** closes the menu.
 
 A faint tint of your desktop accent color follows the current crumb or paragraph across all its wrapped lines. When another window becomes active, the writing area turns a softer gray. You can use the panels or search field and keep the active writing colors. Change the writing font and size in **Settings**. The middle of the status bar links to **Read Alfredo Llaquet-Alsina’s Crumbs at TheCrumbs.org**. In a narrow window or during a movement command, the writing status takes that space. You can also reach the site through **Help → Open TheCrumbs.org**.
 
@@ -570,11 +425,11 @@ Search starts case-insensitive, with wrap enabled. Regular expressions prefer th
 
 ## Characters, Recurring, and spelling
 
-Select a name in one paragraph and press **Ctrl+Shift+C** to add it to Characters, even with the panel hidden. Selecting a bold *Nora Vale* in the writing view adds the visible name. Selecting `«Nora Vale»` in Show pretty text includes the guillemets. A name already listed under any of a character’s names is recognized on a second invocation. **Ctrl+Shift+F8** shows the flagged word at the caret and asks whether to add it to this manuscript’s dictionary. **Add** accepts that spelling throughout this manuscript. **Cancel** or Escape leaves it untouched.
+Select a word or phrase in one paragraph. **Tools → Add selection as character** (**Ctrl+Shift+C**) adds it to Characters. The next command, **Add selection as recurring** (**Ctrl+Shift+R**), adds it to Recurring. Either works with its panel hidden. Selecting a bold **Nora Vale** in the writing view adds the visible name. Selecting `«Nora Vale»` in Show pretty text includes the guillemets. An existing name or synonym in the chosen list is recognized when you invoke the command again. **Ctrl+Shift+F8** shows the flagged word at the caret and asks whether to add it to this manuscript’s dictionary. **Add** accepts that spelling throughout this manuscript. **Cancel** or Escape leaves it untouched.
 
 In Crumb mode, **Tools → Shuffle genres** gives the alphabetical view a random order for this manuscript during this session. Filtering, changing tabs, and switching to numerical order and back preserve that order. Clear the option to restore the alphabetic list. Selecting it again draws a fresh order. Crumb and genre numbers stay as written.
 
-**View → Characters** shows or hides the Characters list. Its initial state is hidden in Generic mode and shown in Crumb mode. Each mode remembers its own choice. Right-click a sidebar entry to act on that entry. Character and recurring entries offer editing, deletion, finding all occurrences and insertion at the writing caret. Titles, genres and visit history offer the operations that apply to those entries.
+**View → Characters** shows or hides the Characters list. Its initial state is hidden in Generic mode and shown in Crumb mode. Each mode remembers its own choice. One right-click on a character or recurring term opens that entry’s menu, even if a different entry is selected or the writing area has focus. From the menu you can edit or delete the entry, find every occurrence, or insert one of its names at the writing caret. Titles, genres and visit history offer the operations that apply to those entries.
 
 Use **Ctrl+Shift+1** for **Search Characters** or **Ctrl+Shift+2** for **Search Recurring**. Type part of any name in an entry. The first match is highlighted, and all entries stay visible. **Up** and **Down** move between matches. From the search field or the list, **Enter** finds passages containing any of the entry’s names. To insert at the manuscript caret, press **Ctrl+Enter**, left-click the entry, or choose **Insert at caret** from its sidebar menu. A single name goes straight into the text. With several names, click the one you want or use the arrow keys and **Enter**. **Escape** closes the choice and returns you to the same place. Finding or inserting clears the sidebar search field.
 
@@ -588,7 +443,7 @@ In a sidebar, Bookmarks, or Insert Symbol, a filled search field shows a **Clear
 
 Each group of names occupies one line in the document’s `.characters` or `.recurring` companion file. The first name sets the alphabetical order. For example, `"Fox, Captain", Red Fox, Captain Fox` gives one character three names. Use double quotes around a name that contains a comma. In Add or Edit, **Exclude from autocomplete** turns off automatic and on-demand **F5** suggestions for that entry. You can still find, underline, and insert its names, and spell check continues to accept them. That preference travels with the list.
 
-When just one name fits what you’ve typed, the suggested ending appears in the writing area. By default it appears after three characters, at 30% of the normal text color against the paragraph background. For example, type `Inspector Goo` and press **F5** to complete `Inspector Goose`. When several names fit, **F5** shows a list. Choose one with the arrows and **Enter**, or dismiss the list with **Escape**. **Settings → Names** controls completion for each list independently (**Automatic**, **On demand**, or **Off**). You can change the minimum number of characters and the underline color. Each list also has its own underline setting (**All mentions**, **Current group only**, or **Off**).
+When just one name fits what you’ve typed, the suggested ending appears in the writing area. By default it appears after three characters, at 30% of the normal text color against the paragraph background. For example, type `Inspector Goo` and press **F5** to complete `Inspector Goose`. When several names fit, **F5** shows a list. Choose one with the arrows and **Enter**, or dismiss the list with **Escape**. **Settings → Terms** controls completion for each list independently (**Automatic**, **On demand**, or **Off**). You can change the minimum number of characters and the underline color. Each list also has its own underline setting (**All mentions**, **Current group only**, or **Off**).
 
 Put the cursor on or immediately after a name. **F6** finds the previous mention under any name in the same entry. **Shift+F6** finds the next. When a name belongs to several entries, you can choose which one to follow. **Ctrl+Shift+J** or **Ctrl+click** follows a numbered reference such as `Cranolo 200` in Crumb mode, or goes to the previous mention of a name in either mode. **Ctrl+Shift+click** goes forward. On a Mac, **Command+click** and **Command+Shift+click** also work. Jumps stop at the first or last mention. **Alt+Left** or **F2** returns you to where you were writing, even if you clicked a word several lines away. **Alt+Right** or **Shift+F2** moves forward again.
 
@@ -628,6 +483,184 @@ By default, Crumb Writer makes a dated backup beside the document before you sta
 
 [BETTER_AGENTS.md](BETTER_AGENTS.md) documents the file format, counting rules, keyboard controls, backup and recovery behavior, code structure, and maintenance checks.
 
-## Licenses and credits
+## Nerd Section
+
+This reference covers the manuscript on disk, platform dependencies, source builds, verification, and licenses. The complete format reference is available in **Help → Pretty Text Format Specification**. The maintenance guide contains the implementation history, decisions, file map, and detailed test procedures. [Pretty Text format specification](docs/Pretty-Text-Format.txt) · [Maintenance guide](BETTER_AGENTS.md)
+
+### Source and testing
+
+The C core detects Crumb manuscripts and handles file text and word counts. The Qt 6 Widgets application implements the editor, menus, manuscript tabs, panels and dialogs. Its Pretty Text parser is shared by the writing view and document conversion. Each manuscript session owns its editing and saving state. The original UTF-8 manuscript, its optional metadata companions, and the general application settings have separate lifetimes.
+
+Build from a checkout of the `development` branch for version 4. The supported build entry points are the BSD-compatible Makefile and CMake. `CMakeLists.txt` lists the Qt modules and library requirements. `data/crumbwriter.qrc` embeds this guide and the canonical Pretty Text reference so both can be read offline. `packaging/` contains the platform recipes and third-party notice inventory.
+
+Run `make check` with a Qt display and the English dictionaries installed. The suites cover the C parser, document storage, Qt editing and navigation, native commands, manuscript conversion and the reference displayed by Help. Use `crumbwriter --version` for the application version and `crumbwriter --smoke-test` for a short installed-program check in a graphical session. The maintenance guide also explains the large-manuscript typing benchmark. [Maintenance guide](BETTER_AGENTS.md)
+
+### Runtime dependencies and platform support
+
+Crumb Writer uses Qt 6. On FreeBSD and Linux you can run it on a desktop such as GNOME or Xfce, under a standalone X11 window manager, or with a Wayland compositor.
+
+Choose the FreeBSD package for your major version. Its Qt libraries must be available from your configured package repository. Each Ubuntu LTS package covers its release series, including point updates. Debian 13 has its own package built against Debian’s libraries. On other Ubuntu and Debian versions, compatibility depends on the available Qt, Hunspell, and GLib versions. You can also build from source on other Linux distributions that provide those development packages.
+
+On Windows 11 on Arm, the installer runs the x64 build through Windows emulation. The Windows and Mac downloads include Qt, American English spelling, and the offline thesaurus. On FreeBSD, Ubuntu, and Debian, the package manager installs them.
+
+### Plain text file format
+
+Crumb Writer saves documents in both modes as **UTF-8 without a byte order mark (BOM)**. UTF-8 keeps accents, curly quotes, and symbols such as ♫ in the text itself. If you open a UTF-8 file that begins with a BOM, the editor omits that mark the next time it writes the file. The startup backup preserves the original bytes, including any BOM.
+
+One file line holds a paragraph in Generic mode or a piece in Crumb mode. The text wraps to the width of the writing area on screen. Resizing the window never inserts line breaks into the file. Deliberate blank lines survive wherever you put them, including before the first paragraph and after the last. A final line ending is optional. Saving preserves existing line endings where possible, and an empty document saves as an empty file.
+
+The first line determines the mode. A `//` outside a web address switches the editor to Crumb mode. All other first lines, including a blank line or `https://www.thecrumbs.org/`, select Generic mode. To open an older collection that begins with `Crumb 1:` in Crumb mode, insert the collection title and `//` before that first header. The mode updates as you edit and appears at the right end of the status bar.
+
+### Reproducing word counts
+
+To reproduce the count yourself on FreeBSD, Linux, or macOS, run the command below. On line 1, `sed` replaces the first literal `//` with a space. On every line, it replaces each em dash and each nonoverlapping ` / ` with a space. Then `wc -w` counts the words. For the first crumb alone, remove the collection title and its `//` separator before applying the last two substitutions to that line.
+
+~~~sh
+sed -e '1s@//@ @' -e 's/—/ /g' -e 's@ / @ @g' Crumbs.txt | wc -w
+~~~
+
+The exact count for unusual Unicode characters depends on the platform’s `wc -w`. FreeBSD and macOS check the remaining UTF-8 bytes individually. On Ubuntu, GNU `wc` reads whole characters in a UTF-8 locale. The Windows build reproduces FreeBSD 15.x’s `C.UTF-8` result, independent of the Windows display language. [FreeBSD implementation](https://github.com/freebsd/freebsd-src/blob/releng/15.0/usr.bin/wc/wc.c) · [Apple implementation](https://github.com/apple-oss-distributions/text_cmds/blob/main/wc/wc.c) · [GNU word counting](https://www.gnu.org/software/coreutils/manual/html_node/wc-invocation.html)
+
+### Build and run on FreeBSD
+
+Choose the instructions for a first [source installation](#first-installation) or for an [update](#update) of an existing checkout.
+
+#### First installation
+
+For a source installation on FreeBSD 14.x or 15.x, install the dependencies as root.
+
+~~~sh
+pkg install git pkgconf glib qt6-base hunspell en-hunspell en-mythes poppler-utils
+~~~
+
+For the version 4 development source, clone this branch as your desktop account.
+
+~~~sh
+git clone --branch development https://github.com/AlfredoLlaquet/crumbwriter.git
+cd crumbwriter
+~~~
+
+From that checkout, run the following command as root. It builds the application and installs the executable, desktop launcher, icons, manual, and license under `/usr/local`.
+
+~~~sh
+make install
+~~~
+
+Open the desktop application launcher, type **Crumb Writer**, and press **Enter**. **Ctrl+O** opens a document with the cursor at the end. By default, the editor restores your open windows and tabs at startup. **F1** opens the searchable keyboard guide.
+
+For a personal installation, run `make install PREFIX="$HOME/.local"` as your desktop account. That account’s graphical session needs `$HOME/.local/bin` on its `PATH` so the launcher can find the executable.
+
+#### Update
+
+When updating a source build from 2.5.1 or earlier, install the thesaurus data as root with `pkg install en-mythes`. Save your writing and close Crumb Writer. Update the existing checkout as your desktop account.
+
+~~~sh
+cd crumbwriter
+git pull --ff-only
+~~~
+
+In the updated directory, repeat the original installation command and prefix. For a system installation, run `make install` as root. Reopen **Crumb Writer** from the application menu. **Help → About Crumb Writer** opens About, which shows the installed version.
+
+### Build and run on OpenBSD
+
+OpenBSD 8.0 can build either the [version 4 development source](#build-the-version-4-development-source) or the [published 3.3 port](#build-the-published-33-port).
+
+#### Build the version 4 development source
+
+On OpenBSD 8.0, install the base and X sets and the build dependencies. Run this command as root.
+
+~~~sh
+pkg_add git cmake-core ninja qt6-qtbase glib2 libarchive hunspell poppler-utils python3
+~~~
+
+As your desktop account, build the executable and fetch the pinned English dictionaries and their original notices.
+
+~~~sh
+git clone --branch development https://github.com/AlfredoLlaquet/crumbwriter.git
+cd crumbwriter
+cmake -S . -B build -G Ninja -DBUILD_TESTING=OFF -DQt6_DIR="$(pkg_info -L qt6-qtbase | sed -n 's|/Qt6Config\.cmake$||p')"
+cmake --build build
+python3 packaging/shared/stage.py --destination "$PWD/build/word-data"
+~~~
+
+In the same checkout, install the application and its word data as root.
+
+~~~sh
+cmake --install build --prefix /usr/local
+install -d /usr/local/share/crumbwriter /usr/local/share/doc/crumbwriter/third-party
+cp -R build/word-data/dictionaries build/word-data/thesaurus /usr/local/share/crumbwriter/
+cp -R build/word-data/third-party/MyThes build/word-data/third-party/SCOWL /usr/local/share/doc/crumbwriter/third-party/
+~~~
+
+Launch `crumbwriter` in your desktop session. Run `crumbwriter --smoke-test` to check the installed program, dictionaries, and PDF tools.
+
+#### Build the published 3.3 port
+
+The published OpenBSD 8.0 amd64 package uses the ports infrastructure. Install the base and X sets and use the **8.0 release** ports tree. The tree belongs in `/usr/ports`. With a fresh tree, run the following as root.
+
+~~~sh
+cd /tmp
+ftp -o ports.tar.gz https://cdn.openbsd.org/pub/OpenBSD/8.0/ports.tar.gz
+ftp -o SHA256.sig https://cdn.openbsd.org/pub/OpenBSD/8.0/SHA256.sig
+signify -C -p /etc/signify/openbsd-80-base.pub -x SHA256.sig ports.tar.gz
+tar -xzf ports.tar.gz -C /usr
+PKG_PATH=https://cdn.openbsd.org/pub/OpenBSD/8.0/packages/amd64/ pkg_add git cmake-core ninja qt6-qtbase glib2 libarchive hunspell poppler-utils desktop-file-utils gtk4-update-icon-cache xz
+~~~
+
+The command uses the signed packages built for the release ports tree. On a machine already using updated stable libraries, use its matching OpenBSD 8.0 stable ports tree (CVS tag OPENBSD_8_0). Clone the matching Crumb Writer release as your desktop account. From the checkout, run the remaining commands as root to install the port under `mystuff`, compile the editor and install the resulting package. The port fetches the versioned source archive, checks its digest and installs the spelling and thesaurus data.
+
+~~~sh
+git clone --branch v3.3 https://github.com/AlfredoLlaquet/crumbwriter.git
+cd crumbwriter
+mkdir -p /usr/ports/mystuff/editors/crumbwriter
+cp -R packaging/openbsd/port/. /usr/ports/mystuff/editors/crumbwriter/
+cd /usr/ports/mystuff/editors/crumbwriter
+make install
+~~~
+
+Run `crumbwriter --smoke-test` in your desktop session to check the installed editor, spelling, thesaurus and file handling. [OpenBSD ports guide](https://www.openbsd.org/faq/ports/ports.html)
+
+### Build and run on Ubuntu
+
+The release includes native Ubuntu 24.04 LTS, Ubuntu 26.04 LTS, and Debian 13 packages. From a terminal on the desktop account, install the build tools, Qt 6, GLib, Hunspell, and the American English spelling and thesaurus dictionaries, then build and install the desktop application.
+
+~~~sh
+sudo apt update
+sudo apt install git build-essential pkgconf qt6-base-dev qt6-wayland libglib2.0-dev libhunspell-dev libarchive-dev poppler-utils hunspell-en-us mythes-en-us libxcb-cursor0
+git clone --branch development https://github.com/AlfredoLlaquet/crumbwriter.git
+cd crumbwriter
+sudo make install
+~~~
+
+Open the desktop application menu, search for **Crumb Writer**, and press **Enter**. For a source update from 2.5.1 or earlier, first run `sudo apt install mythes-en-us`. For subsequent updates, close the application, run `git pull --ff-only` in the checkout, and run `sudo make install` again. On either platform, `make` as your desktop account can perform the compilation ahead of the system installation. Run `make check` in a graphical session for the parser, storage, and editor tests. [Unix package, desktop, and tiling checks](https://github.com/AlfredoLlaquet/crumbwriter/actions/workflows/check.yml)
+
+### Verify a download
+
+GitHub Actions creates a signed build record, called an **artifact attestation**, for each published release package and its checksum list. With GitHub CLI installed and signed in, run the command for the file just downloaded, in the folder containing it.
+
+~~~text
+gh attestation verify crumbwriter-3.3-FreeBSD-15-amd64.pkg --repo AlfredoLlaquet/crumbwriter
+gh attestation verify crumbwriter-3.3-FreeBSD-14-amd64.pkg --repo AlfredoLlaquet/crumbwriter
+gh attestation verify crumbwriter-3.3.tgz --repo AlfredoLlaquet/crumbwriter
+gh attestation verify crumbwriter_3.3-ubuntu26.04_amd64.deb --repo AlfredoLlaquet/crumbwriter
+gh attestation verify crumbwriter_3.3-debian13_amd64.deb --repo AlfredoLlaquet/crumbwriter
+gh attestation verify crumbwriter_3.3-ubuntu24.04_amd64.deb --repo AlfredoLlaquet/crumbwriter
+gh attestation verify CrumbWriter-3.3-Windows-x64-Setup.exe --repo AlfredoLlaquet/crumbwriter
+gh attestation verify CrumbWriter-3.3-macOS-Universal.dmg --repo AlfredoLlaquet/crumbwriter
+~~~
+
+A successful check identifies the repository, build workflow, and source revision that produced the downloaded bytes. Windows SmartScreen and Apple Gatekeeper make their own decisions when opening the program. [GitHub CLI verification guide](https://cli.github.com/manual/gh_attestation_verify)
+
+For a quick integrity check, download the checksum list for the same release and compare the 64 hexadecimal characters beside your filename with your local result. On FreeBSD, run `sha256 -q crumbwriter-3.3-FreeBSD-15-amd64.pkg`. On Ubuntu, run `sha256sum crumbwriter_3.3-ubuntu24.04_amd64.deb`. On macOS, run `shasum -a 256 CrumbWriter-3.3-macOS-Universal.dmg`. In Windows PowerShell, use `Get-FileHash .\CrumbWriter-3.3-Windows-x64-Setup.exe -Algorithm SHA256`. [Version 3.3 checksums](https://github.com/AlfredoLlaquet/crumbwriter/releases/download/v3.3/SHA256SUMS)
+
+The repository uses GitHub’s **immutable releases**. When a release is published with this setting, GitHub locks the tag to its source commit and locks the attached files. The signed build record independently lets a reader verify the downloaded bytes. [GitHub’s immutable release guide](https://docs.github.com/en/code-security/concepts/supply-chain-security/immutable-releases)
+
+### License and warranty
+
+Crumb Writer’s original code, documentation, and Pretty Text format reference are dedicated to the public domain under the Unlicense. Anyone may use, copy, modify, sell, or redistribute it. The software is provided “as is,” without warranty. To the fullest extent permitted by applicable law, the authors disclaim liability for claims or damages arising from its use. The BSD first badge has a separate CC0 dedication, included with the app. You retain your rights to your writing. [Full text of the Unlicense](LICENSE)
+
+The bundled libraries, spelling dictionary, and WordNet thesaurus data have their own licenses. The Windows installation folder and the Mac app’s `Contents/Resources` folder contain `third-party/README.txt` and the individual notices. Corresponding library sources and build recipes are available alongside the installers on each release page. Inside the editor, **About Crumb Writer → View License** opens the full Crumb Writer license offline.
+
+### Licenses and credits
 
 **Help → Licenses** opens the project license, artwork and data notices, and the component inventory offline. The FreeBSD 15 test package ships the unmodified MyThes reader, the Unicode-derived symbol catalog, and the BSD first artwork with their notices. The FreeBSD package manager supplies Qt, GLib, Hunspell, the English spelling dictionary and thesaurus data, and the PDF extraction tool separately. The installed documentation is in `/usr/local/share/doc/crumbwriter`. The OpenBSD packaging recipe also includes notices for its bundled word data. The published Windows and macOS installers include notices for the libraries and tools they distribute. Matching source archives and build recipes accompany those installers. [Third-party notices](NOTICE.md) · [Release downloads](https://github.com/AlfredoLlaquet/crumbwriter/releases)

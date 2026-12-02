@@ -144,6 +144,7 @@ void MainWindow::importDocument()
     bool inferFormat = false;
     const auto* choice = chooseFile(this, false, &source, &inferFormat);
     if (!choice) return;
+    const auto activity = showActivity(tr("Importing %1…").arg(QFileInfo(source).fileName()));
     DocumentFormats::TextOptions options;
     QString text;
     auto format = choice->format;
@@ -181,6 +182,7 @@ void MainWindow::exportDocument()
     options.fixed = choice->format == Format::FixedText;
     if ((choice->format == Format::Text || options.fixed) && !textOptions(this, {}, Conversion::Export, options))
         return;
+    const auto activity = showActivity(tr("Exporting %1…").arg(QFileInfo(destination).fileName()));
     editor()->finishTyping();
     if (!DocumentFormats::exportFile(destination, choice->format, options, editor(), &error)) showNotice(error);
     else showNotice(tr("Exported %1.").arg(destination));
@@ -226,6 +228,7 @@ bool MainWindow::offerTextImport(const QString& path, bool& handled)
     handled = true;
     if (box.clickedButton() != import)
         return false;
+    const auto activity = showActivity(tr("Importing %1…").arg(QFileInfo(path).fileName()));
     DocumentFormats::TextOptions options;
     QString prose, error;
     if (inspection.format == Format::Text) {

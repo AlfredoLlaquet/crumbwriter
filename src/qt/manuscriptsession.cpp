@@ -85,7 +85,10 @@ ManuscriptSession::ManuscriptSession(MainWindow *host, Preferences &preferences,
         synonyms_->adoptSnapshot(name, format.companions);
         spelling_->adoptSnapshot(name, format.companions);
     };
-    options_->onChanged = [this] { companionChanged(); };
+    options_->onChanged = [this] {
+        companionChanged();
+        if (host_->active_ == this) host_->syncFormattingTools();
+    };
     editor_->onViPrompt = [this](const QString &prompt) {
         setStatusMessage(prompt.isEmpty() ? store_->status() : prompt);
     };

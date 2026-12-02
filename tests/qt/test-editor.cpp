@@ -146,7 +146,18 @@ void punctuation(ManuscriptEditor &ed)
     ed.loadText(QStringLiteral("Prose.\n\n\nAfter."));
     ed.jumpTo(ed.document()->findBlockByNumber(2).position(), false);
     type(ed, QStringLiteral("-- "));
-    expect(ed, QStringLiteral("Prose.\n\n— \nAfter."));
+    expect(ed, QStringLiteral("Prose.\n\n\n— \n\nAfter."));
+    require(ed.model().paragraphRole(ed.textCursor().blockNumber()) == ParagraphRole::ChapterTitle,
+            "a complete em-dash-and-space prefix creates a title");
+    ed.loadText({});
+    type(ed, QStringLiteral("--Dialogue"));
+    expect(ed, QStringLiteral("—Dialogue"));
+    require(ed.model().titleLines().isEmpty(), "a leading em dash touching dialogue stays ordinary prose");
+    ed.loadText({});
+    type(ed, QStringLiteral("--"));
+    ed.finishTyping();
+    expect(ed, QStringLiteral("—"));
+    require(ed.model().titleLines().isEmpty(), "a standalone em dash is literal without the title separator");
     ed.loadText(QStringLiteral("Plain text"));
     ed.selectRange(6, 10, false);
     ime(ed, QStringLiteral("\"é😀--b...\" "));

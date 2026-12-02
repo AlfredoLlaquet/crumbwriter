@@ -37,6 +37,8 @@ QStringList MainWindow::restoreWorkspace(const QJsonObject &state)
         const QString path = tab.value("path").toString();
         const QString draft = tab.value("draft").toString();
         const QString file = path.isEmpty() ? draft : path;
+        const auto activity = showActivity(tr("Reopening tab %1 of %2 — %3")
+            .arg(i + 1).arg(tabs.size()).arg(file.isEmpty() ? tr("Untitled") : QFileInfo(file).fileName()));
         if (!file.isEmpty() && (!QFileInfo::exists(file) || findOpen(file))) {
             if (!QFileInfo::exists(file)) missing.append(file);
             continue;

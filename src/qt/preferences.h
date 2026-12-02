@@ -8,7 +8,9 @@
 #include <functional>
 
 class QDialog;
+class QStackedWidget;
 class QWidget;
+class ManuscriptOptions;
 struct SynonymWritingSettings;
 
 class Preferences {
@@ -23,7 +25,8 @@ public:
     SynonymWritingSettings synonymSettings() const;
     QString lastDocument() const;
     void remember(const QString &path);
-    void show(QWidget *parent, std::function<void(QWidget *)> editSpacing = {});
+    void show(QWidget *parent, ManuscriptOptions *manuscript);
+    void selectManuscript(QWidget *parent, ManuscriptOptions *manuscript);
     void setWritingFont(const QFont &font);
     std::function<void()> changed;
 private:
@@ -31,6 +34,8 @@ private:
     QWidget *synonymPage(QWidget *parent);
     QSettings settings_;
     QPointer<QDialog> dialog_;
+    QPointer<QStackedWidget> spacingPages_;
+    QPointer<ManuscriptOptions> currentManuscript_;
 };
 
 void showShortcutHelp(QWidget *parent);

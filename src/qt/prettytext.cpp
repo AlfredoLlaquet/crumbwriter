@@ -54,7 +54,7 @@ QString PrettyText::Line::replace(QStringView original, int start, int end, cons
     end = qMax(end, start);
     const int first = visibleOffset(start), last = visibleOffset(end);
     if (text.isEmpty() && first == 0 && last == words.size())
-        return {};
+        return original.left(prefix).toString();
     int lo = start, hi = end;
     for (const auto& span : spans) {
         if (span.open < hi && span.close >= lo) {

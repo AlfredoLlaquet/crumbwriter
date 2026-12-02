@@ -5,7 +5,7 @@
 #include "preferences.h"
 #include <QGroupBox>
 #include <QSpinBox>
-#include <QTimer>
+#include <QTabWidget>
 #include <QDialog>
 #include <QDialogButtonBox>
 #include <QPushButton>
@@ -71,9 +71,12 @@ int main(int argc, char** argv)
     QApplication app(argc, argv);
     QTemporaryDir tmp;
     qputenv("XDG_STATE_HOME", tmp.path().toUtf8());
-    for (int level : { -1, 1, 2, 3, 4, 5 })
+    for (int level : { -1, 1, 2, 3, 4, 5 }) {
         check(PrettyText::heading(PrettyText::prefix(level) + "A.") == level, "six levels");
-    for (const auto& bad : QStringList { "– word", "– – – – – – word", " — Title", "━ ", "—  double" })
+        const auto emptyTitle = PrettyText::analyze(PrettyText::prefix(level));
+        check(emptyTitle.headingStyle == level && emptyTitle.words.isEmpty(), "empty prefix denotes each title level");
+    }
+    for (const auto& bad : QStringList { "– word", "– – – – – – word", " — Title", "━", "—", "– –", "– – – – – – ", "—  double" })
         check(!PrettyText::heading(bad), "invalid prefix");
     for (const auto& good : QStringList { "«‹two›»", "‹«two»›" }) {
         auto p = PrettyText::analyze(good);
@@ -98,9 +101,92 @@ int main(int argc, char** argv)
     same(e.manuscriptText(), "P\nTitle\nEnd", "title undo");
     fixture(e, "before\n\nafter", 1, 0);
     e.applyHeading(2);
-    same(e.manuscriptText(), "before\n\nafter", "pending style has no source");
+    same(e.manuscriptText(), "before\n\n– – \n\nafter", "empty title and both real spacers exist immediately");
+    check(e.textCursor().blockNumber() == 2 && e.textCursor().positionInBlock() == 4,
+        "empty title caret starts beyond its hidden prefix");
     type(e, "Valley");
-    same(e.manuscriptText(), "before\n\n– – Valley\n\nafter", "type pending heading");
+    same(e.manuscriptText(), "before\n\n– – Valley\n\nafter", "type in the styled line");
+    e.undo();
+    same(e.manuscriptText(), "before\n\n– – \n\nafter", "undoing wording keeps the empty title");
+    e.undo();
+    same(e.manuscriptText(), "before\n\nafter", "style and both inserted paragraphs undo together");
+    e.redo();
+    same(e.manuscriptText(), "before\n\n– – \n\nafter", "redo restores the empty title and spacers");
+    for (int mask = 0; mask < 4; ++mask) {
+        TitleSpacing spacing;
+        const bool before = mask & 1, after = mask & 2;
+        spacing.enabled[TitleSpacing::BlankBefore] = before;
+        spacing.enabled[TitleSpacing::BlankAfter] = after;
+        e.setTitleSpacing(spacing);
+        fixture(e, "\n\n", 1, 0);
+        e.applyHeading(1);
+        const auto prefixBlank = QString(1 + int(before), u'\n');
+        const auto suffixBlank = QString(1 + int(after), u'\n');
+        same(e.manuscriptText(), prefixBlank + "— " + suffixBlank, "fresh enabled spacers beside existing blanks");
+        e.undo();
+        check(e.textCursor().blockNumber() == 1 && e.textCursor().positionInBlock() == 0,
+            "undo returns the caret to the original paragraph");
+        e.redo();
+        check(e.textCursor().blockNumber() == 1 + before && e.textCursor().positionInBlock() == 2,
+            "redo puts the caret after the restored title prefix with every spacing choice");
+        type(e, "Z");
+        same(e.manuscriptText(), prefixBlank + "— Z" + suffixBlank, "typing after redo edits the restored title");
+        e.undo();
+        e.applyHeading(-1);
+        e.applyHeading(-1);
+        same(e.manuscriptText(), prefixBlank + "━ " + suffixBlank, "repeated or different title leaves spacers intact");
+        e.applyHeading(0);
+        same(e.manuscriptText(), prefixBlank + suffixBlank, "regular style retains every real neighboring line");
+        e.applyHeading(5);
+        same(e.manuscriptText(), prefixBlank + QString(int(before), u'\n') + "– – – – – "
+            + QString(int(after), u'\n') + suffixBlank, "restyling from regular inserts fresh lines again");
+
+        fixture(e, "━ Title\nPopulated", 0, 7);
+        key(e, Qt::Key_Return, "\n");
+        const auto expected = after ? QStringLiteral("━ Title\nPopulated") : QStringLiteral("━ Title\n\nPopulated");
+        same(e.manuscriptText(), expected, "Enter navigates onto the real lower spacing line only when enabled");
+        check(e.textCursor().blockNumber() == 1 && e.textCursor().positionInBlock() == 0,
+            "Enter lands at the start of the intended paragraph");
+        type(e, "X");
+        same(e.manuscriptText(), after ? QStringLiteral("━ Title\nXPopulated") : QStringLiteral("━ Title\nX\nPopulated"),
+            "typing after Enter edits the intended physical paragraph");
+    }
+    e.setTitleSpacing({});
+    for (const auto& following : QStringList { "— Next", PrettyText::rule() }) {
+        fixture(e, "━ \n" + following, 0, 2);
+        key(e, Qt::Key_Return, "\n");
+        same(e.manuscriptText(), "━ \n\n" + following, "Enter creates prose between empty title and a structural neighbor");
+        check(e.textCursor().blockNumber() == 1 && e.textCursor().atBlockStart(), "new prose receives the caret");
+    }
+    fixture(e, "━ X", 0, 3);
+    key(e, Qt::Key_Backspace);
+    same(e.manuscriptText(), "━ ", "erasing the last letter keeps the title");
+    key(e, Qt::Key_Space, " ");
+    type(e, "Again");
+    same(e.manuscriptText(), "━ Again", "typing into an emptied heading preserves its prefix");
+    fixture(e, "— «Last»\nNeighbor", 0, 7);
+    key(e, Qt::Key_Return, "\n");
+    same(e.manuscriptText(), "— «Last»\nNeighbor", "Enter after the last visible letter skips the hidden closing guillemet");
+    check(e.textCursor().blockNumber() == 1, "Enter from emphasized title reaches its lower paragraph");
+    fixture(e, "– – \nText\n━ ", 0, 4);
+    e.selectAll();
+    e.copy();
+    fixture(e, "", 0, 0);
+    e.paste();
+    same(e.manuscriptText(), "– – \nText\n━ ", "internal paste preserves empty titles mid-document and at EOF");
+    fixture(e, "Last", 0, 4);
+    key(e, Qt::Key_Down);
+    key(e, Qt::Key_Down);
+    e.applyHeading(3);
+    same(e.manuscriptText(), "Last\n\n\n– – – \n", "styling a virtual writing row materializes the intended paragraph");
+    e.undo();
+    same(e.manuscriptText(), "Last", "virtual rows, empty title and spacing undo as one action");
+    check(e.virtualRows() == 2, "undo returns to the virtual writing row where the style was selected");
+    e.redo();
+    e.setShowManuscriptMarkup(true);
+    e.undo();
+    check(e.manuscriptText() == "Last" && e.virtualRows() == 0,
+        "undoing that formatting action from raw view stays in the physical document");
     fixture(e, "Nora Vale", 0, 0);
     e.selectRange(0, 4, false);
     e.toggleEmphasis(1);
@@ -231,18 +317,19 @@ int main(int argc, char** argv)
             && read(legacy + ".fmt") == "invalid value",
         "damaged spacing falls back to General and retains file");
     check(put(legacy + ".fmt", different.encode()) && options.resetForPath(legacy, &error), "load file settings");
-    QTimer::singleShot(0, [&] {
-        auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget());
-        const auto groups = dialog->findChildren<QGroupBox*>();
-        check(groups.size() == 2 && groups.last()->isChecked() && dialog->findChildren<QSpinBox*>().size() == 8,
-            "two complete spacing groups");
-        groups.last()->setChecked(false);
-        dialog->findChild<QDialogButtonBox*>()->button(QDialogButtonBox::Ok)->click();
-    });
-    options.spacingDialog(&e);
+    Preferences pref(tmp.filePath("prefs.ini"));
+    pref.show(&e, &options);
+    auto *dialog = e.findChild<QDialog *>("preferencesDialog");
+    auto *tabs = dialog->findChild<QTabWidget *>();
+    tabs->setCurrentIndex(2);
+    const auto groups = tabs->currentWidget()->findChildren<QGroupBox *>();
+    check(groups.size() == 2 && groups.last()->isChecked()
+            && tabs->currentWidget()->findChildren<QSpinBox *>().size() == 8,
+        "two complete spacing groups");
+    groups.last()->setChecked(false);
+    dialog->findChild<QDialogButtonBox *>()->button(QDialogButtonBox::Ok)->click();
     check(TitleSpacing::decode(read(legacy + ".fmt")) == std::optional<TitleSpacing>(TitleSpacing()),
         "clearing Current manuscript copies General");
-    Preferences pref(tmp.filePath("prefs.ini"));
     check(
         pref.saveDelay() == 300 && pref.enabled("live-save") && !pref.enabled("copy-deleted"), "writing defaults");
     for (int seconds : { 3600, 7200, 2147483647 }) {

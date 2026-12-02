@@ -13,6 +13,7 @@
 #include <QFontComboBox>
 #include <QKeyEvent>
 #include <QLineEdit>
+#include <QListView>
 #include <QMenu>
 #include <QMessageBox>
 #include <QPushButton>
@@ -109,12 +110,20 @@ void writingCommands(const QTemporaryDir &dir, Preferences &prefs)
     auto *recalc = action(window, "Recalculate whole document");
     auto *font = window.findChild<QFontComboBox *>("writingFont");
     auto *bold = window.findChild<QCheckBox *>("explicitBold");
+    auto *character = action(window, "Add selection as character");
+    auto *recurring = action(window, "Add selection as recurring");
+    const auto *tools = qobject_cast<QMenu *>(character->parent());
+    require(tools && tools->title().remove('&') == "Tools"
+            && tools->actions().value(tools->actions().indexOf(character) + 1) == recurring
+            && recurring->text().endsWith("Ctrl+Shift+R"), "the two Tools commands are adjacent and advertise their shortcuts");
     require(continuation->isEnabled() && recalc->isEnabled() && !action(window, "Characters")->isChecked(),
             "a Generic manuscript starts with lists enabled and Characters hidden");
     auto cursor = editor->textCursor();
     cursor.setPosition(0);
     cursor.movePosition(QTextCursor::EndOfBlock, QTextCursor::KeepAnchor);
     editor->setTextCursor(cursor);
+    auto *recurringList = window.findChild<QListView *>("recurringList");
+    if (recurringList->isVisible()) key(editor, Qt::Key_F9, Qt::ShiftModifier);
     QApplication::clipboard()->setText("sentinel");
     key(editor, Qt::Key_C, chord);
     const auto characters = file + ".characters";
@@ -122,6 +131,14 @@ void writingCommands(const QTemporaryDir &dir, Preferences &prefs)
     require(QApplication::clipboard()->text() == "sentinel" && editor->textCursor() == cursor, "preserve selection and clipboard");
     key(editor, Qt::Key_C, chord);
     require(read(characters).count('\n') == 1, "duplicate name creates no second entry");
+    const QString recurringFile = file + ".recurring";
+    require(recurring->isEnabled() && !QFile::exists(recurringFile), "adding a character leaves Recurring untouched");
+    key(editor, Qt::Key_R, chord);
+    require(read(recurringFile) == read(characters) && !recurringList->isVisible()
+            && QApplication::clipboard()->text() == "sentinel" && editor->textCursor() == cursor,
+            "Ctrl+Shift+R adds the visible selection independently and preserves the hidden sidebar, clipboard and selection");
+    recurring->trigger();
+    require(read(recurringFile).count('\n') == 1, "repeating the command from Tools keeps one entry");
 
     key(editor, Qt::Key_F9, chord);
     QApplication::processEvents();
@@ -132,10 +149,21 @@ void writingCommands(const QTemporaryDir &dir, Preferences &prefs)
             !recalc->isEnabled() && !action(window, "Italics")->isEnabled(), "raw controls follow the active tab");
     key(editor, Qt::Key_C, chord);
     require(read(characters).contains(QStringLiteral("«Captain Miró», Jr.").toUtf8()), "raw name preserves source characters");
+    recurring->trigger();
+    require(read(recurringFile) == read(characters), "the menu command stores literal Pretty Text in raw mode");
+    const QByteArray savedTerms = read(recurringFile);
     auto extent = editor->textCursor();
     extent.setPosition(editor->document()->findBlockByNumber(1).position() + 1, QTextCursor::KeepAnchor);
     editor->setTextCursor(extent);
-    require(!action(window, "Add selection as character")->isEnabled(), "multiline selection is ineligible");
+    require(!character->isEnabled() && !recurring->isEnabled(), "both commands reject multiline selections");
+    key(editor, Qt::Key_R, chord);
+    require(read(recurringFile) == savedTerms, "the shortcut cannot bypass the multiline check");
+    editor->loadText("   ");
+    editor->selectAll();
+    require(!character->isEnabled() && !recurring->isEnabled(), "a whitespace-only selection cannot become a term");
+    editor->moveCursor(QTextCursor::End);
+    key(editor, Qt::Key_R, chord);
+    require(!recurring->isEnabled() && read(recurringFile) == savedTerms, "an empty selection leaves the companion alone");
 
     editor->loadText(QStringLiteral("\tTOKEN  TOKEN  \n\n"));
     replaceAll(window, "TOKEN", "port");

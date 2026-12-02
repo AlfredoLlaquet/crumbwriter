@@ -38,7 +38,7 @@ QT_TESTS = tests/qt/test-model tests/qt/test-documentstore tests/qt/test-bookmar
            tests/qt/test-editor tests/qt/test-search tests/qt/test-navigation tests/qt/test-synonyms tests/qt/test-spelling \
            tests/qt/test-window tests/qt/test-vi tests/qt/test-resize tests/qt/test-symbols \
            tests/qt/test-synonymwriting tests/qt/test-appearance tests/qt/test-layout tests/qt/test-wordtools tests/qt/test-manuscriptoptions tests/qt/test-release31 tests/qt/test-prettytext \
-           tests/qt/test-prettyediting tests/qt/test-smartlists tests/qt/test-titlespacing tests/qt/test-interchange tests/qt/test-writingcommands
+           tests/qt/test-prettyediting tests/qt/test-smartlists tests/qt/test-titlespacing tests/qt/test-titleworkflow tests/qt/test-interchange tests/qt/test-writingcommands
 
 all: crumbwriter
 
@@ -117,9 +117,10 @@ tests/qt/test-prettytext: tests/qt/test-prettytext.cpp $(APP_OBJECTS)
 	$(TEST_LINK) $(APP_OBJECTS) $(LIBS)
 
 tests/qt/test-titlespacing: tests/qt/test-titlespacing.cpp
+tests/qt/test-titleworkflow: tests/qt/test-titleworkflow.cpp
 tests/qt/test-interchange: tests/qt/test-interchange.cpp
 tests/qt/test-writingcommands: tests/qt/test-writingcommands.cpp
-tests/qt/test-titlespacing tests/qt/test-interchange tests/qt/test-writingcommands: $(APP_OBJECTS)
+tests/qt/test-titlespacing tests/qt/test-titleworkflow tests/qt/test-interchange tests/qt/test-writingcommands: $(APP_OBJECTS)
 	$(TEST_LINK) $(APP_OBJECTS) $(LIBS)
 
 tests/qt/test-release31: tests/qt/test-release31.cpp $(APP_OBJECTS)

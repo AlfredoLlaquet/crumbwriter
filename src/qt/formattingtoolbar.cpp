@@ -40,19 +40,27 @@ void MainWindow::buildFormattingTools(QToolBar *bar)
     fontSize_->setAccessibleName(tr("Font size"));
     fontSize_->setRange(6, 96);
     fonts->addWidget(fontSize_);
-    auto* bold = group(6);
-    boldCheck_ = new QCheckBox("B");
-    boldCheck_->setAccessibleName(tr("Bold"));
-    boldCheck_->setObjectName("explicitBold");
-    auto boldFont = boldCheck_->font();
-    boldFont.setBold(true);
-    boldCheck_->setFont(boldFont);
-    bold->addWidget(boldCheck_);
-    connect(boldCheck_, &QCheckBox::clicked, this, [this] {
-        editor()->toggleEmphasis(PrettyText::Bold);
-        syncFormattingTools();
-        editor()->setFocus();
-    });
+    auto *emphasis = group(6);
+    auto addEmphasis = [this, emphasis](const QString &letter, const QString &name,
+                                         const QString &objectName, int bit) {
+        auto *check = new QCheckBox(letter);
+        check->setObjectName(objectName);
+        check->setAccessibleName(name);
+        check->setToolTip(name);
+        auto font = check->font();
+        if (bit == PrettyText::Bold) font.setBold(true);
+        else font.setItalic(true);
+        check->setFont(font);
+        emphasis->addWidget(check);
+        connect(check, &QCheckBox::clicked, this, [this, bit] {
+            editor()->toggleEmphasis(bit);
+            syncFormattingTools();
+            editor()->setFocus();
+        });
+        return check;
+    };
+    boldCheck_ = addEmphasis("B", tr("Bold"), "explicitBold", PrettyText::Bold);
+    italicCheck_ = addEmphasis("I", tr("Italics"), "explicitItalic", PrettyText::Italic);
     auto* styles = group(6);
     auto *styleLabel = new QLabel(tr("Style"));
     styles->addWidget(styleLabel);
@@ -93,15 +101,23 @@ void MainWindow::syncFormattingTools()
     const bool raw = editor()->showManuscriptMarkup();
     const bool generic = model.isGeneric() && !raw;
     writingFontControls_->setVisible(!raw);
-    const QSignalBlocker bg(boldCheck_), rg(ruleCheck_);
+    const QSignalBlocker bg(boldCheck_), ig(italicCheck_), rg(ruleCheck_);
     const bool emphasize = !raw && !editor()->literalGuillemets() &&
         (editor()->textCursor().hasSelection() || !editor()->onRule());
+    const auto state = emphasize ? editor()->emphasisState(PrettyText::Bold | PrettyText::Italic)
+                                 : ManuscriptEditor::EmphasisState{};
     boldCheck_->setEnabled(emphasize);
-    boldCheck_->setCheckState(emphasize ? editor()->emphasisState(PrettyText::Bold) : Qt::Unchecked);
-    if (boldAction_)
+    boldCheck_->setCheckState(state.checkState(PrettyText::Bold));
+    italicCheck_->setEnabled(emphasize);
+    italicCheck_->setCheckState(state.checkState(PrettyText::Italic));
+    if (boldAction_) {
         boldAction_->setEnabled(emphasize);
-    if (italicAction_)
+        boldAction_->setChecked(boldCheck_->checkState() == Qt::Checked);
+    }
+    if (italicAction_) {
         italicAction_->setEnabled(emphasize);
+        italicAction_->setChecked(italicCheck_->checkState() == Qt::Checked);
+    }
     ruleCheck_->setEnabled(generic);
     ruleCheck_->setChecked(generic && editor()->onRule());
     if (insertRule_)
@@ -113,10 +129,9 @@ void MainWindow::syncFormattingTools()
     recalculateBranch_->setEnabled(generic && editor()->smartListsEnabled());
     recalculateDocument_->setEnabled(generic && editor()->smartListsEnabled());
     if (addCharacter_) {
-        const auto c = editor()->textCursor();
-        addCharacter_->setEnabled(c.hasSelection()
-            && c.document()->findBlock(c.selectionStart()) == c.document()->findBlock(c.selectionEnd())
-            && !editor()->selectionText().trimmed().isEmpty());
+        const bool eligible = !selectedTerm().isEmpty();
+        addCharacter_->setEnabled(eligible);
+        addRecurring_->setEnabled(eligible);
     }
     if (lineStyle_->count() != 7) {
         lineStyle_->clear();
@@ -126,8 +141,7 @@ void MainWindow::syncFormattingTools()
     for (auto* action : styleActions_)
         action->setEnabled(generic && !editor()->onRule());
     lineStyle_->setEnabled(generic && !editor()->onRule());
-    const int style
-        = editor()->pendingHeading() ? editor()->pendingHeading() : PrettyText::heading(model.record(line).text);
+    const int style = PrettyText::heading(model.record(line).text);
     lineStyle_->setCurrentIndex(lineStyle_->findData(style));
 }
 

@@ -7,6 +7,7 @@
 
 #include <QAbstractListModel>
 #include <QAction>
+#include <QApplication>
 #include <QCheckBox>
 #include <QDialogButtonBox>
 #include <QKeyEvent>
@@ -94,6 +95,7 @@ public:
         auto *options = CommandIcons::menuButton(this, actionsLabel, actionsLabel);
         options->setObjectName(id_ + QStringLiteral("Menu"));
         auto *menu = new QMenu(options);
+        menu->installEventFilter(search_);
         options->setMenu(menu);
         auto action = [&](const QString &text, auto method) {
             auto *a = menu->addAction(text);
@@ -135,13 +137,7 @@ public:
         list_->setSizeAdjustPolicy(QAbstractScrollArea::AdjustIgnored);
         list_->installEventFilter(this);
         list_->setModel(model_);
-        list_->setContextMenuPolicy(Qt::CustomContextMenu);
-        connect(list_, &QWidget::customContextMenuRequested, this, [this, menu](QPoint point) {
-            const auto index = list_->indexAt(point);
-            if (!index.isValid()) return;
-            list_->setCurrentIndex(index);
-            menu->popup(list_->viewport()->mapToGlobal(point));
-        });
+        search_->showEntryMenu = [menu](const QPoint &position) { menu->popup(position); };
         search_->activateRow = [this](bool inserting) { return use(inserting); };
         search_->returnToEditor = [this] { if (owner_.returnToEditor) owner_.returnToEditor(); };
         connect(list_, &QListView::clicked, this, [this](const QModelIndex &index) {
@@ -221,6 +217,7 @@ private:
                 owner_.insertSynonym(group.first());
             } else {
                 auto *choices = new QMenu(list_);
+                choices->installEventFilter(search_);
                 choices->setObjectName(id_ + QStringLiteral("InsertionChoices"));
                 choices->setAccessibleName(tr("Choose a name to insert"));
                 choices->setAttribute(Qt::WA_DeleteOnClose);
@@ -232,7 +229,7 @@ private:
                 connect(choices, &QMenu::aboutToHide, this, [this, choices] {
                     choices->deleteLater();
                     QTimer::singleShot(0, this, [this] {
-                        if (owner_.returnToEditor) owner_.returnToEditor();
+                        if (!QApplication::activePopupWidget() && owner_.returnToEditor) owner_.returnToEditor();
                     });
                 });
                 const auto rect = list_->visualRect(list_->currentIndex());
@@ -506,17 +503,19 @@ QStringList SynonymPanel::allAliases() const
 
 void SynonymPanel::showCharacters(bool visible) { characters_->setVisible(visible); }
 
-QString SynonymPanel::addCharacter(const QString& name)
+QString SynonymPanel::addTerm(const QString &name, bool recurring)
 {
-    for (const auto& entry : characters_->file.groups())
+    auto *section = recurring ? recurring_ : characters_;
+    const auto listName = section->accessibleName();
+    for (const auto& entry : section->file.groups())
         if (entry.aliases.contains(name, Qt::CaseInsensitive))
-            return tr("%1 is already listed in Characters.").arg(name);
+            return tr("%1 is already listed in %2.").arg(name, listName);
     QString error;
-    const bool saved = characters_->file.add(SynonymFile::format({ name }), false, &error);
-    if (!saved && !characters_->file.hasPending()) return error;
-    characters_->updateList();
+    const bool saved = section->file.add(SynonymFile::format({ name }), false, &error);
+    if (!saved && !section->file.hasPending()) return error;
+    section->updateList();
     changed();
-    return saved ? tr("Added %1 to Characters.").arg(name) : error;
+    return saved ? tr("Added %1 to %2.").arg(name, listName) : error;
 }
 
 void SynonymPanel::appendSnapshot(QVector<FormatCompanion::Sidecar>& out) const

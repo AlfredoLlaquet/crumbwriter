@@ -1,9 +1,11 @@
 #include "qt/documentstore.h"
+#include "qt/editorcolors.h"
 #include "qt/formatcompanion.h"
 #include "qt/manuscripteditor.h"
 #include "qt/manuscriptoptions.h"
 #include "qt/mainwindow.h"
 #include "qt/preferences.h"
+#include "qt/prettytext.h"
 #include <QAction>
 #include <QJsonArray>
 
@@ -14,13 +16,14 @@
 #include <QElapsedTimer>
 #include <QFile>
 #include <QGroupBox>
+#include <QInputMethodEvent>
 #include <QKeyEvent>
 #include <QLockFile>
 #include <QPushButton>
 #include <QSpinBox>
 #include <QTemporaryDir>
 #include <QThread>
-#include <QTimer>
+#include <QTabWidget>
 #include <cstdio>
 #include <cstdlib>
 
@@ -107,6 +110,153 @@ void testAppearance(ManuscriptEditor& editor)
     editor.setShowManuscriptMarkup(false);
 }
 
+void testNativeRows(ManuscriptEditor& editor)
+{
+    const auto originalFont = editor.writingFont();
+    const auto originalPaper = editor.palette();
+    auto paper = originalPaper;
+    paper.setColor(QPalette::Base, Qt::white);
+    paper.setColor(QPalette::Text, Qt::black);
+    editor.setPaperPalette(paper);
+    const int flash = QApplication::cursorFlashTime();
+    QApplication::setCursorFlashTime(0);
+    // A window manager may leave a newly shown editor inactive. Qt paints
+    // its caret only after the native window reports keyboard focus.
+    editor.activateWindow();
+    editor.setFocus();
+    QElapsedTimer focus;
+    focus.start();
+    while (!editor.hasFocus() && focus.elapsed() < 5000) {
+        QApplication::processEvents();
+        QThread::msleep(2);
+    }
+    CHECK(editor.hasFocus());
+    const auto raw = QFont(QStringLiteral("Monospace"), 13);
+    TitleSpacing spacing;
+    spacing.height[TitleSpacing::BlankBefore] = 10;
+    spacing.height[TitleSpacing::BlankAfter] = 4;
+    editor.setTitleSpacing(spacing);
+    auto block = [&](int n) { return editor.document()->findBlockByNumber(n); };
+    auto height = [&](int n, int column = 0) {
+        QTextCursor cursor(block(n));
+        cursor.setPosition(cursor.position() + column);
+        const auto caret = editor.cursorRect(cursor);
+        CHECK(block(n).layout()->lineForTextPosition(column).height() == caret.height());
+        CHECK(editor.cursorForPosition(caret.center()).block() == block(n));
+        return caret.height();
+    };
+    const QString empty = QStringLiteral("\n━ \n\nOrdinary");
+    const QString filled = QStringLiteral("M\n━ M\nM\nOrdinary");
+    QFont pixelFont(QStringLiteral("Sans Serif"));
+    pixelFont.setPixelSize(21);
+    for (const auto& font : {QFont(QStringLiteral("Serif"), 14),
+                             QFont(QStringLiteral("Sans Serif"), 19), pixelFont}) {
+        editor.setViewFonts(font, raw);
+        editor.loadText(empty);
+        QApplication::processEvents();
+        const std::array<int, 4> blank = {height(0), height(1, 2), height(2), height(3)};
+        CHECK(blank[1] > blank[3] && blank[3] > blank[0] && blank[0] > blank[2]);
+        const auto titleLine = block(1).layout()->lineAt(0);
+        CHECK(qAbs(titleLine.cursorToX(2) - titleLine.x()) <= 1);
+        for (int n : {0, 1, 2}) {
+            editor.jumpTo(block(n).position() + (n == 1 ? 2 : 0), false);
+            QApplication::processEvents();
+            const auto caret = editor.cursorRect();
+            const QImage frame = editor.viewport()->grab().toImage();
+            const auto scale = frame.devicePixelRatio();
+            int top = frame.height(), bottom = -1;
+            for (int y = qFloor((caret.top() - 2) * scale); y < qCeil((caret.bottom() + 3) * scale); ++y) {
+                for (int x = qFloor(caret.left() * scale); x < qCeil((caret.right() + 1) * scale); ++x) {
+                    if (qGray(frame.pixel(x, y)) < 100) {
+                        top = qMin(top, y);
+                        bottom = qMax(bottom, y);
+                    }
+                }
+            }
+            CHECK(qAbs(top - caret.top() * scale) <= scale);
+            CHECK(qAbs(bottom + 1 - (caret.bottom() + 1) * scale) <= 2 * scale);
+            QInputMethodEvent draft(QStringLiteral("M"), {});
+            QApplication::sendEvent(&editor, &draft);
+            CHECK(qAbs(editor.cursorRect().height() - blank[n]) <= 1);
+            CHECK(editor.manuscriptText() == empty);
+            QInputMethodEvent cancel;
+            QApplication::sendEvent(&editor, &cancel);
+            CHECK(height(n, n == 1 ? 2 : 0) == blank[n]);
+        }
+        editor.loadText(filled);
+        QApplication::processEvents();
+        for (int n = 0; n < 4; ++n)
+            CHECK(qAbs(height(n, n == 1 ? 3 : 1) - blank[n]) <= 1);
+
+        editor.jumpTo(block(2).position() + 1, false);
+        QKeyEvent key(QEvent::KeyPress, Qt::Key_X, Qt::NoModifier, "x");
+        QApplication::sendEvent(&editor, &key);
+        editor.undo();
+        CHECK(editor.manuscriptText() == filled && editor.document()->isRedoAvailable());
+        editor.setShowManuscriptMarkup(true);
+        QApplication::processEvents();
+        for (int n = 1; n < 4; ++n)
+            CHECK(height(n) == height(0));
+        editor.setShowManuscriptMarkup(false);
+        editor.redo();
+        CHECK(editor.manuscriptText().contains(QStringLiteral("\nMx\n")));
+        CHECK(qAbs(height(2, 1) - blank[2]) <= 1);
+        editor.jumpTo(block(1).position() + 2, false);
+        editor.applyHeading(0);
+        CHECK(height(0) == height(3) && height(2) == height(3));
+        editor.undo();
+        CHECK(qAbs(height(0) - blank[0]) <= 1 && qAbs(height(2) - blank[2]) <= 1);
+    }
+    editor.setViewFonts(originalFont, raw);
+    editor.setTitleSpacing({});
+    editor.setPaperPalette(originalPaper);
+    QApplication::setCursorFlashTime(flash);
+}
+
+void testRuleBand(ManuscriptEditor& editor)
+{
+    const auto originalPalette = editor.palette();
+    auto paper = originalPalette;
+    paper.setColor(QPalette::Base, Qt::white);
+    paper.setColor(QPalette::Text, Qt::black);
+    paper.setColor(EditorColors::accentRole, QColor("#277195"));
+    editor.setPaperPalette(paper);
+    editor.setPaperActive(true);
+    const auto rule = PrettyText::rule();
+    editor.loadText(rule + "\n" + rule + "\nText\n" + rule);
+    const auto band = EditorColors::currentPaper(editor.palette());
+    for (const int active : {0, 1, 3}) {
+        editor.jumpTo(editor.document()->findBlockByNumber(active).position(), false);
+        QApplication::processEvents();
+        const QImage frame = editor.viewport()->grab().toImage();
+        const qreal scale = frame.devicePixelRatio();
+        const int center = frame.width() / 2;
+        const auto caret = editor.cursorRect();
+        int stroke = -1;
+        for (int y = qFloor(caret.top() * scale); y < qCeil((caret.bottom() + 1) * scale); ++y)
+            if (frame.pixelColor(center, y) == Qt::black) { stroke = y; break; }
+        CHECK(stroke != -1);
+        int bottomOfStroke = stroke;
+        while (frame.pixelColor(center, bottomOfStroke + 1) == Qt::black) ++bottomOfStroke;
+        int first = stroke, last = bottomOfStroke;
+        while (frame.pixelColor(center, first - 1) == band) --first;
+        while (frame.pixelColor(center, last + 1) == band) ++last;
+        CHECK(qAbs(stroke - first - 4 * scale) < 1);
+        CHECK(qAbs(last - bottomOfStroke - 4 * scale) < 1);
+        CHECK(frame.pixelColor(center, first - 1) == Qt::white);
+        CHECK(frame.pixelColor(center, last + 1) == Qt::white);
+        CHECK(frame.pixelColor(qRound(2 * scale), stroke) == band);
+        CHECK(frame.pixelColor(frame.width() - qRound(3 * scale), last) == band);
+    }
+    editor.setShowManuscriptMarkup(true);
+    QApplication::processEvents();
+    const QImage raw = editor.viewport()->grab().toImage();
+    CHECK(raw.pixelColor(qRound(2 * raw.devicePixelRatio()),
+                         qRound(editor.cursorRect().center().y() * raw.devicePixelRatio())) == Qt::white);
+    editor.setShowManuscriptMarkup(false);
+    editor.setPaperPalette(originalPalette);
+}
+
 void testSettings(ManuscriptEditor& editor, const QTemporaryDir& directory)
 {
     const QString name = directory.filePath("Settings.txt");
@@ -117,30 +267,31 @@ void testSettings(ManuscriptEditor& editor, const QTemporaryDir& directory)
     ManuscriptOptions options(&editor, &store, &editor);
     CHECK(options.resetForPath(name, &error));
     const auto source = read(name);
-    QTimer::singleShot(0, [&] {
-        auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget());
-        CHECK(dialog);
-        const auto groups = dialog->findChildren<QGroupBox*>();
-        auto* current = groups.last();
-        auto* apply = dialog->findChild<QDialogButtonBox*>()->button(QDialogButtonBox::Apply);
-        CHECK(!current->isChecked() && apply);
-        auto* inactiveHeight = current->findChildren<QSpinBox*>().last();
-        current->setChecked(true);
-        inactiveHeight->setValue(23);
-        apply->click();
-        CHECK(current->isChecked());
-        CHECK(TitleSpacing::decode(read(name + ".fmt"))->height[TitleSpacing::MarginAfter] == 23);
-        current->setChecked(false);
-        apply->click();
-        CHECK(!current->isChecked());
-        CHECK(TitleSpacing::decode(read(name + ".fmt")) == std::optional<TitleSpacing>(TitleSpacing()));
-        groups.first()->findChildren<QSpinBox*>().first()->setValue(17);
-        apply->click();
-        CHECK(current->isChecked() && current->findChildren<QSpinBox*>().first()->value() == 10);
-        inactiveHeight->setValue(29);
-        dialog->reject();
-    });
-    options.spacingDialog(&editor);
+    Preferences prefs(directory.filePath("spacing-settings.ini"));
+    prefs.show(&editor, &options);
+    auto *dialog = editor.findChild<QDialog *>("preferencesDialog");
+    CHECK(dialog);
+    auto *tabs = dialog->findChild<QTabWidget *>();
+    tabs->setCurrentIndex(2);
+    const auto groups = tabs->currentWidget()->findChildren<QGroupBox *>();
+    auto* current = groups.last();
+    auto* apply = dialog->findChild<QDialogButtonBox*>()->button(QDialogButtonBox::Apply);
+    CHECK(!current->isChecked() && apply);
+    auto* inactiveHeight = current->findChildren<QSpinBox*>().last();
+    current->setChecked(true);
+    inactiveHeight->setValue(23);
+    apply->click();
+    CHECK(current->isChecked());
+    CHECK(TitleSpacing::decode(read(name + ".fmt"))->height[TitleSpacing::MarginAfter] == 23);
+    current->setChecked(false);
+    apply->click();
+    CHECK(!current->isChecked());
+    CHECK(TitleSpacing::decode(read(name + ".fmt")) == std::optional<TitleSpacing>(TitleSpacing()));
+    groups.first()->findChildren<QSpinBox*>().first()->setValue(17);
+    apply->click();
+    CHECK(current->isChecked() && current->findChildren<QSpinBox*>().first()->value() == 10);
+    inactiveHeight->setValue(29);
+    dialog->reject();
     CHECK(options.general.height[0] == 17 && editor.titleSpacing() == TitleSpacing());
     CHECK(read(name) == source);
     put(name + ".fmt", "external edit");
@@ -299,6 +450,8 @@ int main(int argc, char** argv)
     editor.setFocus();
     QApplication::processEvents();
     testAppearance(editor);
+    testNativeRows(editor);
+    testRuleBand(editor);
     testSettings(editor, directory);
     testMigration(directory);
     testOpenedWindow(directory);

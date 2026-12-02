@@ -8,6 +8,7 @@
 
 class QDialog;
 class QWidget;
+class TitleSpacingPage;
 class DocumentStore;
 class ManuscriptEditor;
 
@@ -34,7 +35,8 @@ public:
     TitleSpacing general;
     QByteArray formatBytes() const;
     std::function<void(const TitleSpacing&)> saveGeneral;
-    void spacingDialog(QWidget* parent);
+    QWidget *spacingPage(QWidget *parent);
+    bool applySpacingPage();
 
     void showBackupComparison();
 
@@ -46,4 +48,5 @@ private:
     TextCompanion config_{QStringLiteral(".config")};
     TextCompanion recoveryConfig_{QStringLiteral(".config")};
     QPointer<QDialog> settings_, comparison_;
+    QPointer<TitleSpacingPage> spacingPage_;
 };

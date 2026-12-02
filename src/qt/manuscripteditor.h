@@ -5,6 +5,7 @@
 #include "genericlist.h"
 #include "titlespacing.h"
 #include <QtGui/QTextBlock>
+#include <QtGui/QTextDocument>
 #include <QtWidgets/QPlainTextEdit>
 #include <functional>
 #include <memory>
@@ -18,6 +19,7 @@ class ViSelection;
 // the document and never appears in a clipboard, save, search or word count.
 class ManuscriptEditor final : public QPlainTextEdit {
 public:
+    static constexpr int ruleSelectionPadding = 4;
     explicit ManuscriptEditor(QWidget *parent = nullptr);
     ~ManuscriptEditor() override;
 
@@ -38,7 +40,15 @@ public:
     std::function<void()> onLiteralGuillemetsChanged;
     void toggleGuillemets();
     void toggleEmphasis(int bit);
-    Qt::CheckState emphasisState(int bit) const;
+    struct EmphasisState {
+        int present = 0, absent = 0;
+        Qt::CheckState checkState(int bit) const
+        {
+            if (!(present & bit)) return Qt::Unchecked;
+            return (absent & bit) ? Qt::PartiallyChecked : Qt::Checked;
+        }
+    };
+    EmphasisState emphasisState(int bits) const;
     void applyHeading(int style);
     void changeRule(bool insert);
     bool onRule() const;
@@ -49,7 +59,6 @@ public:
     }
     void setTitleSpacing(const TitleSpacing& spacing);
     int titleSpacingSide(const QTextBlock& block) const;
-    void rememberSpacingLine(const QTextCursor& cursor);
     const TitleSpacing& titleSpacing() const
     {
         return spacing_;
@@ -58,10 +67,6 @@ public:
     bool smartListsEnabled() const { return smartLists_; }
     bool hasListProposal() const { return proposalBlock_.isValid(); }
     void recalculateLists(bool wholeDocument);
-    int pendingHeading() const
-    {
-        return pendingHeading_;
-    }
     QString selectionText() const;
     QString suggestion() const
     {
@@ -130,7 +135,21 @@ private:
     enum class Alignment { Visible, Center, Top };
     enum class Input { Typed, Paste, Erase, WholeWord, Replacement };
     enum class EditRun { None, Typing, Backspace, Delete };
-    class AppendUndoItem;
+    class EditViewUndoItem final : public QAbstractUndoItem {
+    public:
+        explicit EditViewUndoItem(ManuscriptEditor &editor);
+        void undo() override { editor_.replayedView_ = this; }
+        void redo() override { editor_.replayedView_ = this; }
+        void restore(bool forward) const;
+        void saveSelection(const QTextCursor &cursor);
+        int appendedLine = -1;
+    private:
+        ManuscriptEditor &editor_;
+        int anchor_, position_, topBlock_, topRow_, inset_, virtualRows_, virtualTop_;
+        int redoAnchor_ = 0, redoPosition_ = 0;
+        Alignment alignment_;
+        QSize size_;
+    };
     QString removedSelection(const QTextCursor &cursor) const;
     int clampPosition(int value) const;
     QTextCursor at(int position) const;
@@ -182,13 +201,12 @@ private:
     CrumbHighlighter *highlighter_ = nullptr;
     QList<QTextEdit::ExtraSelection> searchHighlights_, spellingHighlights_;
     QList<QTextEdit::ExtraSelection> synonymHighlights_;
-    AppendUndoItem *replayedAppend_ = nullptr;
+    EditViewUndoItem *replayedView_ = nullptr;
     QPalette paper_;
     bool activePaper_ = true;
     bool loadingText_ = false;
     bool smart_ = true;
     bool smartLists_ = true, numberHeadings_ = true;
-    int pendingHeading_ = 0;
     int typingMask_ = -1;
     QTextBlock proposalBlock_;
     bool proposalInsertedBlock_ = false;
@@ -202,7 +220,7 @@ private:
     void refreshExtraSelections();
     TitleSpacing spacing_;
     void clearProposal();
-    void setProposal(const QTextBlock& block, const QString& value, int style = 0);
+    void setProposal(const QTextBlock& block, const QString& value);
     void surroundNewTitle(QTextBlock block);
 
     bool showManuscriptMarkup_ = false;

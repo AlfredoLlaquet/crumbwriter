@@ -21,6 +21,23 @@ class ReleaseAssets(unittest.TestCase):
         self.version = assets.project_version()
         self.names = assets.installers(self.version)
 
+    def test_readme_navigation(self):
+        readme = (ROOT / "README.md").read_text(encoding="utf-8")
+        attribution = "Created and directed by **Alfredo Llaquet-Alsina**. Implemented by **ChatGPT**."
+        self.assertIn(f"# Crumb Writer\n\n{attribution}\n\n", readme)
+        headings = re.findall(r"^## (.+)$", readme, re.MULTILINE)
+        self.assertEqual(headings[-1], "Nerd Section")
+        self.assertLess(headings.index("Contents"), headings.index("Download Crumb Writer"))
+        self.assertLess(headings.index("Download Crumb Writer"), headings.index("Nerd Section"))
+
+        anchors = set()
+        for heading in re.findall(r"^#{1,6} (.+)$", readme, re.MULTILINE):
+            anchor = re.sub(r"[^\w -]", "", heading.lower()).replace(" ", "-")
+            self.assertNotIn(anchor, anchors, heading)
+            anchors.add(anchor)
+        for target in re.findall(r"\]\(#([^)]+)\)", readme):
+            self.assertIn(target, anchors, "Internal link must work on GitHub and in offline Help")
+
     def test_download_links(self):
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
         notes = subprocess.check_output([sys.executable, assets.__file__, "notes", "owner/project",

@@ -28,12 +28,8 @@ std::unique_ptr<QTextDocument> formattedDocument(ManuscriptEditor *editor)
         style.setFont(font);
         const int level = generic ? rec.headingLevel : 0;
         const int spacer = generic ? editor->titleSpacingSide(block) : -1;
-        if (spacer >= 0) {
-            const int height = editor->titleSpacing().height[spacer];
-            if (block.length() == 1)
-                paragraph.setLineHeight(qMax(1.0, height * 96.0 / 72.0), QTextBlockFormat::FixedHeight);
-            style.setFontPointSize(qMax(1, height));
-        }
+        if (spacer >= 0)
+            style.setFontPointSize(qMax(1, editor->titleSpacing().height[spacer]));
         if (level) {
             const qreal scale = rec.role == ParagraphRole::DocumentTitle
                 ? GenericParagraph::mainTitleScale : GenericParagraph::titleScales[level - 1];

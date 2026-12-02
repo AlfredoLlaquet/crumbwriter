@@ -20,23 +20,23 @@ int ManuscriptEditor::emphasisStart(const QTextBlock& block) const
     return 0;
 }
 
-Qt::CheckState ManuscriptEditor::emphasisState(int bit) const
+ManuscriptEditor::EmphasisState ManuscriptEditor::emphasisState(int bits) const
 {
     const auto cursor = textCursor();
     if (showManuscriptMarkup_ || literalGuillemets_)
-        return Qt::Unchecked;
+        return {};
     if (!cursor.hasSelection()) {
         if (cursor.positionInBlock() < emphasisStart(cursor.block()))
-            return Qt::Unchecked;
+            return {};
         if (typingMask_ >= 0)
-            return (typingMask_ & bit) ? Qt::Checked : Qt::Unchecked;
+            return {typingMask_ & bits, 0};
         const auto text = cursor.block().text();
         if (!text.contains(u'«') && !text.contains(u'‹'))
-            return Qt::Unchecked;
+            return {};
         const auto line = PrettyText::analyze(text, model().isGeneric());
-        return (line.styleAtCaret(cursor.positionInBlock()) & bit) ? Qt::Checked : Qt::Unchecked;
+        return {line.styleAtCaret(cursor.positionInBlock()) & bits, 0};
     }
-    bool yes = false, no = false;
+    EmphasisState result;
     for (auto b = document()->findBlock(cursor.selectionStart());
         b.isValid() && b.position() < cursor.selectionEnd(); b = b.next()) {
         const auto p = PrettyText::analyze(b.text(), model().isGeneric(), literalGuillemets_);
@@ -46,15 +46,12 @@ Qt::CheckState ManuscriptEditor::emphasisState(int bit) const
         for (int i = start; i < end; ++i) {
             if (p.source[i] < editable || p.insideFootnote(p.source[i]))
                 continue;
-            if (p.styles[i] & bit)
-                yes = true;
-            else
-                no = true;
-            if (yes && no)
-                return Qt::PartiallyChecked;
+            result.present |= p.styles[i] & bits;
+            result.absent |= ~p.styles[i] & bits;
+            if ((result.present & result.absent) == bits) return result;
         }
     }
-    return yes ? Qt::Checked : Qt::Unchecked;
+    return result;
 }
 
 void ManuscriptEditor::toggleGuillemets()
@@ -79,7 +76,7 @@ void ManuscriptEditor::toggleEmphasis(int bit)
         typingMask_ ^= bit;
         return;
     }
-    const bool add = emphasisState(bit) != Qt::Checked;
+    const bool add = emphasisState(bit).checkState(bit) != Qt::Checked;
     const bool reverse = caret.position() < caret.anchor();
     const auto first = document()->findBlock(caret.selectionStart()),
                last = document()->findBlock(caret.selectionEnd());
@@ -136,7 +133,6 @@ bool ManuscriptEditor::insertWithEmphasis(QTextCursor& c, const QString& text)
 
 void ManuscriptEditor::clearProposal()
 {
-    pendingHeading_ = 0;
     proposalBlock_ = {};
     proposalInsertedBlock_ = false;
     proposal_.clear();
@@ -144,63 +140,63 @@ void ManuscriptEditor::clearProposal()
     viewport()->update();
 }
 
-void ManuscriptEditor::setProposal(const QTextBlock& block, const QString& value, int style)
+void ManuscriptEditor::setProposal(const QTextBlock& block, const QString& value)
 {
     proposalBlock_ = block;
     proposal_ = value;
-    pendingHeading_ = style;
     viewport()->update();
 }
 
 void ManuscriptEditor::surroundNewTitle(QTextBlock block)
 {
-    const auto original = block.blockFormat();
     if (spacing_.enabled[TitleSpacing::BlankAfter]) {
-        auto afterFormat = original;
-        afterFormat.setProperty(TitleSpacing::blockSideProperty, TitleSpacing::BlankAfter);
         QTextCursor after(block);
         after.movePosition(QTextCursor::EndOfBlock);
-        after.insertBlock(afterFormat);
+        after.insertBlock();
     }
     if (spacing_.enabled[TitleSpacing::BlankBefore]) {
         QTextCursor before(block);
-        before.insertBlock(original);
-        before.movePosition(QTextCursor::PreviousBlock);
-        auto beforeFormat = original;
-        beforeFormat.setProperty(TitleSpacing::blockSideProperty, TitleSpacing::BlankBefore);
-        before.setBlockFormat(beforeFormat);
+        before.insertBlock();
     }
 }
 
 void ManuscriptEditor::applyHeading(int style)
 {
-    if (showManuscriptMarkup_ || isReadOnly() || !model().isGeneric() || style < -1 || style > 5 || onRule())
+    if (showManuscriptMarkup_ || isReadOnly() || !model().isGeneric() || style < -1 || style > 5
+        || (rows_ ? !style : onRule()))
         return;
     finishTyping();
-    clearVirtual();
+    const int virtualLines = rows_;
     auto caret = textCursor();
-    const auto block = caret.block();
-    const auto text = block.text();
-    if (text.isEmpty()) {
+    const auto text = virtualLines ? QString() : caret.block().text();
+    const int prior = PrettyText::heading(text);
+    if (prior == style) {
         if (!style)
             clearProposal();
-        else {
-            setProposal(block, smartLists_ && numberHeadings_ ? GenericList::headingNumber(block, style) : QString(), style);
-            priorList_ = GenericList::beforeEdit(caret, {}, smartLists_ && numberHeadings_, style);
-        }
         return;
     }
-    const int prior = PrettyText::heading(text);
-    if (prior == style)
-        return;
+    auto view = document()->isUndoRedoEnabled() ? std::make_unique<EditViewUndoItem>(*this) : nullptr;
+    clearVirtual();
+    clearProposal();
     QScopedValueRollback<bool> guard(editing_, true);
+    QTextCursor edit(caret.block());
+    edit.beginEditBlock();
+    if (virtualLines) {
+        edit.movePosition(QTextCursor::End);
+        ManuscriptText::insert(edit, QString(virtualLines, u'\n'));
+        caret = edit;
+    }
+    const auto block = edit.block();
     auto prefix = PrettyText::prefix(style);
     const int oldPrefix = PrettyText::prefixSize(prior);
     int consumed = oldPrefix;
+    QString suggestion;
     if (style && smartLists_ && numberHeadings_) {
         const auto typed = GenericList::decimalLabel(QStringView(text).mid(oldPrefix));
         const auto next = GenericList::headingNumber(block, style);
-        if (typed.isEmpty()) {
+        if (text.size() == oldPrefix) {
+            suggestion = next;
+        } else if (typed.isEmpty()) {
             prefix += next;
         } else if (prior && qMax(1, prior) != qMax(1, style) && !next.isEmpty()) {
             // Moving an already numbered heading into a new sibling sequence.
@@ -210,14 +206,30 @@ void ManuscriptEditor::applyHeading(int style)
             prefix += next;
         }
     }
-    QTextCursor edit(block);
-    edit.beginEditBlock();
+    const bool selected = caret.hasSelection();
     auto membership = GenericList::beforeEdit(edit, {}, smartLists_ && numberHeadings_, style ? style : prior);
     edit.setPosition(block.position() + consumed, QTextCursor::KeepAnchor);
     ManuscriptText::insert(edit, prefix);
-    if (!prior && style)
+    if (!prior && style) {
+        // Adding a block at end of the title must leave the caret there,
+        // even when the title has no wording beyond its prefix.
+        caret.setKeepPositionOnInsert(true);
         surroundNewTitle(edit.block());
-    GenericList::recalculate(document(), membership, numberHeadings_);
+        caret.setKeepPositionOnInsert(false);
+        if (!selected)
+            caret.clearSelection();
+        membership.edited = caret.block();
+    }
+    if (suggestion.isEmpty()) {
+        GenericList::recalculate(document(), membership, numberHeadings_);
+    } else {
+        setProposal(caret.block(), suggestion);
+        priorList_ = membership;
+    }
+    if (view) {
+        view->saveSelection(caret);
+        document()->appendUndoItem(view.release());
+    }
     edit.endEditBlock();
     setTextCursor(caret);
 }

@@ -70,6 +70,7 @@ bool MainWindow::openDocumentInTab(const QString& name, bool recovery, int inter
         other->host_->activateManuscript(false);
         return true;
     }
+    const auto activity = showActivity(tr("Opening %1…").arg(QFileInfo(name).fileName()));
     QString recoveryError;
     if (!recovery && !FormatCompanion::recover(name, &recoveryError)) {
         showNotice(recoveryError);
@@ -130,6 +131,7 @@ void MainWindow::currentTabChanged()
         old->editor_->setPaperActive(false);
     }
     active_ = next;
+    prefs_.selectManuscript(this, active_ ? active_->options_ : nullptr);
     if (!active_) return;
     searchLayout_->addWidget(next->search_);
     leftLayout_->addWidget(next->synonyms_);

@@ -213,7 +213,7 @@ void auditSettings(GuiAudit &audit, MainWindow &window)
     audit.capture("settings-writing", settings);
     tabs->setCurrentIndex(1);
     auto *color = visible<QLineEdit>(*settings, "underline-color");
-    audit.capture("settings-names", settings);
+    audit.capture("settings-terms", settings);
     button(*settings, "Choose color…")->click();
     auto *picker = visible<QColorDialog>(*settings, "underlineColorDialog");
     visible<QDialogButtonBox>(*picker);
@@ -221,6 +221,11 @@ void auditSettings(GuiAudit &audit, MainWindow &window)
     audit.capture("underline-color", picker);
     dismiss(picker);
     audit.require(color->isVisible(), "The underline color field remains available after canceling the chooser");
+    tabs->setCurrentIndex(2);
+    audit.require(tabs->count() == 3 && tabs->tabText(2).remove('&') == QStringLiteral("Title spacing")
+                  && settings->findChild<QDialogButtonBox *>()->button(QDialogButtonBox::Apply)->isVisible(),
+                  "Title spacing and its Apply button appear directly on the last tab");
+    audit.capture("settings-title-spacing", settings);
     dismiss(settings);
 }
 
@@ -687,7 +692,7 @@ void auditWindows(GuiAudit &audit, MainWindow &window)
     inspect({"document-menu", "document-menu-edit", "document-menu-navigate", "document-menu-view", "document-menu-window", "macos-menu-bar"},
             [&] { auditMenus(audit, window); });
     inspect({"search-and-replace", "search-modes", "recent-searches"}, [&] { auditSearch(audit, window); });
-    inspect({"settings-writing", "settings-names", "underline-color"}, [&] { auditSettings(audit, window); });
+    inspect({"settings-writing", "settings-terms", "settings-title-spacing", "underline-color"}, [&] { auditSettings(audit, window); });
     inspect({"keyboard-shortcuts", "about", "license", "full-crumb-title", "statistics", "arrange-panels"},
             [&] { auditInformation(audit, window); });
     inspect({"bookmark-add", "bookmarks-tree", "bookmark-rename-category", "bookmarks-list", "bookmark-edit",

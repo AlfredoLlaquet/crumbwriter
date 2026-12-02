@@ -166,13 +166,21 @@ void MainWindow::buildMenu()
         editor()->toggleEmphasis(PrettyText::Italic);
         syncFormattingTools();
     });
+    boldAction_->setCheckable(true);
+    italicAction_->setCheckable(true);
     insertRule_ = add(edit, tr("Insert horizontal line"), "Ctrl+Shift+H", [this] { editor()->changeRule(true); });
     deleteRule_ = add(edit, tr("Delete horizontal line"), {}, [this] { editor()->changeRule(false); });
     continueAction_ = add(edit, tr("Continue list"), "Ctrl+Shift+Enter", [this] { editor()->continueList(); });
-    recalculateBranch_ = add(edit, tr("Recalculate branch"), {}, [this] { editor()->recalculateLists(false); });
-    recalculateDocument_ = add(edit, tr("Recalculate whole document"), {}, [this] { editor()->recalculateLists(true); });
-    addCharacter_
-        = add(tools, tr("Add selection as character"), "Ctrl+Shift+C", [this] { addSelectedCharacter(); });
+    recalculateBranch_ = add(edit, tr("Recalculate branch"), {}, [this] {
+        const auto activity = showActivity(tr("Recalculating list numbers in this branch…"));
+        editor()->recalculateLists(false);
+    });
+    recalculateDocument_ = add(edit, tr("Recalculate whole document"), {}, [this] {
+        const auto activity = showActivity(tr("Recalculating list numbers in the manuscript…"));
+        editor()->recalculateLists(true);
+    });
+    addCharacter_ = add(tools, tr("Add selection as character"), "Ctrl+Shift+C", [this] { addSelectedTerm(false); });
+    addRecurring_ = add(tools, tr("Add selection as recurring"), "Ctrl+Shift+R", [this] { addSelectedTerm(true); });
     add(tools, tr("Add word at caret to dictionary…"), "Ctrl+Shift+F8",
         [this] { active_->spelling_->addAtCaret(); });
     shuffleAction_ = add(tools, tr("Shuffle genres"), {}, [this] {
@@ -342,10 +350,13 @@ bool MainWindow::eventFilter(QObject *watched, QEvent *e)
         case Qt::Key_S: active_->save(false); return true;
         case Qt::Key_Period: if (widget == editor()) { active_->spelling_->correctAtCaret(); return true; } break;
         case Qt::Key_Comma: showPreferences(); return true;
-        case Qt::Key_B:
-            if (widget != editor()) break;
-            if (boldAction_->isEnabled()) boldAction_->trigger();
-            return true;
+        case Qt::Key_B: case Qt::Key_K:
+            if (widget == editor()) {
+                auto *emphasis = code == Qt::Key_B ? boldAction_ : italicAction_;
+                if (emphasis->isEnabled()) emphasis->trigger();
+                return true;
+            }
+            break;
         case Qt::Key_N: active_->appendCrumb(); return true;
         case Qt::Key_U: active_->openSymbols(); return true;
         default: break;
@@ -370,8 +381,8 @@ bool MainWindow::eventFilter(QObject *watched, QEvent *e)
             active_->bookmarks_->addCurrent();
             return true;
         }
-        if (code == Qt::Key_C) {
-            addSelectedCharacter();
+        if (code == Qt::Key_C || code == Qt::Key_R) {
+            addSelectedTerm(code == Qt::Key_R);
             return true;
         }
         if (code == Qt::Key_H) {
@@ -440,24 +451,26 @@ bool MainWindow::eventFilter(QObject *watched, QEvent *e)
     return false;
 }
 
-void MainWindow::addSelectedCharacter()
+QString MainWindow::selectedTerm() const
 {
     const auto cursor = editor()->textCursor();
     if (!cursor.hasSelection()
         || cursor.document()->findBlock(cursor.selectionStart())
-            != cursor.document()->findBlock(cursor.selectionEnd())) {
-        active_->showNavigationStatus(tr("Select a name in a single paragraph."));
-        return;
-    }
-    const QString name = editor()->selectionText().trimmed();
+            != cursor.document()->findBlock(cursor.selectionEnd())) return {};
+    return editor()->selectionText().trimmed();
+}
+
+void MainWindow::addSelectedTerm(bool recurring)
+{
+    const QString name = selectedTerm();
     if (name.isEmpty()) {
-        active_->showNavigationStatus(tr("Select a name in a single paragraph."));
+        active_->showNavigationStatus(tr("Select text in a single paragraph."));
         return;
     }
-    active_->showNavigationStatus(active_->synonyms_->addCharacter(name));
+    active_->showNavigationStatus(active_->synonyms_->addTerm(name, recurring));
 }
 
 void MainWindow::showPreferences()
 {
-    prefs_.show(this, [this](QWidget *dialog) { active_->options_->spacingDialog(dialog); });
+    prefs_.show(this, active_->options_);
 }

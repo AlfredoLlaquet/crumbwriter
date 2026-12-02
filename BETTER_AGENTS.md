@@ -14,13 +14,25 @@ Development version 4.0. Created and directed by Alfredo Llaquet-Alsina. Impleme
 - [Named bookmarks](#named-bookmarks) · [Saving, closing and recovery](#saving-closing-and-recovery) · [Implementation and maintenance](#implementation-and-maintenance)
 - [Building and publishing installers](#building-and-publishing-the-installers) · [Verification](#verification) · [Visual checks](#visual-checks-for-controls-and-windows) · [Focused checks for 2.6 controls](#focused-maintenance-checks-for-the-26-controls)
 
+## Software Project Working Rules
+
+Design the code for ChatGPT agents who will maintain it. Prioritize application performance, reliability, and robustness. Apply the following priorities in order.
+
+1. Collect decisions at the beginning of a process or in its configuration. Display noncritical errors and warnings as work proceeds and collect them for a final report. Let the remaining work continue.
+2. Complete as much of the requested work as possible. On an unexpected failure, attempt recovery, bypass the failing item if possible, and continue the other work. Stop when continuing would put critical existing data at risk. The output being generated is replaceable. Protect existing manuscripts and their companions.
+3. Keep the interface clear and informative. Show a notice or progress message whenever an automatic process is running, including a short one. Let writers pause, resume, and cancel processes. Collect and reuse data where it speeds subsequent work.
+
+These priorities take precedence over architecture and style. Give each component a recognizable purpose, keep its dependencies discoverable, and minimize the context a ChatGPT agent needs to change it safely. Avoid unnecessary complexity, abstraction, fragmentation, and duplication. Multiple agents may work on a project.
+
+Maintain extensive, detailed, organized, navigable documentation for human readers. Exercise both changed and existing behavior exhaustively. Use each feature through the same entry points a writer uses. Review the result against the request, repair substantive defects or omissions, and update the change history, decisions, directives, and affected file descriptions together.
+
 ## Decisions and maintenance directives
 
 Read this document before changing the repository. In the same change, enter the date, the decision, its reason, and the affected files in the history or decision record. Revise the corresponding directive or technical section. Add, rename or remove paths in the file map as the tree changes. Record what was verified so the next maintainer can reproduce the check. Retain superseded decisions in the history and keep the operational guidance current.
 
 | Decision and reason | Directive for subsequent work | Files that carry the decision |
 | --- | --- | --- |
-| One maintenance document. The November 30 migration brought the former manual and the project record together. | Keep the opening paragraph verbatim and first. Keep the root agent pointer verbatim. Maintain these rules, the history, technical reference and complete file map together. For a manual rename, update its README link, both installation paths and every platform check that expects the installed filename. | [AGENTS.md](AGENTS.md), [BETTER_AGENTS.md](BETTER_AGENTS.md), [README.md](README.md), [Makefile](Makefile), [CMakeLists.txt](CMakeLists.txt), [platform packaging](#platform-packaging), [workflows](#github-workflows) |
+| One maintenance document. The November 30 migration brought the former manual and the project record together. | Keep the opening paragraph verbatim and first. The entire root AGENTS.md is the one-sentence pointer to this guide. Keep the README’s exact bold-name attribution immediately after its title. Present purpose, scope, installation and use first, with technical details collected in the final Nerd Section. Maintain these rules, the history, technical reference and complete file map together. For a manual rename, update its README link, both installation paths and every platform check that expects the installed filename. | [AGENTS.md](AGENTS.md), [BETTER_AGENTS.md](BETTER_AGENTS.md), [README.md](README.md), [Makefile](Makefile), [CMakeLists.txt](CMakeLists.txt), [platform packaging](#platform-packaging), [workflows](#github-workflows) |
 | One physical line carries one crumb or prose paragraph. A paragraph can wrap around Saturn and still count as one file line. | Derive the mode from the first line. Preserve the distinction between disk bytes, parser character offsets and Qt cursor offsets when changing count, selection, search or formatting behavior. Check the first-line work title separately when counting a single crumb. | [C parser](src/crumb.c), [model](src/qt/crumbmodel.cpp), [Qt text adapter](src/qt/manuscripttext.cpp), [model tests](tests/qt/test-model.cpp) |
 | A writer can keep several documents open while a save is in flight. | Keep each document’s state with its session, save its latest revision on an accepted close, protect against external file changes, and carry the companion data to the correct destination on Save As or recovery. | [Session](src/qt/manuscriptsession.cpp), [document store](src/qt/documentstore.cpp), [disk operations](src/storage.c), [companion writer](src/qt/textcompanion.cpp), [save tests](tests/qt/test-documentstore.cpp) |
 | Version 4 places each Generic heading marker on the same line as the title. Earlier editions used separate underline rows. | Use the Pretty Text parser in the editor, outline, and rich export. Restrict earlier rules to import and conversion. Accept both keyboard and input-method events for Style and lookup sequences. | [Pretty Text](src/qt/prettytext.h), [legacy conversion](src/qt/formatcompanion.cpp), [editor](src/qt/manuscripteditor.cpp), [formatted export](src/qt/formatprose.cpp), [editor tests](tests/qt/test-editor.cpp) |
@@ -28,6 +40,8 @@ Read this document before changing the repository. In the same change, enter the
 | Published installers are versioned with matching source and notices. | Take the version from the application header. Check installer names against the README and release notes. Stage the final tracked files before regenerating the OpenBSD distfile checksum. Verify a release on its intended source revision. | [Version](src/qt/buildinfo.h), [asset names](packaging/release/assets.py), [release checks](tests/test-release-assets.py), [port distfile builder](packaging/openbsd/dist.py), [release workflow](.github/workflows/release.yml) |
 
 ## Change history
+
+On December 2, 2026, the FreeBSD 15 development package advanced to revision 4.0_2. The formatted editor began sizing empty titles immediately and treating the lines beside them consistently whether empty or populated. Settings gained a final Title spacing tab and the Names tab became Terms. The toolbar gained the I checkbox, selected rules gained a four-pixel highlight on each side, and both term lists gained direct right-click actions and direct-add shortcuts. The README and its offline Help now put installation and everyday use first and collect the technical material in a final Nerd Section. The updated working rules above permit multiple agents and require visible feedback for automatic work. The [version 4 decision table](#version-4-development-guide) identifies the implementation and regression coverage.
 
 On November 30, 2026, version 4 introduced Pretty Text, file-specific title spacing, direct source editing, automatic list recalculation, legacy translation and revised writing tools. See the [version 4 decision record](#version-4-development-guide) and [release notes](packaging/release/changes/4.0.md).
 
@@ -56,22 +70,31 @@ The migration check compared the rendered guide with all 36 original headings an
 
 The development branch implements Crumb Writer 4, the inaugural Pretty Text edition. The [README](README.md) describes the current controls. The [technical specification](docs/Pretty-Text-Format.txt) defines the UTF-8 source format. The version 3.3 guide and its operational examples below document the earlier edition and explain the files that the migration must read.
 
-The FreeBSD package revision is `4.0_1`. Its SHA-256 is `ec79b27e3dab41553a61fbd438d4b1f82626be7c9e3a6cc9447e220f8df0e973`. FreeBSD 15.0 ran it with Qt 6.9.3 and 15.1 ran the same bytes with Qt 6.11.2. The upgrade preserved an existing manuscript and its companion files byte for byte. When changing bookmark conversion, run the standalone `make tests/qt/test-bookmarks` target as well as the CMake tests. Its link list must include the format companion, the Pretty Text parser and the C manuscript parser.
+The current FreeBSD 15 amd64 development package revision is `4.0_2`. The application version remains `4.0`. Public download links continue to identify the published 3.3 release.
+
+The previous FreeBSD revision `4.0_1` had SHA-256 `ec79b27e3dab41553a61fbd438d4b1f82626be7c9e3a6cc9447e220f8df0e973`. FreeBSD 15.0 ran it with Qt 6.9.3 and 15.1 ran the same bytes with Qt 6.11.2. That upgrade preserved an existing manuscript and its companion files byte for byte. When changing bookmark conversion, run the standalone `make tests/qt/test-bookmarks` target as well as the CMake tests. Its link list must include the format companion, the Pretty Text parser and the C manuscript parser.
 
 | Decision | Consequence for implementation and verification |
 | --- | --- |
 | The manuscript must be readable in a word-wrapped plain text editor. | Keep each heading on its own single line with its exact prefix. Support any number of Main Titles at any position, all five numbered levels, nested emphasis, and whole-line rules. Use the same parser in the writing view, navigation, search and rich export. |
 | Writers may edit the literal source. | Show pretty text uses one monospaced font, native wrapping and literal selection, clipboard and search. A raw edit preserves tabs, spaces, punctuation and blank lines. A view change must preserve undo history. |
 | Blank paragraphs and visual title margins have different meanings. | Keep the four enabled flags and four point heights in General and in the named manuscript’s `.fmt`. Defaults are 10 pt before and 6 pt after for both kinds. Only physical blanks start enabled. Check the file-specific values even when an effect is off. |
+| A title is a real paragraph as soon as its style is chosen. | Save the complete prefix and separator even with zero words. The delimiter distinguishes an empty Title 1 from a literal lone em dash. A Regular Text → title change inserts one real paragraph on each enabled side in the same edit. Changing title levels or reverting to Regular Text preserves existing lines. Review [source recognition](src/qt/prettytext.h), [editor layout and caret](src/qt/manuscripteditor.cpp), [keyboard input](src/qt/editorinput.cpp), and the [format reference](docs/Pretty-Text-Format.txt). |
+| Spacing follows adjacency and each side’s enable flag, independently of content. | Determine the regular paragraph’s size from its neighboring titles. On a shared line try the lower title’s enabled before size, then the upper title’s enabled after size. Apply visual margins to titles only. End-of-title Enter enters the existing regular line when insertion after is on, or creates one if needed. Give editable paragraphs the same font size in formatted exports from either view, including the paragraph mark in DOCX and the paragraph style in ODT. Keep raw editing literal. Exercise [document interchange](tests/qt/test-interchange.cpp), [title spacing](tests/qt/test-titlespacing.cpp) and the [full title workflow](tests/qt/test-titleworkflow.cpp). |
+| Writers can reach formatting and term operations at their normal points of use. | Keep **Writing**, **Terms**, and **Title spacing** in order in [Settings](src/qt/preferences.cpp). Keep independent B and I checkboxes before Style in the [toolbar](src/qt/formattingtoolbar.cpp). A selected rule has the paragraph selection color for four pixels on each side. In either [term panel](src/qt/synonympanel.cpp), right-click must target the clicked entry with one gesture. Pair the direct-add character and recurring commands and Ctrl+Shift+C/R in [window actions](src/qt/windowcommands.cpp). |
+| Automatic operations need feedback while they run, even when they finish quickly. | Show the filename in the existing status footer for open, import and export. Report the tab number and total during session restoration and the scope on explicit list recalculation. Restore the prior status afterward. Review [main window](src/qt/mainwindow.cpp), [tabs](src/qt/manuscripttabs.cpp), [session restoration](src/qt/workspacestate.cpp), and [commands](src/qt/windowcommands.cpp). |
+| GitHub readers and Help readers should find the same material offline. | Preserve README heading anchors, including nested technical topics. Run the independent [documentation structure and release-download checks](tests/test-release-assets.py) and [Qt Help navigation checks](tests/qt/test-release31.cpp). |
 | Existing manuscripts must survive migration. | Inspect the exact filename and its companions before creating files. Convert recognized legacy headings and emphasis in memory. Remap bookmark positions. An ordinary save publishes a recoverable conversion and Save As preserves the original. Keep damaged current-format companions available for repair. |
 | Numbering and punctuation are editing aids. | Suggestions stay out of saved text until accepted. Recalculate affected items and inherited numbering, preserve explicit restarts and unrelated branches, and group edits with their undo action. Raw editing bypasses automation. |
 | Typing remains responsive while saving. | Begin the timer on the first unsaved edit and capture consistent revisions for the background worker. Defaults are 300 seconds and deletion copying off. Verify key-to-paint latency on a manuscript of at least 25,000 paragraphs. |
-| FreeBSD test packages need an upgrade path when the application version stays at 4.0. | Build this FreeBSD 15 amd64 revision natively with `python3 packaging/unix/build.py --freebsd-revision 1 /tmp/cw4package`. Install `crumbwriter-4.0_1-FreeBSD-15-amd64.pkg` with `pkg`, check `crumbwriter --version` and run the installed `crumbwriter --smoke-test` with a Qt display. Download links for published releases retain their original tag and filename. |
+| FreeBSD test packages need an upgrade path when the application version stays at 4.0. | Build this FreeBSD 15 amd64 revision natively with `python3 packaging/unix/build.py --freebsd-revision 2 /tmp/cw4package`. Install `crumbwriter-4.0_2-FreeBSD-15-amd64.pkg` with `pkg`, check the package revision using `pkg query %v crumbwriter`, check `crumbwriter --version` and run the installed `crumbwriter --smoke-test` with a Qt display. Download links for published releases retain their original tag and filename. |
 | The OpenBSD port in this development tree still points to the immutable 3.3 source archive. | Keep DISTNAME, SITES, distinfo, and PLIST together for that published file. When preparing a version 4 OpenBSD distribution, set the release version, regenerate distinfo from the release checkout, and update PLIST to install BETTER_AGENTS.md, Pretty-Text-Format.txt, and unicode-LICENSE.txt in place of the old manual. The development source can be built with CMake independently. |
 
 ### Reproducing the version 4 checks
 
 Run `make check` with a Qt display and the supported English dictionaries installed. The dedicated `tests/qt/test-prettytext` executable uses actual editor keystrokes, temporary manuscript and companion files, and offline format conversions. It exercises all six title styles, both emphasis nesting orders, stacked rules, automatic list restarts and inherited numbering, literal source saves, settings equality, bookmark relocation, interrupted conversion and DOCX, ODT and HTML round trips. Run from the repository root so the test can compare the embedded format reference to the distributed file.
+
+For title changes, exercise a fresh tab, existing prose, top and bottom of the file, all six heading styles, and long wrapped text. Cross all four before/after insertion choices with the margin switches. Read the actual saved UTF-8 bytes after editing, undo, redo, switching views, and reopening. Test one shared line with just the upper side enabled, just the lower side enabled, both enabled, and neither. Repeat with text in that line. Independently check term actions from both lists, with focus elsewhere, hidden panels, and synonyms. Check both formatting checkboxes together and apart, selected rules, and the offline Help links through the normal controls.
 
 The [source parser](src/qt/prettytext.cpp) reads one paragraph at a time and maps visible characters to offsets in the original Qt string. Formatted search, clipboard, and emphasis commands need those mappings. A rule still occupies a physical paragraph. The writing view can paint one stroke for it while the raw view selects any of its forty characters. Keep ordinary cursor movement, raw IME commits, and the two-step formatting shortcuts covered by editor tests.
 
@@ -107,25 +130,12 @@ All 3,600 keys arrived with their expected caret positions. The largest end-of-p
 | [tests/qt/test-prettyediting.cpp](tests/qt/test-prettyediting.cpp) | Exercises formatted and literal editing, including emphasis, punctuation, rules, and the caret at hidden characters. |
 | [tests/qt/test-smartlists.cpp](tests/qt/test-smartlists.cpp) | Exercises the editor’s body lists and numbered headings through edits that split, join, restart, or move items. |
 | [tests/qt/test-titlespacing.cpp](tests/qt/test-titlespacing.cpp) | Checks physical title blanks, visual margins, file settings, and safe changes between native manuscript formats. |
+| [tests/qt/test-titleworkflow.cpp](tests/qt/test-titleworkflow.cpp) | Drives formatting from the window and editor, including title creation, visible line and caret sizes, adjacent titles, and persistence across edits. |
 | [tests/qt/test-interchange.cpp](tests/qt/test-interchange.cpp) | Checks encoding detection, fixed-column reflow, structure recognition, and fidelity of imported and exported text. |
 | [tests/qt/test-writingcommands.cpp](tests/qt/test-writingcommands.cpp) | Exercises window actions, raw formatting controls, searching and replacing visible text, character and dictionary additions, and per-manuscript genre order. |
 | [packaging/release/changes/4.0.md](packaging/release/changes/4.0.md) | Version-specific notes and development package name. |
 
 ## Version 3.3 implementation guide
-
-### Software Project Working Rules
-
-Use a single agent throughout a project. Design for human developers and
-future AI maintainers. Give each component a recognizable purpose and make
-its behavior, dependencies and decisions explicit enough to change safely
-with limited surrounding context. Favor meaningful modularity, consistent
-conventions and traceability. Avoid unnecessary abstraction, fragmentation
-and duplication. Keep extensive, navigable project documentation current in
-the same change as the code. Explain the requirements, architecture,
-rationale, conventions and verification. After implementation and testing,
-review the work against the original specification. Correct substantive
-defects, omissions and inconsistencies. Finish after that review and the
-documentation update, without speculative or purely stylistic changes.
 
 ### Menus, writing tools and editing
 
@@ -1125,7 +1135,7 @@ Matching is case-insensitive and literal. A search for Fox finds the name
 as a word. F5 reloads changes made to the list file in another editor.
 Save As copies the lists alongside the new manuscript.
 
-In Settings → Names each list offers Automatic, On demand, or Off for
+In Settings → Terms each list offers Automatic, On demand, or Off for
 completion. The default minimum is three typed characters for an automatic
 suggestion. A unique match shows a faint ending. F5 accepts that ending
 as one undoable edit. If the ending would cover existing text or run off

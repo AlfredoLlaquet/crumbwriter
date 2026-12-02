@@ -118,7 +118,6 @@ bool ManuscriptEditor::replaceAt(QTextCursor &cursor, const QString &input, Inpu
         ManuscriptText::insert(cursor, input);
         return true;
     }
-    if (!input.isEmpty() && !input.contains(u'\n')) rememberSpacingLine(cursor);
     if (kind == Input::Typed && input.contains(u'\n'))
         trimPending(false);
     int first = cursor.selectionStart();
@@ -126,9 +125,19 @@ bool ManuscriptEditor::replaceAt(QTextCursor &cursor, const QString &input, Inpu
     const QChar right = document()->characterAt(end);
     const bool atEnd = end == document()->characterCount() - 1 || newline(right);
     const bool typedLine = kind == Input::Typed && !input.contains(u'\n') && !input.contains(u'\r');
-    QString text = typedLine ? input : normalizeInsertion(input, kind == Input::Typed || !atEnd);
+    QString text = typedLine ? input
+        : ManuscriptSpacing::normalizeInsertion(input, kind == Input::Typed || !atEnd, model_->isGeneric());
     if (typedLine && text.contains(u'\t'))
         text.replace(u'\t', u' ');
+    if (!text.isEmpty() && horizontal(text.front()) && model_->isGeneric()) {
+        const auto block = document()->findBlock(first);
+        const int prefix = PrettyText::prefixSize(PrettyText::heading(block.text()));
+        if (prefix && first == block.position() + prefix) {
+            int leading = 0;
+            while (leading < text.size() && horizontal(text[leading])) ++leading;
+            text.remove(0, leading);
+        }
+    }
     const bool leftSpace = first > 0 && horizontal(document()->characterAt(first - 1));
     const bool editingGap = kind == Input::Erase || typedLine;
     if (typedLine && !text.isEmpty()) {
@@ -321,6 +330,21 @@ void ManuscriptEditor::typeText(const QString &text, int replaceStart, int repla
 {
     if (isReadOnly())
         return;
+    const auto current = textCursor();
+    if (text == u"\n" && !replaceStart && !replaceLength && !rows_ && !current.hasSelection()
+        && !showManuscriptMarkup_ && model_->isGeneric() && PrettyText::heading(current.block().text())) {
+        const auto title = PrettyText::analyze(current.block().text(), true, literalGuillemets_);
+        if (title.visibleOffset(current.positionInBlock()) == title.words.size()) {
+            finishTyping();
+            clearProposal();
+            const auto next = current.block().next();
+            if (spacing_.enabled[TitleSpacing::BlankAfter] && next.isValid()
+                && !PrettyText::heading(next.text()) && !PrettyText::isRule(next.text())) {
+                setTextCursor(QTextCursor(next));
+                return;
+            }
+        }
+    }
     QScopedValueRollback<bool> guard(editing_, true);
     clearAlignment();
     auto c = textCursor();
@@ -387,17 +411,14 @@ void ManuscriptEditor::typeText(const QString &text, int replaceStart, int repla
     const bool hasProposal = proposalBlock_.isValid() && proposalBlock_ == c.block();
     const bool newTitle = !PrettyText::heading(c.block().text());
     auto members = hasProposal && !priorList_.lines.isEmpty() ? priorList_ :
-        GenericList::beforeEdit(c, text, smartLists_ && model_->isGeneric() && !showManuscriptMarkup_, hasProposal ? pendingHeading_ : 0);
+        GenericList::beforeEdit(c, text, smartLists_ && model_->isGeneric() && !showManuscriptMarkup_);
     if (hasProposal && text == u"\n") {
         declinedListParagraph_ = c.block();
         clearProposal();
     } else {
-        const int style = hasProposal ? pendingHeading_ : 0;
         if (hasProposal) {
             const QString suggestion = proposal_;
             clearProposal();
-            if (style)
-                ManuscriptText::insert(c, PrettyText::prefix(style));
             if (!suggestion.isEmpty() && !GenericList::suppliedPrefix(text, suggestion))
                 GenericList::insertPrefix(c, suggestion);
         }
@@ -441,7 +462,7 @@ void ManuscriptEditor::insertSelection(const QString &text, Input kind)
         if (cr >= 0 && (firstBreak < 0 || cr < firstBreak)) firstBreak = cr;
         if (QStringView(text).left(firstBreak < 0 ? text.size() : firstBreak).trimmed().isEmpty()) {
             if (firstBreak < 0) return;
-            clearProposal(); // A blank first pasted paragraph has no title or list item to accept.
+            clearProposal(); // A blank first pasted paragraph does not accept a number.
         }
     }
     if (kind == Input::Paste && proposalInsertedBlock_ && c.block() == proposalBlock_)
@@ -456,29 +477,15 @@ void ManuscriptEditor::insertSelection(const QString &text, Input kind)
     }
     const bool activeProposal = proposalBlock_.isValid() && c.block() == proposalBlock_;
     const auto members = activeProposal && !priorList_.lines.isEmpty() ? priorList_ :
-        GenericList::beforeEdit(c, text, smartLists_ && model_->isGeneric() && !showManuscriptMarkup_,
-                                activeProposal ? pendingHeading_ : 0);
-    const bool newTitle = !PrettyText::heading(c.block().text());
-    const int firstLine = c.blockNumber();
+        GenericList::beforeEdit(c, text, smartLists_ && model_->isGeneric() && !showManuscriptMarkup_);
     const QString removed = removedSelection(c);
     if (!showManuscriptMarkup_ && proposalBlock_.isValid() && c.block() == proposalBlock_ && kind == Input::Paste) {
-        const int style = pendingHeading_;
         const auto prefix = proposal_;
         clearProposal();
-        if (style)
-            c.insertText(PrettyText::prefix(style));
         if (!prefix.isEmpty() && !GenericList::suppliedPrefix(text, prefix))
             GenericList::insertPrefix(c, prefix);
     }
     replaceAt(c, text, kind);
-    if (activeProposal && kind == Input::Paste && newTitle && !showManuscriptMarkup_) {
-        auto created = document()->findBlockByNumber(firstLine);
-        if (PrettyText::heading(created.text())) {
-            c.setKeepPositionOnInsert(true);
-            surroundNewTitle(created);
-            c.setKeepPositionOnInsert(false);
-        }
-    }
     GenericList::recalculate(document(), members, numberHeadings_);
     c.endEditBlock();
     setTextCursor(c);
@@ -577,11 +584,7 @@ void ManuscriptEditor::removeByKey(bool backward, bool byWord)
 {
     auto c = textCursor();
     if (backward && !byWord && proposalBlock_.isValid() && c.block() == proposalBlock_) {
-        if (pendingHeading_ && !proposal_.isEmpty()) {
-            proposal_.clear();
-            viewport()->update();
-        } else
-            clearProposal();
+        clearProposal();
         declinedListParagraph_ = c.block();
         return;
     }
@@ -834,8 +837,9 @@ bool ManuscriptEditor::moveVisibleCharacter(QTextCursor& c, bool backward, bool 
     if (backward ? pos == 0 : pos == parsed.words.size()) {
         if (neighbor.isValid()) {
             const auto next = PrettyText::analyze(neighbor.text(), model().isGeneric(), literalGuillemets_);
-            const int column = backward ? (next.source.isEmpty() ? 0 : next.source.last() + 1)
-                                        : next.source.value(0, 0);
+            const int prefix = PrettyText::prefixSize(next.headingStyle);
+            const int column = backward ? (next.source.isEmpty() ? prefix : next.source.last() + 1)
+                                        : next.source.value(0, prefix);
             c.setPosition(neighbor.position() + column, mode);
         }
         return true;
@@ -879,11 +883,7 @@ void ManuscriptEditor::keyPressEvent(QKeyEvent *e)
         return;
     }
     if (key == Qt::Key_Escape && proposalBlock_.isValid()) {
-        if (pendingHeading_ && !proposal_.isEmpty()) {
-            proposal_.clear();
-            viewport()->update();
-        } else
-            clearProposal();
+        clearProposal();
         declinedListParagraph_ = textCursor().block();
         return;
     }
@@ -1077,15 +1077,8 @@ void ManuscriptEditor::setSmartLists(bool body, bool headings)
         rememberListContext();
     smartLists_ = body;
     numberHeadings_ = headings;
-    if (!body || (pendingHeading_ && !headings)) {
-        if (pendingHeading_) {
-            proposal_.clear();
-            priorList_ = {};
-            viewport()->update();
-        } else {
-            clearProposal();
-        }
-    }
+    if (!body || (!headings && proposalBlock_.isValid() && PrettyText::heading(proposalBlock_.text())))
+        clearProposal();
 }
 
 void ManuscriptEditor::recalculateLists(bool wholeDocument)

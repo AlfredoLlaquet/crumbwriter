@@ -20,17 +20,19 @@ inline QString prefix(int style)
 }
 inline int heading(QStringView line)
 {
-    if (line.size() < 3 || line[1] != u' ')
+    if (line.size() < 2 || line[1] != u' ')
         return 0;
     if (line[0] == u'━' || line[0] == u'—')
-        return line[2].isSpace() ? 0 : line[0] == u'━' ? -1 : 1;
+        return line.size() > 2 && line[2].isSpace() ? 0 : line[0] == u'━' ? -1 : 1;
     if (line.front() != u'–')
         return 0;
     int n = 0;
     while (n * 2 + 1 < line.size() && line[n * 2] == u'–' && line[n * 2 + 1] == u' ')
         ++n;
-    if (n < 2 || n > 5 || n * 2 >= line.size() || line[n * 2].isSpace()
-        || (line[n * 2] == u'–' && n * 2 + 1 == line.size()))
+    if (n < 2 || n > 5)
+        return 0;
+    if (n * 2 < line.size() && (line[n * 2].isSpace()
+        || (line[n * 2] == u'–' && n * 2 + 1 == line.size())))
         return 0;
     return n;
 }

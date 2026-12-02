@@ -4,6 +4,7 @@
 #include <QHash>
 #include <QJsonObject>
 #include <QSet>
+#include <QScopeGuard>
 #include <QPointer>
 #include <QWidget>
 #include <functional>
@@ -72,7 +73,8 @@ private:
     void importDocument();
     void exportDocument();
     void showFormatReference();
-    void addSelectedCharacter();
+    QString selectedTerm() const;
+    void addSelectedTerm(bool recurring);
     void showPreferences();
     void showHelp(bool licenses = false);
     void updateModeControls();
@@ -90,6 +92,7 @@ private:
     void stepTab(int direction);
     void sessionChanged(ManuscriptSession *session);
     void updateFooter();
+    QScopeGuard<std::function<void()>> showActivity(const QString &message);
     void restoreEditorFocus(QWidget *finishedDialog = nullptr);
     void requestClose(const QList<ManuscriptSession *> &sessions, bool wholeWindow);
     void showCloseDialog();
@@ -114,6 +117,7 @@ private:
     QWidget *leftPane_, *rightPane_;
     QVBoxLayout *searchLayout_, *leftLayout_, *rightLayout_;
     QLabel *status_ = nullptr;
+    QString activityMessage_;
     QToolButton *website_ = nullptr;
     QGridLayout *footer_ = nullptr;
     QLabel *mode_ = nullptr;
@@ -124,9 +128,10 @@ private:
     QFontComboBox *fontFamily_ = nullptr;
     QAction *writingFontControls_ = nullptr;
     QSpinBox *fontSize_ = nullptr;
-    QCheckBox *boldCheck_ = nullptr, *ruleCheck_ = nullptr;
+    QCheckBox *boldCheck_ = nullptr, *italicCheck_ = nullptr, *ruleCheck_ = nullptr;
     QAction *boldAction_ = nullptr, *italicAction_ = nullptr, *insertRule_ = nullptr, *deleteRule_ = nullptr;
-    QAction *addCharacter_ = nullptr, *shuffleAction_ = nullptr, *continueAction_ = nullptr;
+    QAction *addCharacter_ = nullptr, *addRecurring_ = nullptr;
+    QAction *shuffleAction_ = nullptr, *continueAction_ = nullptr;
     QAction *recalculateBranch_ = nullptr, *recalculateDocument_ = nullptr;
     QComboBox *lineStyle_ = nullptr;
     QList<QAction *> styleActions_;

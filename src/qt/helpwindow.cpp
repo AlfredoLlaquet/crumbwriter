@@ -56,14 +56,18 @@ void addLicenses(QListWidget *list)
 void addHelp(QListWidget *list)
 {
     const auto readme = contents(":/help/README.md");
+    const QRegularExpression heading("^#{1,6} (.+)$");
     bool fenced = false;
     QString title, body;
     for (const auto &line : readme.split(u'\n')) {
         if (line.startsWith("~~~") || line.startsWith("\x60\x60\x60")) fenced = !fenced;
-        if (!fenced && (line.startsWith("# ") || line.startsWith("## ") || line.startsWith("### "))) {
-            if (!title.isEmpty()) addTopic(list, title, body, true);
-            title = line.mid(line.indexOf(u' ') + 1);
-            body.clear();
+        if (!fenced) {
+            const auto match = heading.match(line);
+            if (match.hasMatch()) {
+                if (!title.isEmpty()) addTopic(list, title, body, true);
+                title = match.captured(1);
+                body.clear();
+            }
         }
         body += line + u'\n';
     }

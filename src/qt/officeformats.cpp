@@ -420,9 +420,15 @@ bool writeDocx(QIODevice *target, const QTextDocument &document, QString *error)
     xml.writeStartElement("w:body");
     for (auto block = document.begin(); block.isValid(); block = block.next()) {
         xml.writeStartElement("w:p");
-        const int level = block.blockFormat().headingLevel();
-        if (block.blockFormat().hasProperty(QTextFormat::BlockTrailingHorizontalRulerWidth)) {
-            xml.writeStartElement("w:pPr");
+        const auto paragraph = block.blockFormat();
+        const int level = paragraph.headingLevel();
+        const auto paragraphFont = block.charFormat().font().resolve(document.defaultFont());
+        xml.writeStartElement("w:pPr");
+        if (level) {
+            property(xml, "pStyle", paragraph.boolProperty(MainTitleProperty)
+                ? QStringLiteral("Title") : "Heading" + QString::number(level));
+        }
+        if (paragraph.hasProperty(QTextFormat::BlockTrailingHorizontalRulerWidth)) {
             xml.writeStartElement("w:pBdr");
             // Word joins equal paragraph borders. "between" keeps stacked
             // Pretty Text rules visible as separate lines.
@@ -433,23 +439,21 @@ bool writeDocx(QIODevice *target, const QTextDocument &document, QString *error)
                 xml.writeAttribute("w:color", "auto");
             }
             xml.writeEndElement();
-            xml.writeEndElement();
-        } else if (block.blockFormat().lineHeightType() == QTextBlockFormat::FixedHeight) {
-            xml.writeStartElement("w:pPr");
-            xml.writeEmptyElement("w:spacing");
-            xml.writeAttribute("w:line", QString::number(qRound(block.blockFormat().lineHeight()*15)));
-            xml.writeAttribute("w:lineRule", "exact");
-            xml.writeEndElement();
-        } else if (level) {
-            xml.writeStartElement("w:pPr");
-            property(xml, "pStyle",
-                block.blockFormat().boolProperty(MainTitleProperty) ? QStringLiteral("Title")
-                                                                    : "Heading" + QString::number(level));
-            xml.writeEmptyElement("w:spacing");
-            xml.writeAttribute("w:after", QString::number(qRound(block.blockFormat().bottomMargin() * 15)));
-            xml.writeAttribute("w:before", QString::number(qRound(block.blockFormat().topMargin() * 15)));
-            xml.writeEndElement();
         }
+        if (level || paragraph.lineHeightType() == QTextBlockFormat::FixedHeight) {
+            xml.writeEmptyElement("w:spacing");
+            xml.writeAttribute("w:after", QString::number(qRound(paragraph.bottomMargin() * 15)));
+            xml.writeAttribute("w:before", QString::number(qRound(paragraph.topMargin() * 15)));
+            if (paragraph.lineHeightType() == QTextBlockFormat::FixedHeight) {
+                xml.writeAttribute("w:line", QString::number(qRound(paragraph.lineHeight() * 15)));
+                xml.writeAttribute("w:lineRule", "exact");
+            }
+        }
+        // The paragraph mark sets the size of an empty line and of text typed into it.
+        xml.writeStartElement("w:rPr");
+        property(xml, "sz", QString::number(qRound(paragraphFont.pointSizeF() * 2)));
+        xml.writeEndElement();
+        xml.writeEndElement();
         for (auto it = block.begin(); !it.atEnd(); ++it) {
             const auto run = it.fragment();
             if (!run.isValid()) continue;
@@ -549,25 +553,35 @@ bool writeOdt(QIODevice *output, const QTextDocument &doc, QString *error)
     xml.writeAttribute("svg:font-family", doc.defaultFont().family());
     xml.writeEndElement();
     xml.writeStartElement("office:automatic-styles");
-    QMap<int,QString> paragraphStyles;
-    for (auto block=doc.begin(); block.isValid(); block=block.next()) {
-        const auto f=block.blockFormat();
-        const int index=block.blockFormatIndex();
-        const bool rule=f.hasProperty(QTextFormat::BlockTrailingHorizontalRulerWidth);
-        const bool fixed=f.lineHeightType()==QTextBlockFormat::FixedHeight;
-        if (paragraphStyles.contains(index) || (!f.headingLevel() && !rule && !fixed)) continue;
-        const auto name=rule ? QStringLiteral("CrumbRule") : f.boolProperty(MainTitleProperty) ? QStringLiteral("CrumbMainTitle") : QString("CrumbParagraph%1").arg(index);
-        paragraphStyles.insert(index,name);
-        xml.writeStartElement("style:style"); xml.writeAttribute("style:name",name); xml.writeAttribute("style:family","paragraph");
+    auto paragraphKey = [](const QTextBlock &block) {
+        return qMakePair(block.blockFormatIndex(), block.charFormatIndex());
+    };
+    QMap<QPair<int, int>, QString> paragraphStyles;
+    for (auto block = doc.begin(); block.isValid(); block = block.next()) {
+        const auto key = paragraphKey(block);
+        if (paragraphStyles.contains(key)) continue;
+        const auto format = block.blockFormat();
+        const bool rule = format.hasProperty(QTextFormat::BlockTrailingHorizontalRulerWidth);
+        const auto name = rule ? QStringLiteral("CrumbRule") : format.boolProperty(MainTitleProperty)
+            ? QStringLiteral("CrumbMainTitle") : QString("CrumbParagraph%1").arg(paragraphStyles.size() + 1);
+        paragraphStyles.insert(key, name);
+        xml.writeStartElement("style:style");
+        xml.writeAttribute("style:name", name);
+        xml.writeAttribute("style:family", "paragraph");
         xml.writeEmptyElement("style:paragraph-properties");
-        xml.writeAttribute("fo:margin-top",QString::number(f.topMargin()*0.75)+"pt");
-        xml.writeAttribute("fo:margin-bottom",QString::number(f.bottomMargin()*0.75)+"pt");
+        xml.writeAttribute("fo:margin-top", QString::number(format.topMargin() * 0.75) + "pt");
+        xml.writeAttribute("fo:margin-bottom", QString::number(format.bottomMargin() * 0.75) + "pt");
         if (rule) {
             xml.writeAttribute("fo:border-bottom", "0.75pt solid #000000");
             xml.writeAttribute("style:join-border", "false");
         }
-        if (fixed) xml.writeAttribute("fo:line-height",QString::number(f.lineHeight()*0.75)+"pt");
-        if (f.headingLevel()) {xml.writeEmptyElement("style:text-properties");xml.writeAttribute("fo:font-weight","bold");}
+        if (format.lineHeightType() == QTextBlockFormat::FixedHeight)
+            xml.writeAttribute("fo:line-height", QString::number(format.lineHeight() * 0.75) + "pt");
+        const auto font = block.charFormat().font().resolve(doc.defaultFont());
+        xml.writeEmptyElement("style:text-properties");
+        xml.writeAttribute("style:font-name", "WritingFont");
+        xml.writeAttribute("fo:font-size", QString::number(font.pointSizeF()) + "pt");
+        if (format.headingLevel()) xml.writeAttribute("fo:font-weight", "bold");
         xml.writeEndElement();
     }
     for (auto mask : {PrettyText::Bold, PrettyText::Italic}) {
@@ -605,8 +619,7 @@ bool writeOdt(QIODevice *output, const QTextDocument &doc, QString *error)
     for (auto block = doc.begin(); block.isValid(); block = block.next()) {
         const int level = block.blockFormat().headingLevel();
         xml.writeStartElement(level ? "text:h" : "text:p");
-        if (paragraphStyles.contains(block.blockFormatIndex()))
-            xml.writeAttribute("text:style-name",paragraphStyles.value(block.blockFormatIndex()));
+        xml.writeAttribute("text:style-name", paragraphStyles.value(paragraphKey(block)));
         if (level) xml.writeAttribute("text:outline-level", QString::number(level));
         for (auto it = block.begin(); !it.atEnd(); ++it) {
             const auto run = it.fragment();

@@ -13,7 +13,7 @@ class SynonymResults;
 class SynonymPanel final : public QWidget {
 public:
     explicit SynonymPanel(QTextDocument *document, QWidget *parent = nullptr);
-    QString addCharacter(const QString& name);
+    QString addTerm(const QString &name, bool recurring);
     void focusCharacters();
     void focusRecurring();
     bool openManuscript(const QString &path, QString *error = nullptr);

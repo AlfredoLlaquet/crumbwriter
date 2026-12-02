@@ -13,6 +13,15 @@
 #include <QtWidgets/QScrollBar>
 #include <climits>
 
+namespace {
+int ruleStrokeY(const QTextBlock& block, qreal top)
+{
+    const qreal height = qMax(qreal(2 * ManuscriptEditor::ruleSelectionPadding + 1),
+                              block.layout()->lineAt(0).height());
+    return qRound(top + (height - 1) / 2);
+}
+}
+
 void ManuscriptEditor::setPaperPalette(const QPalette &palette)
 {
     paper_ = palette;
@@ -63,7 +72,11 @@ void ManuscriptEditor::paintCrumbBackground(QPainter &p)
         const QRectF bounds = blockBoundingRect(block);
         if (block.blockNumber() == activeLine_) {
             auto *layout = block.layout();
-            if (layout->lineCount()) {
+            if (model_->paragraphRole(activeLine_) == ParagraphRole::HorizontalRule) {
+                const int stroke = ruleStrokeY(block, y);
+                p.fillRect(QRect(0, stroke - ruleSelectionPadding, viewport()->width(),
+                                 2 * ruleSelectionPadding + 1), EditorColors::currentPaper(palette()));
+            } else if (layout->lineCount()) {
                 const auto first = layout->lineAt(0).rect();
                 const auto last = layout->lineAt(layout->lineCount()-1).rect();
                 p.fillRect(QRectF(0, y + first.top(), viewport()->width(), last.bottom() - first.top()),
@@ -96,11 +109,11 @@ void ManuscriptEditor::paintEvent(QPaintEvent *event)
                 if (bounds.top() > event->rect().bottom()) break;
                 if (bounds.bottom() < event->rect().top())
                     continue;
-                if (PrettyText::isRule(block.text())) {
+                if (model_->paragraphRole(block.blockNumber()) == ParagraphRole::HorizontalRule) {
                     const int margin = qRound(document()->documentMargin());
-                    painter.setPen(palette().text().color());
-                    painter.drawLine(margin, qRound(bounds.center().y()), viewport()->width() - margin,
-                        qRound(bounds.center().y()));
+                    const int stroke = ruleStrokeY(block, bounds.top());
+                    painter.fillRect(QRect(margin, stroke, viewport()->width() - 2 * margin + 1, 1),
+                                     palette().text());
                 }
                 if (block == proposalBlock_ && !proposal_.isEmpty()) {
                     const auto box = cursorRect(QTextCursor(block));

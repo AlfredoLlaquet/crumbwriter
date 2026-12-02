@@ -2,10 +2,41 @@
 #include "commandicons.h"
 
 #include <QAbstractItemView>
+#include <QApplication>
+#include <QContextMenuEvent>
 #include <QKeyEvent>
+#include <QMenu>
+#include <QMouseEvent>
 #include <QTreeView>
 
 namespace {
+constexpr char sidebarEntryMenu[] = "crumbwriterSidebarEntryMenu";
+
+bool handleMenuClick(QMenu *menu, QMouseEvent *mouse, QWidget *sourceViewport)
+{
+    if (mouse->button() != Qt::RightButton) return false;
+    // X11 may open the menu from a context request, then send the same right double-click to the popup.
+    const bool visible = menu->isVisible();
+    if (visible && menu->rect().contains(mouse->position().toPoint())) return mouse->type() == QEvent::MouseButtonDblClick;
+    const QPoint global = mouse->globalPosition().toPoint();
+    auto *viewport = QApplication::widgetAt(global);
+    auto *view = viewport ? qobject_cast<QAbstractItemView *>(viewport->parentWidget()) : nullptr;
+    if (!view || viewport != view->viewport() || view->contextMenuPolicy() != Qt::CustomContextMenu) return false;
+    // X11 may deliver a new click to a dismissed popup. Recover only over a sidebar in the same manuscript.
+    if (!visible && (QApplication::activePopupWidget() || view->window() != sourceViewport->window()
+                     || !view->property(sidebarEntryMenu).toBool())) return false;
+    const QPoint point = viewport->mapFromGlobal(global);
+    if (!view->indexAt(point).isValid()) return false;
+    // A popup normally dismisses itself on an outside press and absorbs the whole click.
+    // Keep its grab through release. A hidden popup may receive just the press or double-click.
+    if (!visible || mouse->type() == QEvent::MouseButtonRelease) {
+        if (visible) menu->close();
+        QContextMenuEvent request(QContextMenuEvent::Other, point, global);
+        QApplication::sendEvent(viewport, &request);
+    }
+    return true;
+}
+
 QModelIndex lastDescendant(QModelIndex index)
 {
     while (index.isValid()) {
@@ -41,6 +72,10 @@ PanelSearch::PanelSearch(QAbstractItemView *view, QWidget *parent, int role)
 {
     CommandIcons::addSearchClearButton(this);
     view_->installEventFilter(this);
+    view_->viewport()->installEventFilter(this);
+    view_->setContextMenuPolicy(Qt::CustomContextMenu);
+    view_->setProperty(sidebarEntryMenu, true);
+    connect(view_, &QWidget::customContextMenuRequested, this, &PanelSearch::openEntryMenu);
     connect(this, &QLineEdit::textChanged, this, [this](const QString &query) {
         if (query.isEmpty()) refresh();
         else seek(1, false);
@@ -130,8 +165,54 @@ void PanelSearch::keyPressEvent(QKeyEvent *key)
     else QLineEdit::keyPressEvent(key);
 }
 
+void PanelSearch::openEntryMenu(const QPoint &position)
+{
+    // A native context request can reach the previously hovered view. indexAt also resolves offscreen rows.
+    if (!view_->viewport()->rect().contains(position)) return;
+    const auto index = view_->indexAt(position);
+    if (!showEntryMenu || !index.isValid() || !(index.flags() & Qt::ItemIsEnabled)) return;
+    view_->setCurrentIndex(index);
+    showEntryMenu(view_->viewport()->mapToGlobal(position));
+}
+
 bool PanelSearch::eventFilter(QObject *object, QEvent *event)
 {
+    if (event->type() == QEvent::MouseButtonPress || event->type() == QEvent::MouseButtonRelease
+        || event->type() == QEvent::MouseButtonDblClick) {
+        if (auto *menu = qobject_cast<QMenu *>(object)) return handleMenuClick(menu, static_cast<QMouseEvent *>(event), view_->viewport());
+    }
+    if (object == view_->viewport()) {
+        switch (event->type()) {
+        case QEvent::MouseButtonPress:
+        case QEvent::MouseButtonDblClick:
+            rightButtonDown_ = static_cast<QMouseEvent *>(event)->button() == Qt::RightButton;
+            if (rightButtonDown_) return true;
+            break;
+        case QEvent::MouseButtonRelease: {
+            const auto *mouse = static_cast<QMouseEvent *>(event);
+            if (mouse->button() != Qt::RightButton) break;
+            rightButtonDown_ = false;
+            openEntryMenu(mouse->position().toPoint());
+            return true;
+        }
+        default: break;
+        }
+    }
+    if ((object == view_ || object == view_->viewport()) && event->type() == QEvent::ContextMenu) {
+        const auto *request = static_cast<QContextMenuEvent *>(event);
+        // Desktop backends may deliver this before or after a physical right-button release.
+        if (request->reason() == QContextMenuEvent::Mouse && (rightButtonDown_ || QApplication::activePopupWidget()))
+            return true;
+        if (request->reason() == QContextMenuEvent::Keyboard) {
+            const auto index = view_->currentIndex();
+            if (index.isValid()) {
+                view_->scrollTo(index);
+                const auto visible = view_->visualRect(index).intersected(view_->viewport()->rect());
+                if (!visible.isEmpty()) openEntryMenu(visible.center());
+            }
+            return true;
+        }
+    }
     if (object == view_ && event->type() == QEvent::KeyPress &&
         handleKey(static_cast<QKeyEvent *>(event), false)) return true;
     return PromptLineEdit::eventFilter(object, event);

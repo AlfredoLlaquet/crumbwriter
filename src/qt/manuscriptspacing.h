@@ -1,20 +1,31 @@
 #ifndef CRUMBWRITER_MANUSCRIPTSPACING_H
 #define CRUMBWRITER_MANUSCRIPTSPACING_H
 
+#include "prettytext.h"
 #include <QString>
 #include <QStringView>
 
 namespace ManuscriptSpacing {
 inline bool horizontal(QChar ch) { return ch == u' ' || ch == u'\t'; }
 
-inline QString normalizeInsertion(QString text, bool keepFinalSpace)
+inline QString normalizeInsertion(QString text, bool keepFinalSpace, bool preserveEmptyTitles = false)
 {
     // Compact in place. Newlines delimit paragraphs; NBSP and other Unicode
     // spacing characters are ordinary manuscript data.
     const qsizetype length = text.size();
     auto *data = text.data();
-    qsizetype written = 0;
+    qsizetype written = 0, lineStart = 0;
     bool space = false;
+    auto separator = [&](bool keep) {
+        if (!space) return;
+        data[written] = u' ';
+        if (!keep && preserveEmptyTitles && written - lineStart < PrettyText::prefixSize(5)) {
+            const QStringView line(data + lineStart, written + 1 - lineStart);
+            keep = PrettyText::prefixSize(PrettyText::heading(line)) == line.size();
+        }
+        if (keep) ++written;
+        space = false;
+    };
     for (qsizetype read = 0; read < length; ++read) {
         QChar ch = data[read];
         if (horizontal(ch)) {
@@ -26,13 +37,11 @@ inline QString normalizeInsertion(QString text, bool keepFinalSpace)
                 ++read;
             ch = u'\n';
         }
-        if (space && ch != u'\n')
-            data[written++] = u' ';
-        space = false;
+        separator(ch != u'\n');
         data[written++] = ch;
+        if (ch == u'\n') lineStart = written;
     }
-    if (space && keepFinalSpace)
-        data[written++] = u' ';
+    separator(keepFinalSpace);
     text.resize(written);
     return text;
 }

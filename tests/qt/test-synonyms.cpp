@@ -4,20 +4,26 @@
 
 #include <QApplication>
 #include <QCheckBox>
+#include <QContextMenuEvent>
 #include <QDialog>
 #include <QFile>
 #include <QHBoxLayout>
 #include <QKeyEvent>
 #include <QLineEdit>
 #include <QListView>
+#include <QListWidget>
 #include <QMenu>
+#include <QMouseEvent>
 #include <QMessageBox>
 #include <QPlainTextEdit>
 #include <QPushButton>
+#include <QScrollBar>
 #include <QTableView>
 #include <QTextBlock>
 #include <QTemporaryDir>
 #include <QThread>
+#include <QToolButton>
+#include <QWindow>
 #include <QElapsedTimer>
 #include <cstdio>
 
@@ -56,6 +62,15 @@ bool waitFor(const std::function<bool()> &ready)
     return ready();
 }
 
+void activateWindowAndWait(QWidget &window)
+{
+    window.activateWindow();
+    check(waitFor([&] {
+        auto *handle = window.windowHandle();
+        return handle && handle->isExposed() && QGuiApplication::focusWindow() == handle && window.isActiveWindow();
+    }), "the test window is exposed and owns native keyboard focus");
+}
+
 void key(QWidget *target, Qt::Key key, Qt::KeyboardModifiers mods = Qt::NoModifier, const QString &text = {})
 {
     QKeyEvent press(QEvent::KeyPress, key, mods, text);
@@ -63,6 +78,294 @@ void key(QWidget *target, Qt::Key key, Qt::KeyboardModifiers mods = Qt::NoModifi
     QKeyEvent release(QEvent::KeyRelease, key, mods, text);
     QApplication::sendEvent(target, &release);
     settle();
+}
+
+void mouse(QWidget *target, QEvent::Type type, Qt::MouseButton button, const QPoint &point)
+{
+    const auto buttons = type == QEvent::MouseButtonRelease ? Qt::NoButton : button;
+    auto *window = target->window()->windowHandle();
+    const auto global = target->mapToGlobal(point);
+    QMouseEvent event(type, window->mapFromGlobal(global), global, button, buttons, {});
+    QApplication::sendEvent(window, &event);
+}
+
+void nativeContext(QWidget *target, QContextMenuEvent::Reason reason, const QPoint &point)
+{
+    QContextMenuEvent event(reason, point, target->mapToGlobal(point));
+    QApplication::sendEvent(target, &event);
+}
+
+QModelIndex uncoveredEntry(QListView *list, QMenu *menu, const QModelIndex &skip = {})
+{
+    auto *viewport = list->viewport();
+    for (int row = 0; row < list->model()->rowCount(); ++row) {
+        const auto candidate = list->model()->index(row, 0);
+        const auto center = list->visualRect(candidate).center();
+        if (candidate != skip && viewport->rect().contains(center)
+            && !menu->frameGeometry().contains(viewport->mapToGlobal(center))) return candidate;
+    }
+    return {};
+}
+
+void queuedSidebarClicks(QListView *list, QMenu *menu, QListView *peer, QMenu *peerMenu, QPlainTextEdit &editor)
+{
+    const auto current = list->currentIndex();
+    const auto global = list->viewport()->mapToGlobal(list->visualRect(current).center());
+    check(!menu->isVisible() && QApplication::widgetAt(global) == list->viewport(),
+          "after Escape the visible row lies underneath the dismissed menu");
+    int openings = 0;
+    QObject scope;
+    QObject::connect(menu, &QMenu::aboutToShow, &scope, [&] { ++openings; });
+    auto queuedMouse = [&](QEvent::Type type, const QPoint &at) {
+        const auto buttons = type == QEvent::MouseButtonRelease ? Qt::NoButton : Qt::RightButton;
+        QMouseEvent event(type, menu->mapFromGlobal(at), at, Qt::RightButton, buttons, {});
+        QApplication::sendEvent(menu, &event);
+    };
+    // X11 may already have queued the second gesture for the old popup's native window.
+    mouse(menu, QEvent::MouseButtonDblClick, Qt::RightButton, menu->mapFromGlobal(global));
+    check(QApplication::activePopupWidget() == menu && list->currentIndex() == current && openings == 1,
+          "a double-click queued for the hidden popup window reopens the row even without a release");
+    queuedMouse(QEvent::MouseButtonRelease, global);
+    check(QApplication::activePopupWidget() == menu && openings == 1, "the release leaves the reopened menu in place");
+    key(menu, Qt::Key_Escape);
+    queuedMouse(QEvent::MouseButtonRelease, global);
+    check(QApplication::activePopupWidget() == menu && openings == 2,
+          "a release delivered directly to the dismissed menu can also open the row beneath it");
+    key(menu, Qt::Key_Escape);
+
+    const auto peerPoint = peer->viewport()->rect().center();
+    const auto row = peer->indexAt(peerPoint);
+    const auto peerGlobal = peer->viewport()->mapToGlobal(peerPoint);
+    check(row.isValid() && QApplication::widgetAt(peerGlobal) == peer->viewport(), "the other sidebar has an exposed row");
+    mouse(menu, QEvent::MouseButtonDblClick, Qt::RightButton, menu->mapFromGlobal(peerGlobal));
+    queuedMouse(QEvent::MouseButtonRelease, peerGlobal);
+    check(QApplication::activePopupWidget() == peerMenu && peer->currentIndex() == row && openings == 2,
+          "a queued click on the other sidebar opens that row's own menu");
+    key(peerMenu, Qt::Key_Escape);
+
+    const auto editorGlobal = editor.viewport()->mapToGlobal(editor.viewport()->rect().center());
+    queuedMouse(QEvent::MouseButtonRelease, editorGlobal);
+    check(!QApplication::activePopupWidget() && openings == 2, "a dismissed menu cannot intercept clicks on the editor");
+    QMenu unrelated(&editor);
+    unrelated.addAction("Unrelated action");
+    unrelated.popup(editorGlobal);
+    queuedMouse(QEvent::MouseButtonDblClick, global);
+    queuedMouse(QEvent::MouseButtonRelease, global);
+    check(QApplication::activePopupWidget() == &unrelated && openings == 2,
+          "the dismissed menu cannot replace another active popup");
+    key(&unrelated, Qt::Key_Escape);
+
+    QListWidget otherList(editor.viewport());
+    otherList.setContextMenuPolicy(Qt::CustomContextMenu);
+    otherList.addItem("Other row");
+    otherList.show();
+    const auto otherGlobal = otherList.viewport()->mapToGlobal(otherList.visualItemRect(otherList.item(0)).center());
+    int outsideRequests = 0;
+    QObject::connect(&otherList, &QWidget::customContextMenuRequested, &scope, [&] { ++outsideRequests; });
+    check(QApplication::widgetAt(otherGlobal) == otherList.viewport(), "the unrelated list has an exposed row");
+    queuedMouse(QEvent::MouseButtonRelease, otherGlobal);
+    check(!QApplication::activePopupWidget() && !outsideRequests, "a queued click cannot redirect into an unrelated list");
+}
+
+void sidebarMenus(const QString &dir)
+{
+    QWidget window;
+    QHBoxLayout layout(&window);
+    QPlainTextEdit editor;
+    SynonymPanel panel(editor.document());
+    QLineEdit otherWindow;
+    layout.addWidget(&panel);
+    layout.addWidget(&editor);
+    window.resize(520, 430);
+    QByteArray names;
+    for (int i = 0; i < 36; ++i)
+        names += "Name " + QByteArray::number(i).rightJustified(2, '0') + '\n';
+    names += "Zeta, Zed\n";
+    const auto path = dir + "/menus.txt";
+    write(path + ".characters", names);
+    write(path + ".recurring", names);
+    check(panel.openManuscript(path), "open scrollable term lists");
+    QStringList insertions;
+    panel.insertSynonym = [&](const QString &name) { insertions.append(name); };
+    int restores = 0;
+    panel.returnToEditor = [&] { ++restores; window.activateWindow(); editor.setFocus(); };
+    window.show();
+    activateWindowAndWait(window);
+    auto *characters = panel.findChild<QListView *>("charactersList");
+    auto *recurring = panel.findChild<QListView *>("recurringList");
+    const auto recurringRow = recurring->model()->index(2, 0);
+    const auto global = recurring->viewport()->mapToGlobal(recurring->visualRect(recurringRow).center());
+    const auto outside = characters->viewport()->mapFromGlobal(global);
+    const auto initialCharacter = characters->currentIndex();
+    check(!characters->viewport()->rect().contains(outside), "the pointer is outside the previous term list");
+    nativeContext(characters->viewport(), QContextMenuEvent::Mouse, outside);
+    check(!QApplication::activePopupWidget() && characters->currentIndex() == initialCharacter,
+          "a native request delivered to the previous panel cannot open an offscreen term");
+    for (const QString &id : {QStringLiteral("characters"), QStringLiteral("recurring")}) {
+        auto *list = panel.findChild<QListView *>(id + "List");
+        auto *search = panel.findChild<QLineEdit *>(id + "Search");
+        auto *menu = panel.findChild<QToolButton *>(id + "Menu")->menu();
+        int openings = 0;
+        const auto connection = QObject::connect(menu, &QMenu::aboutToShow, &window, [&] { ++openings; });
+        auto *viewport = list->viewport();
+        for (int timing = 0; timing < 4; ++timing) {
+            const int rows[] = {2, 2, 31, 15};
+            const auto target = list->model()->index(rows[timing], 0);
+            if (timing == 0) {
+                editor.setFocus();
+                list->setCurrentIndex(list->model()->index(0, 0));
+            } else if (timing == 1) {
+                list->setFocus();
+            } else if (timing == 2) {
+                search->setFocus();
+                search->setText("Name 04");
+                check(list->currentIndex().row() == 4, "search sets a different active target before the click");
+            } else {
+                otherWindow.show();
+                activateWindowAndWait(otherWindow);
+                otherWindow.setFocus();
+                check(waitFor([&] { return otherWindow.hasFocus(); }), "another window owns keyboard focus before the first right-click");
+            }
+            list->scrollTo(target, QAbstractItemView::PositionAtCenter);
+            settle();
+            const QPoint point = list->visualRect(target).center();
+            check(viewport->rect().contains(point) && list->indexAt(point) == target, "target is under the pointer");
+            if (timing == 2) check(list->verticalScrollBar()->value() > 0, "test right-clicks a scrolled row");
+            mouse(viewport, QEvent::MouseButtonPress, Qt::RightButton, point);
+            if (timing == 3) {
+                activateWindowAndWait(window);
+            }
+            if (timing == 1) nativeContext(viewport, QContextMenuEvent::Mouse, point);
+            mouse(viewport, QEvent::MouseButtonRelease, Qt::RightButton, point);
+            if (timing == 2) nativeContext(viewport, QContextMenuEvent::Mouse, point);
+            settle();
+            check(QApplication::activePopupWidget() == menu && list->currentIndex() == target
+                  && openings == timing + 1 && insertions.isEmpty(),
+                  "first right-click opens one operations menu for the target without inserting it");
+            if (timing == 2) {
+                check(search->text() == "Name 04", "opening the menu preserves the search text");
+                QAction *edit = nullptr;
+                for (auto *action : menu->actions())
+                    if (action->text().startsWith("&Edit")) edit = action;
+                check(edit && edit->isEnabled(), "the clicked entry can be edited directly");
+                menu->setActiveAction(edit);
+                key(menu, Qt::Key_Return);
+                auto *dialog = panel.findChild<QDialog *>(id + "EditDialog");
+                check(dialog && dialog->isVisible()
+                      && dialog->findChild<QLineEdit *>("synonymText")->text() == "Name 31",
+                      "Edit acts on the scrolled entry rather than the search match");
+                dialog->reject();
+            } else {
+                key(menu, Qt::Key_Escape);
+            }
+            settle();
+        }
+        search->clear();
+        list->setFocus();
+        const auto current = list->currentIndex();
+        nativeContext(viewport, QContextMenuEvent::Keyboard, QPoint(-1, -1));
+        check(QApplication::activePopupWidget() == menu && list->currentIndex() == current && openings == 5,
+              "a keyboard context request uses the current item independently of the pointer");
+        key(menu, Qt::Key_Escape);
+        const auto point = list->visualRect(current).center();
+        nativeContext(viewport, QContextMenuEvent::Mouse, point);
+        check(QApplication::activePopupWidget() == menu && openings == 6,
+              "a standalone system context request still opens the menu after a previous physical click");
+        const auto popupPoint = menu->mapFromGlobal(viewport->mapToGlobal(point));
+        mouse(menu, QEvent::MouseButtonDblClick, Qt::RightButton, popupPoint);
+        mouse(menu, QEvent::MouseButtonRelease, Qt::RightButton, popupPoint);
+        settle();
+        check(QApplication::activePopupWidget() == menu && list->currentIndex() == current && openings == 6,
+              "the right double-click arriving after an X11 context request leaves the requested menu open");
+        const auto neighbor = uncoveredEntry(list, menu, current);
+        check(neighbor.isValid(), "another entry is visible outside the open menu");
+        const auto neighborPoint = list->visualRect(neighbor).center();
+        mouse(viewport, QEvent::MouseButtonPress, Qt::RightButton, neighborPoint);
+        mouse(viewport, QEvent::MouseButtonRelease, Qt::RightButton, neighborPoint);
+        settle();
+        check(QApplication::activePopupWidget() == menu && list->currentIndex() == neighbor && openings == 7,
+              "right-clicking an uncovered neighbor moves the open menu to that entry on the first click");
+        key(menu, Qt::Key_Escape);
+        auto *peer = list == characters ? recurring : characters;
+        auto *peerMenu = panel.findChild<QToolButton *>(list == characters ? "recurringMenu" : "charactersMenu")->menu();
+        queuedSidebarClicks(list, menu, peer, peerMenu, editor);
+        mouse(viewport, QEvent::MouseButtonPress, Qt::LeftButton, point);
+        mouse(viewport, QEvent::MouseButtonRelease, Qt::LeftButton, point);
+        check(QApplication::activePopupWidget() == nullptr && insertions == QStringList{current.data().toString()},
+              "a subsequent left-click inserts the clicked term once");
+        insertions.clear();
+        QObject::disconnect(connection);
+    }
+    {
+        SynonymPanel otherManuscript(editor.document());
+        check(otherManuscript.openManuscript(path), "open a second window with its own term panels");
+        otherManuscript.resize(400, 460);
+        otherManuscript.show();
+        activateWindowAndWait(otherManuscript);
+        auto *otherList = otherManuscript.findChild<QListView *>("charactersList");
+        const auto row = otherList->model()->index(1, 0);
+        const auto at = otherList->viewport()->mapToGlobal(otherList->visualRect(row).center());
+        check(QApplication::widgetAt(at) == otherList->viewport(), "the second window's row is under the pointer");
+        auto *old = panel.findChild<QToolButton *>("charactersMenu")->menu();
+        QMouseEvent release(QEvent::MouseButtonRelease, old->mapFromGlobal(at), at, Qt::RightButton, Qt::NoButton, {});
+        QApplication::sendEvent(old, &release);
+        check(!QApplication::activePopupWidget(), "an old popup cannot forward an event into a different manuscript");
+    }
+    activateWindowAndWait(window);
+    const auto synonyms = characters->model()->index(characters->model()->rowCount() - 1, 0);
+    characters->scrollTo(synonyms);
+    settle();
+    const auto aliasPoint = characters->visualRect(synonyms).center();
+    mouse(characters->viewport(), QEvent::MouseButtonPress, Qt::LeftButton, aliasPoint);
+    mouse(characters->viewport(), QEvent::MouseButtonRelease, Qt::LeftButton, aliasPoint);
+    settle();
+    auto *choices = qobject_cast<QMenu *>(QApplication::activePopupWidget());
+    check(choices && choices->objectName() == "charactersInsertionChoices", "a left-click on a group offers its aliases");
+    const int beforeSwitch = restores;
+    const auto target = uncoveredEntry(recurring, choices);
+    check(target.isValid(), "a recurring entry is visible outside the Characters chooser");
+    const auto recurringPoint = recurring->visualRect(target).center();
+    mouse(recurring->viewport(), QEvent::MouseButtonPress, Qt::RightButton, recurringPoint);
+    mouse(recurring->viewport(), QEvent::MouseButtonRelease, Qt::RightButton, recurringPoint);
+    settle();
+    auto *operations = panel.findChild<QToolButton *>("recurringMenu")->menu();
+    check(QApplication::activePopupWidget() == operations && recurring->currentIndex() == target
+          && insertions.isEmpty() && restores == beforeSwitch,
+          "right-click transfers the chooser to the other panel's entry menu without inserting or refocusing the editor");
+    key(operations, Qt::Key_Escape);
+    check(panel.openManuscript(dir + "/empty-lists.txt"), "open empty term lists");
+    for (auto *list : panel.findChildren<QListView *>()) {
+        auto *viewport = list->viewport();
+        const auto point = viewport->rect().center();
+        mouse(viewport, QEvent::MouseButtonPress, Qt::RightButton, point);
+        mouse(viewport, QEvent::MouseButtonRelease, Qt::RightButton, point);
+        check(!QApplication::activePopupWidget() && !list->currentIndex().isValid() && insertions.isEmpty(),
+              "right-clicking an empty list cannot act on a previous entry");
+    }
+}
+
+void directTerms(const QString &dir)
+{
+    QPlainTextEdit editor;
+    SynonymPanel panel(editor.document());
+    const auto path = dir + "/direct.txt";
+    const QByteArray existing = "Harbor, Port\n";
+    write(path + ".recurring", existing);
+    check(panel.openManuscript(path), "load saved recurring aliases");
+    check(panel.addTerm("pOrT", true).contains("already") && read(path + ".recurring") == existing
+          && !QFile::exists(path + ".characters"), "duplicate checks include all aliases in the destination list");
+    check(panel.addTerm("Port", false).contains("Characters") && read(path + ".characters") == "Port\n",
+          "the same term in the other list is independent");
+    const auto quoted = QStringLiteral("Élise, \"the Elder\"");
+    check(panel.addTerm(quoted, true).contains("Recurring")
+          && read(path + ".recurring").contains(QStringLiteral("\"Élise, \"\"the Elder\"\"\"\n").toUtf8())
+          && read(path + ".characters") == "Port\n", "punctuation and quotes remain one recurring alias");
+    check(panel.openManuscript(path) && panel.allAliases().contains(quoted), "reopening recovers the saved alias");
+    check(panel.openManuscript({}) && panel.addTerm("Untitled term", true).contains("Recurring")
+          && panel.hasPending(), "unnamed manuscripts retain recurring additions in memory");
+    const auto named = dir + "/named-draft.txt";
+    check(panel.saveAs(named) && read(named + ".recurring") == "Untitled term\n"
+          && !QFile::exists(named + ".characters"), "naming a draft writes only its populated companion");
 }
 
 void grammar()
@@ -167,14 +470,14 @@ void pane(const QString &dir)
     int changes = 0;
     panel.onChanged = [&] { ++changes; };
     window.show();
-    window.activateWindow();
-    settle();
+    activateWindowAndWait(window);
     auto *search = panel.findChild<QLineEdit *>("charactersSearch");
     auto *list = panel.findChild<QListView *>("charactersList");
     auto *things = panel.findChild<QListView *>("recurringList");
     auto *thingSearch = panel.findChild<QLineEdit *>("recurringSearch");
     panel.focusCharacters();
-    check(search->hasFocus() && search->placeholderText() == "Search characters", "shortcut focuses character search");
+    check(waitFor([&] { return search->hasFocus(); }) && search->placeholderText() == "Search characters",
+          "shortcut focuses character search");
     search->setText("vIOleT");
     check(list->model()->rowCount() == 2 && list->currentIndex().row() == 0, "first alternate name matches in place");
     key(search, Qt::Key_Up);
@@ -365,6 +668,8 @@ int main(int argc, char **argv)
     check(dir.isValid(), "temporary directory");
     grammar();
     persistence(dir.path());
+    directTerms(dir.path());
+    sidebarMenus(dir.path());
     pane(dir.path());
     overlaps(dir.path());
     matcher();

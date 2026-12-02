@@ -1,15 +1,11 @@
 #pragma once
 #include <QJsonDocument>
 #include <QJsonObject>
-#include <QTextFormat>
 #include <array>
 #include <optional>
 
 struct TitleSpacing {
     enum Side { BlankBefore, BlankAfter, MarginBefore, MarginAfter };
-    // Undoable editing metadata on real spacer paragraphs. It has no representation
-    // in the manuscript or .fmt; opening a file derives blank roles from its headings.
-    static constexpr int blockSideProperty = QTextFormat::UserProperty + 490;
     std::array<bool, 4> enabled { true, true, false, false };
     std::array<int, 4> height { 10, 6, 10, 6 };
     bool operator==(const TitleSpacing& o) const

@@ -174,9 +174,9 @@ int main(int argc, char **argv)
     fixture(e, "– – – 3.1. Prior\n\nOther", 1);
     e.applyHeading(3);
     equal(e.suggestion(), "3.2. ", "blank heading gets provisional sibling label");
-    equal(e.manuscriptText(), "– – – 3.1. Prior\n\nOther", "unused heading suggestion is absent from source");
+    equal(e.manuscriptText(), "– – – 3.1. Prior\n– – – \nOther", "empty title is real while its provisional number stays out of source");
     paste(e, "   ");
-    equal(e.manuscriptText(), "– – – 3.1. Prior\n\nOther", "pasting only spaces cannot create a numbered heading");
+    equal(e.manuscriptText(), "– – – 3.1. Prior\n– – – \nOther", "pasting only spaces cannot commit the title number");
     type(e, "Next");
     equal(e.manuscriptText(), "– – – 3.1. Prior\n– – – 3.2. Next\nOther", "typed heading commits label");
     fixture(e, "– – – 3.1. Prior\n\nOther", 1);
@@ -206,7 +206,10 @@ int main(int argc, char **argv)
     equal(e.manuscriptText(), "━ 1. A\n— Untitled\n– – Words", "unnumbered heading opens independent scope");
     fixture(e, "– – – 3.1. Prior\n", 1);
     e.applyHeading(3); key(e, Qt::Key_Escape); type(e, "No number");
-    equal(e.manuscriptText(), "– – – 3.1. Prior\n– – – No number", "Escape dismisses number while keeping pending style");
+    equal(e.manuscriptText(), "– – – 3.1. Prior\n– – – No number", "Escape dismisses the number and keeps the existing title");
+    fixture(e, "– – – 3.1. Prior\n", 1);
+    e.applyHeading(3); key(e, Qt::Key_Return); type(e, "Prose");
+    equal(e.manuscriptText(), "– – – 3.1. Prior\n– – – \nProse", "Enter leaves the unnumbered empty title and opens regular prose");
     fixture(e, "– – 2. Parent\nLine\n", 1);
     e.setSmartLists(true,false); e.applyHeading(3); caret(e, 2); e.applyHeading(3); type(e, "Last");
     equal(e.manuscriptText(), "– – 2. Parent\n– – – Line\n– – – Last", "heading numbering disabled on text and empty paragraphs");

@@ -284,13 +284,27 @@ void MainWindow::sessionChanged(ManuscriptSession *session)
     }
 }
 
+QScopeGuard<std::function<void()>> MainWindow::showActivity(const QString &message)
+{
+    const QString previous = activityMessage_;
+    activityMessage_ = message;
+    if (!isVisible()) show();
+    updateFooter();
+    // Paint before synchronous I/O or layout without dispatching more user input.
+    status_->repaint();
+    return qScopeGuard(std::function<void()>([this, previous] {
+        activityMessage_ = previous;
+        updateFooter();
+    }));
+}
+
 void MainWindow::updateFooter()
 {
     auto *s = active_;
     if (!s) return;
-    const bool hint = !s->synonymHint_.isEmpty() && s->statusMessage_ == s->synonymHint_;
+    const bool hint = activityMessage_.isEmpty() && !s->synonymHint_.isEmpty() && s->statusMessage_ == s->synonymHint_;
     status_->setPalette(hint ? EditorColors::statusHintPalette(status_->parentWidget()->palette()) : QPalette());
-    status_->setText(s->statusMessage_);
+    status_->setText(activityMessage_.isEmpty() ? s->statusMessage_ : activityMessage_);
     const QString backup = s->store_->backupPath();
     status_->setToolTip(backup.isEmpty() ? s->path() : s->path() + tr("\nStartup backup: ") + backup);
     notice_->setText(s->noticeMessage_);

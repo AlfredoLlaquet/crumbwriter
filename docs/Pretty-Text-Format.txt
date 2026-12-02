@@ -29,7 +29,7 @@ Interpret structural characters by their Unicode code points. A dash that looks 
 
 — Heading markers
 
-A heading occupies one line. In column one, place the complete marker, one ordinary space (U+0020), and the heading text. The text must start with a nonblank character. The spaces within a compound marker are also single U+0020 characters. Match the entire marker. Each of the next six lines is a heading and an example of its own style.
+A heading occupies one line. In column one, place the complete marker and one separating ordinary space (U+0020). If the heading has wording, start it immediately after that separator with a nonblank character. The separating space is required even for an empty heading. The internal spaces in a compound marker are also single U+0020 characters. Each of the next six lines is a heading and an example of its own style.
 
 ━ The House of Clocks
 — The west wing
@@ -38,7 +38,7 @@ A heading occupies one line. In column one, place the complete marker, one ordin
 – – – – The brass spring
 – – – – – A hairline crack
 
-Main Title uses one heavy horizontal stroke (U+2501). Title 1 uses one em dash (U+2014). Titles 2, 3, 4, and 5 use exactly two, three, four, and five en dashes (U+2013), respectively. A lone en dash, six en dashes, indentation before a marker, or a marker with no following title text has no heading meaning. A line that fails recognition remains ordinary text.
+Main Title uses one heavy horizontal stroke (U+2501). Title 1 uses one em dash (U+2014). Titles 2, 3, 4, and 5 use exactly two, three, four, and five en dashes (U+2013), respectively. A line containing only U+2014 followed by U+0020 is an empty Title 1. A lone em dash without its separator is ordinary text. A lone en dash, six en dashes, or indentation before a marker also leaves the line ordinary.
 
 Any line may be a Main Title, and a manuscript may contain more than one. Capitalization, terminal punctuation, and adjacent blank lines play no part in recognizing a heading. A heading may touch neighboring prose or have blank lines above it, below it, or on both sides. Only the actual blank paragraphs appear in the file. A formatted reader chooses its own display spacing. The marker determines the style. A number such as 3.1. at the beginning of the title belongs to its wording. An em dash followed immediately by a word, as in —Wait here, also remains ordinary text.
 
@@ -80,7 +80,7 @@ This appendix recommends writing aids for applications such as Crumb Writer. A r
 
 – – Spaces in prose
 
-In the normal writing view, keep committed prose free of tabs, repeated ordinary spaces, and spaces at the end of a paragraph. When a tab is entered as text, substitute one ordinary space. Collapse an internal run to one space and remove trailing spaces when the writer finishes the paragraph. Retain deliberate blank paragraphs. An editor can leave a temporary gap while someone is composing or inserting a word. Cleanup should preserve the caret and the writer’s next keystroke. Existing whitespace in an opened file remains readable and does not invalidate the format.
+In the normal writing view, keep committed prose free of tabs, repeated ordinary spaces, and spaces at the end of a paragraph. When a tab is entered as text, substitute one ordinary space. Collapse an internal run to one space and remove trailing spaces when the writer finishes the paragraph. Retain deliberate blank paragraphs and the required separator in an empty heading. An editor can leave a temporary gap while someone is composing or inserting a word. Cleanup should preserve the caret and the writer’s next keystroke. Existing whitespace in an opened file remains readable and does not invalidate the format.
 
 – – Smart punctuation
 
@@ -96,7 +96,11 @@ Store the visible bullets, digits, letters, periods, and spaces as ordinary UTF-
 
 – – Blank lines and visual margins around titles
 
-In Crumb Writer’s normal writing view, creating a title inserts one real blank line before it and one after it by default. The factory heights are 10 pt before and 6 pt after. The caret can enter those lines. The writer can type on them, add more lines, or delete them. Existing titles retain the blank paragraphs the writer chose.
+In Crumb Writer’s normal writing view, changing a regular paragraph into a title immediately gives the line and caret the title size, even before the first word. Each enabled insertion option adds one fresh, independently editable line on its side. The defaults enable both sides at 10 pt before and 6 pt after. Changing title levels keeps the surrounding lines. Returning the title to Regular Text keeps them too. Converting that regular paragraph to a title again inserts another line on each enabled side.
+
+The configured line size applies to the immediately adjacent regular paragraph on an enabled side, whether empty or populated. Text and caret use that size. The writer can enter it, type, or delete it normally. If two titles share a single regular paragraph, use the lower title’s before size if enabled, otherwise the upper title’s after size if enabled. With two or more intervening paragraphs, each title affects only its own immediate neighbor. Adjacent titles retain their own sizes. The ordinary text size applies wherever neither side supplies a size.
+
+With insertion after enabled, Enter at the end of a title moves to the start of the regular paragraph immediately below it. When there is no such paragraph, Enter inserts one. With insertion after disabled, Enter splits the paragraph as usual.
 
 Additional visual margins are a separate preference. Crumb Writer’s factory margin heights are 10 pt before a title and 6 pt after it. Both margin switches start off, so the initial extra visual margin is zero on either side. Each of the four switches and each of the four heights is independently adjustable. A blank line and a visual margin can contribute space on the same side. Only actual blank lines travel in the UTF-8 manuscript.
 

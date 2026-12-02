@@ -17,6 +17,7 @@
 #include <QtGui/QClipboard>
 #include <QtGui/QFontMetricsF>
 #include <QtGui/QGuiApplication>
+#include <QtGui/QImage>
 #include <QtGui/QSyntaxHighlighter>
 #include <QtGui/QTextBlock>
 #include <QtWidgets/QScrollBar>
@@ -35,11 +36,13 @@ public:
     QRectF blockBoundingRect(const QTextBlock &block) const override
     {
         if (!block.isVisible()) return {};
-        auto bounds = QPlainTextDocumentLayout::blockBoundingRect(block);
-        if (!editor || bounds.isEmpty() || !model) return bounds;
+        if (!editor || !model) return QPlainTextDocumentLayout::blockBoundingRect(block);
         const bool formatted = !editor->showManuscriptMarkup();
         const int line = block.blockNumber();
         const auto& space = editor->titleSpacing();
+        const int side = formatted ? editor->titleSpacingSide(block) : -1;
+        auto bounds = nativeBounds(block, side);
+        if (bounds.isEmpty()) return bounds;
         const bool heading = formatted && model->isGeneric() && model->headingLevel(line) > 0;
         auto pixels = [&](int pt) { return pt * editor->logicalDpiY() / 72.0; };
         // Offset real lines inside the title's own block. This also supplies an
@@ -62,11 +65,12 @@ public:
         }
         if (!formatted) return bounds;
         const auto next = block.next();
+        if (model->paragraphRole(line) == ParagraphRole::HorizontalRule) {
+            const qreal bottom = next.isValid() ? 0. : document()->documentMargin();
+            bounds.setHeight(qMax(bounds.height(), 2 * editor->ruleSelectionPadding + 1 + bottom));
+        }
         const bool before = next.isValid() && model->headingLevel(line + 1) > 0;
-        const int side = editor->titleSpacingSide(block);
-        if (block.length() == 1 && side >= 0)
-            bounds.setHeight(qMax(1., pixels(space.height[side])));
-        else if (next.isValid() && !heading && !before && side < 0)
+        if (next.isValid() && !heading && !before && side < 0)
             bounds.setHeight(bounds.height() + qMax(1, qRound(editor->fontMetrics().height() / 4.0)));
         if (heading) {
             bounds.setHeight(bounds.height() + top);
@@ -75,6 +79,51 @@ public:
         }
         return bounds;
     }
+
+private:
+    QRectF measureBlock(const QTextBlock& block, QPaintDevice* device) const
+    {
+        auto* previous = paintDevice();
+        if (previous == device) return QPlainTextDocumentLayout::blockBoundingRect(block);
+        auto* self = const_cast<CrumbLayout*>(this);
+        self->setPaintDevice(device);
+        auto bounds = QPlainTextDocumentLayout::blockBoundingRect(block);
+        self->setPaintDevice(previous);
+        return bounds;
+    }
+
+    QRectF nativeBounds(const QTextBlock& block, int side) const
+    {
+        auto* lines = block.layout();
+        auto* screen = editor->viewport();
+        if (block.length() != 1 || !lines->preeditAreaText().isEmpty())
+            return measureBlock(block, screen);
+
+        // Qt measures an empty paragraph with its block character format. A
+        // syntax format has no characters to cover, and editing that format
+        // would create manuscript undo commands. Measure the actual native
+        // line at the configured point size using Qt's layout paint device.
+        // The viewport stays the paint target for text, composition and input.
+        auto* device = static_cast<QPaintDevice*>(screen);
+        const QFont nativeFont = block.charFormat().font();
+        if (side >= 0 && nativeFont.pointSizeF() > 0) {
+            const qreal size = qMax(1, editor->titleSpacing().height[side]);
+            const int dpi = qMax(1, qRound(screen->logicalDpiY() * size / nativeFont.pointSizeF()));
+            auto& metricsDevice = blankMetrics_[side];
+            if (metricsDevice.isNull())
+                metricsDevice = QImage(1, 1, QImage::Format_Grayscale8);
+            if (metricsDevice.logicalDpiY() != dpi)
+                metricsDevice.setDotsPerMeterY(qRound(dpi / 0.0254));
+            device = &metricsDevice;
+        }
+        const QFontMetricsF metrics(nativeFont, device);
+        const qreal height = qCeil(metrics.height() + qMax(qreal(0), metrics.leading()));
+        if (lines->lineCount() && lines->lineAt(0).height() != height)
+            lines->clearLayout();
+        return measureBlock(block, device);
+    }
+
+    mutable std::array<QImage, 2> blankMetrics_;
 };
 
 QFont scaledFont(QFont font, qreal scale)
@@ -123,8 +172,13 @@ public:
             if (change.modeChanged)
                 updateTypography();
             else if (model_.isGeneric() && (change.titlesChanged || change.markerConfirmed)) {
-                // A neighboring marker can change an untouched paragraph into
-                // a heading. Qt already highlights the edited blocks.
+                // Qt highlights the edit itself. Untouched text on either
+                // side can need a different font before the very next event.
+                for (int line : {change.firstLine - 1, change.lastLine + 1}) {
+                    const auto block = document()->findBlockByNumber(line);
+                    if (block.isValid() && block.userState() >= 0 && block.userState() != displayState(block))
+                        rehighlightBlock(block);
+                }
                 pending_.insert(change.firstLine);
                 pending_.insert(change.lastLine);
             }
@@ -138,8 +192,10 @@ public:
     void updateTypography()
     {
         const auto font = editor_->font();
+        body_ = {};
         body_.setFont(font);
         for (size_t i = 0; i < chapterTitles_.size(); ++i) {
+            chapterTitles_[i] = {};
             chapterTitles_[i].setFont(scaledFont(font, GenericParagraph::titleScales[i]));
             chapterTitles_[i].setFontWeight(QFont::Bold);
             chapterTitles_[i].setUnderlineStyle(QTextCharFormat::NoUnderline);
@@ -152,8 +208,11 @@ public:
             documentTitle_.setFontPointSize(mainFont.pointSizeF());
         auto *layout = static_cast<CrumbLayout *>(document()->documentLayout());
         layout->compactSeparators = model_.isGeneric();
-        if (document()->defaultFont() != font)
-            document()->setDefaultFont(font);
+        QFont documentFont = font;
+        if (font.pixelSize() > 0)
+            documentFont.setPointSizeF(font.pixelSize() * 72. / editor_->logicalDpiY());
+        if (document()->defaultFont() != documentFont)
+            document()->setDefaultFont(documentFont);
     }
 
     void setActiveLine(int line)
@@ -191,12 +250,24 @@ public:
         return body_;
     }
 
+    QTextCharFormat paragraphFormat(const QTextBlock& block) const
+    {
+        const int line = block.blockNumber();
+        auto style = writingFormat(model_.paragraphRole(line), model_.headingLevel(line));
+        const int side = editor_->titleSpacingSide(block);
+        if (side >= 0) {
+            style.clearProperty(QTextFormat::FontPixelSize);
+            style.setFontPointSize(qMax(1, editor_->titleSpacing().height[side]));
+        }
+        return style;
+    }
+
 protected:
     void highlightBlock(const QString &text) override
     {
         // Qt extends highlighting to the next block when its predecessor's
         // state changes. Changing mode on line one restyles the whole file.
-        setCurrentBlockState(model_.isGeneric() ? 1 : 0);
+        setCurrentBlockState(displayState(currentBlock()));
         if (editor_->showManuscriptMarkup())
             return;
         if (model_.isGeneric()) {
@@ -206,11 +277,8 @@ protected:
             // Ordinary prose inherits the document font. Adding a display
             // format to the whole paragraph makes Qt reshape it a second time
             // after every keystroke, even when its appearance has not changed.
-            if (side >= 0 || role == ParagraphRole::DocumentTitle || role == ParagraphRole::ChapterTitle) {
-                auto style = writingFormat(role, model_.headingLevel(line));
-                if (side >= 0) style.setFontPointSize(qMax(1, editor_->titleSpacing().height[side]));
-                setFormat(0, text.size(), style);
-            }
+            if (side >= 0 || role == ParagraphRole::DocumentTitle || role == ParagraphRole::ChapterTitle)
+                setFormat(0, text.size(), paragraphFormat(currentBlock()));
             underlineWebLinks(text);
             applyGuillemets(text);
             return;
@@ -231,6 +299,15 @@ protected:
     }
 
 private:
+    int displayState(const QTextBlock& block) const
+    {
+        if (!model_.isGeneric()) return 0;
+        if (editor_->showManuscriptMarkup()) return 1;
+        // Distinct states for ordinary, before-title and after-title paragraphs
+        // let neighboring formatting changes propagate through Qt's highlighter.
+        return 3 + editor_->titleSpacingSide(block);
+    }
+
     void applyGuillemets(const QString &text)
     {
         if (!PrettyText::hasPresentation(text, model_.isGeneric(), editor_->literalGuillemets()))
@@ -247,10 +324,16 @@ private:
         hidden.setFontLetterSpacing(0);
         if (parsed.horizontal) {
             setFormat(0, text.size(), hidden);
+            setHiddenMetricCharacter(text.size() - 1, text.back(), body_);
             return;
         }
-        if (parsed.headingStyle)
-            setFormat(0, PrettyText::prefixSize(parsed.headingStyle), hidden);
+        if (parsed.headingStyle) {
+            const int size = PrettyText::prefixSize(parsed.headingStyle);
+            setFormat(0, size, hidden);
+            // The final space occupies no horizontal space but carries the
+            // title's true ascent and descent even before its first letter.
+            setHiddenMetricCharacter(size - 1, u' ', paragraphFormat(currentBlock()));
+        }
         for (int i = 0; i < parsed.source.size(); ++i) {
             if (!parsed.styles[i])
                 continue;
@@ -266,6 +349,15 @@ private:
             setFormat(span.open, 1, hidden);
             setFormat(span.close, 1, hidden);
         }
+    }
+
+    void setHiddenMetricCharacter(int position, QChar character, QTextCharFormat style)
+    {
+        const QFontMetricsF metrics(style.font(), editor_->viewport());
+        style.setForeground(Qt::transparent);
+        style.setFontLetterSpacingType(QFont::AbsoluteSpacing);
+        style.setFontLetterSpacing(-metrics.horizontalAdvance(character));
+        setFormat(position, 1, style);
     }
 
     void underlineWebLinks(const QString &text)
@@ -375,7 +467,7 @@ void ManuscriptEditor::loadText(const QString &text)
     suspendedLists_ = {};
     typingMask_ = -1;
     editRun_ = EditRun::None;
-    replayedAppend_ = nullptr;
+    replayedView_ = nullptr;
     vi_->reset();
     pendingSpace_ = {};
     deferredSpaces_.clear();
@@ -655,58 +747,59 @@ void ManuscriptEditor::setSynonymHighlights(const QList<QTextEdit::ExtraSelectio
     refreshExtraSelections();
 }
 
-// Qt owns this marker in the same transaction as the appended text. A joined
-// whitespace cleanup, undo/redo and disposal of a redo branch all follow it.
-class ManuscriptEditor::AppendUndoItem final : public QAbstractUndoItem {
-public:
-    explicit AppendUndoItem(ManuscriptEditor &editor)
-        : editor_(editor), anchor_(editor.textCursor().anchor()), position_(editor.textCursor().position()),
-          topBlock_(editor.firstVisibleBlock().blockNumber()),
-          topRow_(editor.verticalScrollBar()->value() - editor.firstVisibleBlock().firstLineNumber()),
-          inset_(editor.topInset_), virtualRows_(editor.rows_), virtualTop_(editor.virtualTop_),
-          alignment_(editor.alignment_), size_(editor.size()) {}
+// Qt owns this view marker in the same transaction as the manuscript edit.
+ManuscriptEditor::EditViewUndoItem::EditViewUndoItem(ManuscriptEditor &editor)
+    : editor_(editor), anchor_(editor.textCursor().anchor()), position_(editor.textCursor().position()),
+      topBlock_(editor.firstVisibleBlock().blockNumber()),
+      topRow_(editor.verticalScrollBar()->value() - editor.firstVisibleBlock().firstLineNumber()),
+      inset_(editor.topInset_), virtualRows_(editor.rows_), virtualTop_(editor.virtualTop_),
+      alignment_(editor.alignment_), size_(editor.size()) {}
 
-    void undo() override { editor_.replayedAppend_ = this; }
-    void redo() override { editor_.replayedAppend_ = this; }
+void ManuscriptEditor::EditViewUndoItem::saveSelection(const QTextCursor &cursor)
+{
+    redoAnchor_ = cursor.anchor();
+    redoPosition_ = cursor.position();
+}
 
-    void restore(bool forward) const
-    {
-        if (forward) {
-            auto cursor = QTextCursor(editor_.document()->findBlockByNumber(bodyLine));
+void ManuscriptEditor::EditViewUndoItem::restore(bool forward) const
+{
+    if (forward) {
+        auto cursor = editor_.at(redoAnchor_);
+        if (appendedLine >= 0) {
+            cursor = QTextCursor(editor_.document()->findBlockByNumber(appendedLine));
             cursor.movePosition(QTextCursor::EndOfBlock);
-            editor_.setTextCursor(cursor);
-            editor_.ensureCursorVisible();
-            return;
+        } else {
+            cursor.setPosition(editor_.clampPosition(redoPosition_), QTextCursor::KeepAnchor);
         }
-        auto cursor = editor_.at(anchor_);
-        cursor.setPosition(editor_.clampPosition(position_), QTextCursor::KeepAnchor);
         editor_.setTextCursor(cursor);
-        editor_.setVirtualRows(virtualRows_);
-        const bool resized = editor_.size() != size_;
-        if (resized && (alignment_ != Alignment::Visible || virtualRows_)) {
-            editor_.align(alignment_);
-            return;
-        }
-        editor_.alignment_ = alignment_;
-        editor_.setTopInset(inset_);
-        const auto top = editor_.document()->findBlockByNumber(topBlock_);
-        if (top.isValid()) {
-            editor_.blockBoundingRect(top);
-            editor_.verticalScrollBar()->setValue(top.firstLineNumber() + topRow_);
-        }
-        editor_.virtualTop_ = virtualTop_;
-        if (resized && !editor_.viewport()->rect().contains(editor_.cursorRect().center()))
-            editor_.ensureCursorVisible();
-        editor_.viewport()->update();
+        editor_.ensureCursorVisible();
+        return;
     }
-
-    int bodyLine = 0;
-private:
-    ManuscriptEditor &editor_;
-    int anchor_, position_, topBlock_, topRow_, inset_, virtualRows_, virtualTop_;
-    Alignment alignment_;
-    QSize size_;
-};
+    auto cursor = editor_.at(anchor_);
+    cursor.setPosition(editor_.clampPosition(position_), QTextCursor::KeepAnchor);
+    editor_.setTextCursor(cursor);
+    if (editor_.showManuscriptMarkup_) {
+        editor_.ensureCursorVisible();
+        return;
+    }
+    editor_.setVirtualRows(virtualRows_);
+    const bool resized = editor_.size() != size_;
+    if (resized && (alignment_ != Alignment::Visible || virtualRows_)) {
+        editor_.align(alignment_);
+        return;
+    }
+    editor_.alignment_ = alignment_;
+    editor_.setTopInset(inset_);
+    const auto top = editor_.document()->findBlockByNumber(topBlock_);
+    if (top.isValid()) {
+        editor_.blockBoundingRect(top);
+        editor_.verticalScrollBar()->setValue(top.firstLineNumber() + topRow_);
+    }
+    editor_.virtualTop_ = virtualTop_;
+    if (resized && !editor_.viewport()->rect().contains(editor_.cursorRect().center()))
+        editor_.ensureCursorVisible();
+    editor_.viewport()->update();
+}
 
 void ManuscriptEditor::replayEdit(bool forward)
 {
@@ -718,14 +811,14 @@ void ManuscriptEditor::replayEdit(bool forward)
     deferredSpaces_.clear();
     clearVirtual();
     clearAlignment();
-    replayedAppend_ = nullptr;
+    replayedView_ = nullptr;
     if (forward) QPlainTextEdit::redo();
     else QPlainTextEdit::undo();
     // Qt sets its own caret after replaying document commands. Restore the
     // writing view once that native operation has returned.
-    if (replayedAppend_) {
-        replayedAppend_->restore(forward);
-        replayedAppend_ = nullptr;
+    if (replayedView_) {
+        replayedView_->restore(forward);
+        replayedView_ = nullptr;
     }
     trackSeparator(textCursor());
 }
@@ -746,7 +839,7 @@ void ManuscriptEditor::appendCrumb(const QString &genre)
     }
     finishTyping();
     const bool recordView = document()->isUndoRedoEnabled() && (!generic || !document()->isEmpty());
-    auto view = recordView ? std::make_unique<AppendUndoItem>(*this) : nullptr;
+    auto view = recordView ? std::make_unique<EditViewUndoItem>(*this) : nullptr;
     clearVirtual();
     clearAlignment();
     QScopedValueRollback<bool> guard(editing_, true);
@@ -775,7 +868,7 @@ void ManuscriptEditor::appendCrumb(const QString &genre)
         ManuscriptText::insert(c, (c.atStart() || prefix ? QString() : QStringLiteral("\n")) + header);
     }
     if (view) {
-        view->bodyLine = c.blockNumber();
+        view->appendedLine = c.blockNumber();
         document()->appendUndoItem(view.release());
     }
     c.endEditBlock();
@@ -987,8 +1080,7 @@ QVariant ManuscriptEditor::inputMethodQuery(Qt::InputMethodQuery query) const
     if (query == Qt::ImCursorRectangle && !showManuscriptMarkup_ && textCursor().block() == proposalBlock_ && !proposal_.isEmpty())
         return cursorRect().translated(fontMetrics().horizontalAdvance(proposal_), 0);
     if (query == Qt::ImFont && !showManuscriptMarkup_ && highlighter_ && model_->isGeneric()) {
-        const auto role = model_->paragraphRole(textCursor().blockNumber());
-        return highlighter_->writingFormat(role, model_->headingLevel(textCursor().blockNumber())).font();
+        return highlighter_->paragraphFormat(textCursor().block()).font();
     }
     return QPlainTextEdit::inputMethodQuery(query);
 }
@@ -1017,28 +1109,13 @@ int ManuscriptEditor::titleSpacingSide(const QTextBlock& block) const
 {
     if (!block.isValid() || !model_ || !model_->isGeneric()) return -1;
     const int line = block.blockNumber();
-    if (model_->headingLevel(line)) return -1;
-    const bool before = block.next().isValid() && model_->headingLevel(line + 1);
-    const bool after = line > 0 && model_->headingLevel(line - 1);
-    if (!before && !after) return -1;
-    const auto format = block.blockFormat();
-    if (format.hasProperty(TitleSpacing::blockSideProperty)) {
-        const int side = format.intProperty(TitleSpacing::blockSideProperty);
-        if ((before && side == TitleSpacing::BlankBefore) || (after && side == TitleSpacing::BlankAfter)) return side;
-    }
-    return block.length() == 1 ? (before ? TitleSpacing::BlankBefore : TitleSpacing::BlankAfter) : -1;
-}
-
-void ManuscriptEditor::rememberSpacingLine(const QTextCursor& cursor)
-{
-    if (cursor.hasSelection() || cursor.block().length() != 1) return;
-    const int side = titleSpacingSide(cursor.block());
-    if (side < 0) return;
-    auto format = cursor.blockFormat();
-    if (format.hasProperty(TitleSpacing::blockSideProperty)) return;
-    format.setProperty(TitleSpacing::blockSideProperty, side);
-    QTextCursor mark(cursor);
-    mark.setBlockFormat(format);
+    if (model_->headingLevel(line) || model_->paragraphRole(line) == ParagraphRole::HorizontalRule)
+        return -1;
+    if (spacing_.enabled[TitleSpacing::BlankBefore] && block.next().isValid() && model_->headingLevel(line + 1))
+        return TitleSpacing::BlankBefore;
+    if (spacing_.enabled[TitleSpacing::BlankAfter] && line > 0 && model_->headingLevel(line - 1))
+        return TitleSpacing::BlankAfter;
+    return -1;
 }
 
 void ManuscriptEditor::setTitleSpacing(const TitleSpacing& value)

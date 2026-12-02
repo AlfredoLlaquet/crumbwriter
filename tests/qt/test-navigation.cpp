@@ -4,11 +4,14 @@
 #include <QApplication>
 #include <QDialog>
 #include <QDialogButtonBox>
+#include <QElapsedTimer>
 #include <QHBoxLayout>
 #include <QKeyEvent>
 #include <QLabel>
 #include <QLineEdit>
 #include <QLocale>
+#include <QMenu>
+#include <QMouseEvent>
 #include <QPersistentModelIndex>
 #include <QPlainTextEdit>
 #include <QScrollBar>
@@ -17,6 +20,7 @@
 #include <QSettings>
 #include <QTemporaryDir>
 #include <QTextBlock>
+#include <QThread>
 #include <QToolButton>
 #include <QTreeWidget>
 
@@ -49,6 +53,25 @@ void key(QWidget *target, Qt::Key code, Qt::KeyboardModifiers mods = {}, const Q
     QApplication::sendEvent(target, &down);
     QApplication::sendEvent(target, &up);
 }
+
+QMenu *rightClick(QTreeWidget *tree, QTreeWidgetItem *item, int column = 0)
+{
+    tree->scrollToItem(item);
+    QApplication::processEvents();
+    auto *viewport = tree->viewport();
+    const auto cell = tree->visualRect(tree->indexFromItem(item, column)).intersected(viewport->rect());
+    const auto point = cell.center();
+    check(!cell.isEmpty() && tree->itemAt(point) == item, "the pointer targets the visible navigation entry");
+    for (auto type : {QEvent::MouseButtonPress, QEvent::MouseButtonRelease}) {
+        const auto buttons = type == QEvent::MouseButtonPress ? Qt::RightButton : Qt::NoButton;
+        QMouseEvent mouse(type, point, viewport->mapToGlobal(point), Qt::RightButton, buttons, {});
+        QApplication::sendEvent(viewport, &mouse);
+    }
+    QApplication::processEvents();
+    auto *menu = qobject_cast<QMenu *>(QApplication::activePopupWidget());
+    check(menu && tree->currentItem() == item, "first right-click selects the entry and opens its menu");
+    return menu;
+}
 }
 
 int main(int argc, char **argv)
@@ -64,6 +87,7 @@ int main(int argc, char **argv)
     NavigationPanel panel(&editor, &settings);
     layout.addWidget(&editor);
     layout.addWidget(&panel);
+    window.resize(760, 640);
     window.show();
     window.activateWindow();
     app.processEvents();
@@ -113,6 +137,15 @@ int main(int argc, char **argv)
     key(genreSearch, Qt::Key_Return, Qt::ControlModifier);
     check(genreRequested == "Scene" && genreSearch->text().isEmpty() && editor.model().crumbCount() == beforeSearch,
           "Ctrl+Enter finds the selected genre without appending a crumb");
+    genreSearch->setText("Portrait");
+    auto *genreMenu = rightClick(list, list->topLevelItem(1), 1);
+    check(genreMenu->actions().size() == 2 && genreMenu->actions().last()->text().contains("Find all")
+          && genreRequested == "Scene" && editor.model().crumbCount() == beforeSearch,
+          "right-clicking the number column offers genre operations without invoking either one");
+    genreMenu->setActiveAction(genreMenu->actions().last());
+    key(genreMenu, Qt::Key_Return);
+    check(genreRequested == "Haiku" && editor.model().crumbCount() == beforeSearch,
+          "the context menu finds the clicked genre independently of the search match");
     genreSearch->setText("Scene");
     key(genreSearch, Qt::Key_Return);
     check(genreSearch->text().isEmpty() && editor.model().record(4).title == "Scene #3",
@@ -133,6 +166,11 @@ int main(int argc, char **argv)
     key(historySearch, Qt::Key_Return);
     check(editor.textCursor().blockNumber() == 2 && historySearch->text().isEmpty(),
           "second identically titled visit navigates to its own position");
+    const int historyPosition = editor.textCursor().position();
+    auto *visitMenu = rightClick(history, history->topLevelItem(1));
+    check(visitMenu->actions().size() == 1 && visitMenu->actions().first()->text() == "Go to passage"
+          && editor.textCursor().position() == historyPosition, "opening a visit menu preserves the manuscript position");
+    key(visitMenu, Qt::Key_Escape);
 
     // A cursor anchored at the previous crumb's end must not travel across
     // the inserted newline, which used to turn two different visits into one.
@@ -270,7 +308,12 @@ int main(int argc, char **argv)
     check(!order->isChecked() && outlineNames(list).first() == "Dawn" &&
           genreSearch->placeholderText() == "Search titles", "returning to generic mode restores the title order");
 
-    app.processEvents();
+    QElapsedTimer layoutTime;
+    layoutTime.start();
+    while (today->parentWidget()->height() >= crumbInformationHeight && layoutTime.elapsed() < 5000) {
+        app.processEvents();
+        QThread::msleep(3);
+    }
     check(today->parentWidget()->height() < crumbInformationHeight,
           "Generic mode gives the freed information-panel space to its navigation lists");
 
@@ -297,6 +340,11 @@ int main(int argc, char **argv)
     check(part->isExpanded() && list->currentItem() == detail && editor.textCursor().blockNumber() == 10,
           "a title search reveals a match inside a closed branch without moving the manuscript caret");
     key(genreSearch, Qt::Key_Escape);
+    const int titlePosition = editor.textCursor().position();
+    auto *titleMenu = rightClick(list, detail);
+    check(titleMenu->actions().size() == 1 && titleMenu->actions().first()->text() == "Go to passage"
+          && editor.textCursor().position() == titlePosition, "a nested Generic title offers its own navigation menu");
+    key(titleMenu, Qt::Key_Escape);
     panel.toggleGenreOrder();
     check(list->currentItem()->text(0).contains("Detail A  ·  Part A › Chapter A › Section A"),
           "alphabetical view supplies visible parent context");

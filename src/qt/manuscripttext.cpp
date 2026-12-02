@@ -245,7 +245,7 @@ void ManuscriptText::replaceVisibleRange(QTextCursor &cursor, const QString &tex
         const auto revised = PrettyText::analyze(line, generic, literal);
         const int next = left + int(text.size());
         const int at = next > 0 ? revised.source.value(next - 1, int(line.size()) - 1) + 1
-                                : revised.source.value(0, 0);
+                                : revised.source.value(0, PrettyText::prefixSize(revised.headingStyle));
         cursor.setPosition(first.position() + at);
         return;
     }
@@ -255,7 +255,7 @@ void ManuscriptText::replaceVisibleRange(QTextCursor &cursor, const QString &tex
     styles.append(b.styles.mid(right));
     // At the start of a heading Enter puts the old title on the following
     // line. In the middle it keeps the heading on its first paragraph.
-    const bool moveTitle = first == last && left == 0 && text.startsWith(u'\n');
+    const bool moveTitle = first == last && left == 0 && !r.isEmpty() && text.startsWith(u'\n');
     const int style = moveTitle ? 0 : (first == last || left > 0) ? a.headingStyle : b.headingStyle;
     QString output;
     int start = 0;
@@ -264,12 +264,10 @@ void ManuscriptText::replaceVisibleRange(QTextCursor &cursor, const QString &tex
             continue;
         if (start)
             output += u'\n';
-        if (end > start) {
-            if (!start)
-                output += PrettyText::prefix(style);
-            else if (end == content.size() && (moveTitle || (first != last && !r.isEmpty())))
-                output += PrettyText::prefix(b.headingStyle);
-        }
+        if (!start && (end > start || first == last))
+            output += PrettyText::prefix(style);
+        else if (end == content.size() && (moveTitle || (first != last && !r.isEmpty())))
+            output += PrettyText::prefix(b.headingStyle);
         output += PrettyText::marked(QStringView(content).mid(start, end - start), styles.mid(start, end - start));
         start = end + 1;
     }
