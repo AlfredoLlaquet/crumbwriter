@@ -232,7 +232,7 @@ Copying formatted writing into another plain text editor gives you the words you
 
 ### Editing Pretty Text directly
 
-**View → Show pretty text** (**Ctrl+Shift+F9**) opens the same manuscript in a word-wrapped monospaced view. The typing, selection, clipboard, Find, and Replace commands use literal characters. Tabs, repeated spaces, trailing spaces, straight quotes, and blank paragraphs survive saving and switching views. List, punctuation, and formatting automation is suspended. Choose the source typeface and size under **Tools → Settings → Writing → Pretty Text font**. It starts at 12 pt in DejaVu Sans Mono on BSD and Linux, Consolas on Windows, and Menlo on macOS, with the system fixed-width font as fallback. The writing font controls disappear from the toolbar, and Bold, Italics, Style, and Horizontal line are unavailable. Press Enter after `1. Apples` to insert a plain line break. Type `--` and two spaces and they stay exactly as entered. Switch back to see the same passage formatted again. Switching keeps your selection and undo history. Rich exports use the writing-view presentation.
+**View → Show pretty text** (**Ctrl+Shift+F9**) opens the same manuscript in a word-wrapped monospaced view. The typing, selection, clipboard, Find, and Replace commands use literal characters. **Delete** (**Supr** on a Spanish keyboard) removes the next character or the current selection. At the end of a paragraph it joins the next paragraph. Tabs, repeated spaces, trailing spaces, straight quotes, and blank paragraphs survive saving and switching views. List, punctuation, and formatting automation is suspended. Choose the source typeface and size under **Tools → Settings → Writing → Pretty Text font**. It starts at 12 pt in DejaVu Sans Mono on BSD and Linux, Consolas on Windows, and Menlo on macOS, with the system fixed-width font as fallback. The writing font controls disappear from the toolbar, and Bold, Italics, Style, and Horizontal line are unavailable. Press Enter after `1. Apples` to insert a plain line break. Type `--` and two spaces and they stay exactly as entered. Switch back to see the same passage formatted again. Switching keeps your selection and undo history. Rich exports use the writing-view presentation.
 
 The complete [Technical Specifications of the Pretty Text Format](docs/Pretty-Text-Format.txt) are also available offline under **Help → Pretty Text Format Specification**. Open it to find or copy literal examples.
 
@@ -664,3 +664,9 @@ The bundled libraries, spelling dictionary, and WordNet thesaurus data have thei
 ### Licenses and credits
 
 **Help → Licenses** opens the project license, artwork and data notices, and the component inventory offline. The FreeBSD 15 test package ships the unmodified MyThes reader, the Unicode-derived symbol catalog, and the BSD first artwork with their notices. The FreeBSD package manager supplies Qt, GLib, Hunspell, the English spelling dictionary and thesaurus data, and the PDF extraction tool separately. The installed documentation is in `/usr/local/share/doc/crumbwriter`. The OpenBSD packaging recipe also includes notices for its bundled word data. The published Windows and macOS installers include notices for the libraries and tools they distribute. Matching source archives and build recipes accompany those installers. [Third-party notices](NOTICE.md) · [Release downloads](https://github.com/AlfredoLlaquet/crumbwriter/releases)
+
+<br>
+
+### Alfredo Llaquet-Alsina is not only a BSD enthusiast, but also a writer. Please visit [www.TheCrumbs.org](https://www.thecrumbs.org/) and take a look at his work, free for everyone.
+
+<br>

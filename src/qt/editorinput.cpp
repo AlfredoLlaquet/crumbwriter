@@ -874,6 +874,11 @@ void ManuscriptEditor::keyPressEvent(QKeyEvent *e)
         }
         if (e->matches(QKeySequence::Undo)) { undo(); return; }
         if (e->matches(QKeySequence::Redo)) { redo(); return; }
+        // Some keyboards include U+007F as the text of the forward Delete key.
+        if (key == Qt::Key_Delete) {
+            QPlainTextEdit::keyPressEvent(e);
+            return;
+        }
         if (isComposedTextKey(*e) || (!e->text().isEmpty() && e->text().front().unicode() >= 0x20
             && !(mods & (Qt::ControlModifier | Qt::AltModifier | Qt::MetaModifier)))) {
             commitRawText(e->text());

@@ -21,6 +21,12 @@ class ReleaseAssets(unittest.TestCase):
         self.version = assets.project_version()
         self.names = assets.installers(self.version)
 
+    def test_freebsd_package_revisions(self):
+        names = assets.installers("4.0")
+        self.assertEqual(names["freebsd15"], "crumbwriter-4.0_3-FreeBSD-15-amd64.pkg")
+        self.assertEqual(names["freebsd14"], "crumbwriter-4.0-FreeBSD-14-amd64.pkg")
+        self.assertEqual(assets.installers("3.3")["freebsd15"], "crumbwriter-3.3-FreeBSD-15-amd64.pkg")
+
     def test_readme_navigation(self):
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
         attribution = "Created and directed by **Alfredo Llaquet-Alsina**. Implemented by **ChatGPT**."

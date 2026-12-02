@@ -165,6 +165,38 @@ void rawInput(ManuscriptEditor& editor)
     check(editor.textCursor().positionInBlock() == 1, "raw caret returns to its precise offset inside a folded prefix");
     editor.setShowManuscriptMarkup(false);
 }
+void rawForwardDelete(ManuscriptEditor& editor)
+{
+    const QString del(QChar(0x7f));
+    editor.setShowManuscriptMarkup(true);
+    for (const QString& payload : {del, QString()}) {
+        editor.loadText("A«B\nEnd");
+        editor.jumpTo(1, false);
+        key(editor, Qt::Key_Delete, payload);
+        source(editor, "AB\nEnd", "raw Delete removes the literal delimiter under the caret");
+        check(editor.textCursor().position() == 1, "raw forward Delete keeps the caret in place");
+        editor.undo();
+        source(editor, "A«B\nEnd", "raw Delete is undoable");
+        editor.redo();
+        source(editor, "AB\nEnd", "raw Delete is redoable");
+        editor.jumpTo(2, false);
+        key(editor, Qt::Key_Delete, payload);
+        source(editor, "ABEnd", "raw Delete joins paragraphs at a line ending");
+        editor.selectRange(1, 4, false);
+        key(editor, Qt::Key_Delete, payload);
+        source(editor, "Ad", "raw Delete removes a selection");
+        editor.jumpTo(2, false);
+        key(editor, Qt::Key_Delete, payload);
+        source(editor, "Ad", "raw Delete at end of file leaves text intact");
+    }
+    editor.loadText("xy");
+    editor.jumpTo(0, false);
+    key(editor, Qt::Key_Delete, del, Qt::KeypadModifier);
+    source(editor, "y", "raw keypad Delete removes an ordinary letter");
+    ime(editor, del);
+    source(editor, del + "y", "raw input methods still accept explicitly committed literal text");
+    editor.setShowManuscriptMarkup(false);
+}
 void deferredSpaces(ManuscriptEditor& editor)
 {
     editor.loadText("west\nNext");
@@ -229,6 +261,7 @@ int main(int argc, char** argv)
     syntaxAndEmphasis(editor);
     unicodeAndClipboard(editor);
     rawInput(editor);
+    rawForwardDelete(editor);
     deferredSpaces(editor);
     rules(editor);
     std::cout << failures << " Pretty Text editing failures\n";

@@ -13,7 +13,7 @@ import tempfile
 
 REPOSITORY = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPOSITORY / "packaging/release"))
-from assets import installers, project_version
+from assets import FREEBSD_REVISIONS, INSTALLERS, project_version, revised_version
 
 WEBSITE = "https://github.com/AlfredoLlaquet/crumbwriter"
 CONTACT = "AlfredoLlaquet@users.noreply.github.com"
@@ -104,18 +104,19 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("destination", type=Path)
     parser.add_argument("--upgrade-fixture", action="store_true", help="also build a CI-only, earlier package")
-    parser.add_argument("--freebsd-revision", type=int, default=0, metavar="N",
+    parser.add_argument("--freebsd-revision", type=int, metavar="N",
                         help="append a FreeBSD package revision, e.g. 4.0_1; the application stays at 4.0")
     args = parser.parse_args()
     build, prefix, target = native_target()
     version = project_version()
-    if args.freebsd_revision < 0 or (args.freebsd_revision and build is not build_pkg):
-        parser.error("--freebsd-revision requires a nonnegative revision on FreeBSD")
-    package_version = f"{version}-{target}" if build is build_deb else version
-    filename_version = version
-    if args.freebsd_revision:
-        package_version = filename_version = f"{version}_{args.freebsd_revision}"
-    filename = installers(filename_version)[target]
+    revision = FREEBSD_REVISIONS.get((version, target), 0)
+    if args.freebsd_revision is not None:
+        if args.freebsd_revision < 0 or build is not build_pkg:
+            parser.error("--freebsd-revision requires a nonnegative revision on FreeBSD")
+        revision = args.freebsd_revision
+    filename_version = revised_version(version, revision)
+    package_version = f"{version}-{target}" if build is build_deb else filename_version
+    filename = INSTALLERS[target].format(version=filename_version)
     args.destination.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory() as temp:
         work = Path(temp)
@@ -136,7 +137,8 @@ def main():
             marker = payload / "share/crumbwriter/upgrade-fixture"
             marker.parent.mkdir(exist_ok=True)
             marker.write_text("Removed when the release replaces the CI fixture.\n")
-            build(stage, work, args.destination / ("UpgradeFixture" + Path(filename).suffix), FIXTURE_VERSION)
+            earlier = revised_version(version, revision - 1) if revision else FIXTURE_VERSION
+            build(stage, work, args.destination / ("UpgradeFixture" + Path(filename).suffix), earlier)
 
 
 if __name__ == "__main__":

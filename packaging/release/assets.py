@@ -16,6 +16,12 @@ INSTALLERS = {
     "windows": "CrumbWriter-{version}-Windows-x64-Setup.exe",
     "macos": "CrumbWriter-{version}-macOS-Universal.dmg",
 }
+# FreeBSD 15 writers received development packages up to and including 4.0_2.
+FREEBSD_REVISIONS = {("4.0", "freebsd15"): 3}
+
+
+def revised_version(version, revision):
+    return f"{version}_{revision}" if revision else version
 
 
 def project_version():
@@ -28,7 +34,8 @@ def project_version():
 
 
 def installers(version):
-    return {target: name.format(version=version) for target, name in INSTALLERS.items()}
+    return {target: name.format(version=revised_version(version, FREEBSD_REVISIONS.get((version, target), 0)))
+            for target, name in INSTALLERS.items()}
 
 
 if __name__ == "__main__":

@@ -5,6 +5,7 @@
 set -eu
 packages=$(cd "$1" && pwd)
 external_display=${2:-}
+fixture_version=0.0.1
 work=$(mktemp -d)
 editor_pid= server_pid=
 cleanup() {
@@ -35,6 +36,7 @@ case $(uname -s) in
             # Check their presence in the download and the installed standard copyright file.
             dpkg-deb --fsys-tarfile "$release" | tar -tf - > "$work/contents"
             grep -Fx './usr/share/doc/crumbwriter/BETTER_AGENTS.md' "$work/contents"
+            grep -Fx './usr/share/doc/crumbwriter/Pretty-Text-Format.txt' "$work/contents"
             grep -Fx './usr/share/doc/crumbwriter/COPYING-MyThes' "$work/contents"
             grep -Fx './usr/share/doc/crumbwriter/COPYING-BSD-first' "$work/contents"
             test -s /usr/share/doc/crumbwriter/copyright
@@ -51,12 +53,15 @@ case $(uname -s) in
         prefix=/usr/local
         expected=$(pkg query -F "$release" '%v')
         product_version=${expected%_*}
+        fixture_version=$(pkg query -F "$fixture" '%v')
+        test "$(pkg version -t "$fixture_version" "$expected")" = '<'
         test "$(basename "$release")" = "crumbwriter-$expected-FreeBSD-$major-amd64.pkg"
         install_package() { pkg install -y "$1"; }
         installed_version() { pkg query '%v' crumbwriter; }
         remove_package() { pkg delete -y crumbwriter; }
         verify_docs() {
             test -s "$prefix/share/doc/crumbwriter/BETTER_AGENTS.md"
+            test -s "$prefix/share/doc/crumbwriter/Pretty-Text-Format.txt"
             test -s "$prefix/share/doc/crumbwriter/COPYING-MyThes"
             test -s "$prefix/share/doc/crumbwriter/COPYING-BSD-first"
         }
@@ -78,7 +83,7 @@ printf '%s\n' 'Lluna' > "$name.dictionary"
 printf '%s\n' 'literal-guillemets=true' > "$name.config"
 
 install_package "$fixture"
-test "$(installed_version)" = 0.0.1
+test "$(installed_version)" = "$fixture_version"
 test -f "$prefix/share/crumbwriter/upgrade-fixture"
 if [ -n "$external_display" ]; then
     DISPLAY=$external_display
