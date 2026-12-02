@@ -36,7 +36,7 @@ QString navigationHint(const QString &search, QStringList actions)
     actions.prepend(search);
     actions.append(QObject::tr("<b>Esc</b> — Return to the manuscript"));
     actions.append(QObject::tr("<b>F9</b> — Show or hide the navigation panel"));
-    return QStringLiteral("<qt><p style=\"white-space: pre\">%1</p></qt>").arg(actions.join(QStringLiteral("<br>")));
+    return PanelSearch::shortcutHint(actions);
 }
 
 // The default information panel fits its text. A saved manual height takes

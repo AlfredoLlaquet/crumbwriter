@@ -15,7 +15,7 @@
 #include "manuscripteditor.h"
 #include "manuscripttext.h"
 #include "prettytext.h"
-#include "titlespacing.h"
+#include "writingspacing.h"
 #include <QApplication>
 #include <QClipboard>
 #include <QElapsedTimer>
@@ -250,7 +250,7 @@ int main(int argc, char** argv)
     const auto name = tmp.filePath("Harbor.txt");
     DocumentStore store;
     store.setSnapshotProvider([&] { return e.manuscriptText(); });
-    store.captureFormat = [] { return DocumentStore::FormatState { TitleSpacing().encode(), {}, false }; };
+    store.captureFormat = [] { return DocumentStore::FormatState { WritingSpacing().encode(), {}, false }; };
     store.markEdited();
     store.saveAs(name, false);
     waitFor(store);
@@ -302,7 +302,7 @@ int main(int argc, char** argv)
     QVector<FormatCompanion::Sidecar> captured;
     bookmarks.appendSnapshot(captured);
     check(FormatCompanion::stage(
-              legacy, e.manuscriptText().toUtf8(), TitleSpacing().encode(),
+              legacy, e.manuscriptText().toUtf8(), WritingSpacing().encode(),
               captured, false, &error),
         "prepare recovery transaction");
     check(put(legacy, e.manuscriptText().toUtf8()) && FormatCompanion::recover(legacy, &error),
@@ -311,10 +311,10 @@ int main(int argc, char** argv)
             && !QFileInfo::exists(legacy + ".fmt-pending"),
         "complete single-format set after interruption");
     check(FormatCompanion::recover(legacy, &error), "recovery is idempotent");
-    TitleSpacing different;
-    different.height = { 13, 4, 19, 8 };
-    different.enabled = { false, true, true, false };
-    check(TitleSpacing::decode(different.encode()) == std::optional<TitleSpacing>(different),
+    WritingSpacing different;
+    different.titles.height = { 13, 4, 19, 8 };
+    different.titles.enabled = { false, true, true, false };
+    check(WritingSpacing::decode(different.encode()) == std::optional<WritingSpacing>(different),
         "eight settings round trip");
     check(put(legacy + ".fmt", "invalid value") && !FormatCompanion::isLegacy(legacy),
         "malformed fmt identifies current format");
@@ -337,7 +337,7 @@ int main(int argc, char** argv)
         "two complete spacing groups");
     groups.last()->setChecked(false);
     dialog->findChild<QDialogButtonBox *>()->button(QDialogButtonBox::Ok)->click();
-    check(TitleSpacing::decode(read(legacy + ".fmt")) == std::optional<TitleSpacing>(TitleSpacing()),
+    check(WritingSpacing::decode(read(legacy + ".fmt")) == std::optional<WritingSpacing>(WritingSpacing()),
         "clearing Current manuscript copies General");
     check(
         pref.saveDelay() == 300 && pref.enabled("live-save") && !pref.enabled("copy-deleted"), "writing defaults");

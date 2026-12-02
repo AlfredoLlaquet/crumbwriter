@@ -70,8 +70,11 @@ public:
             bounds.setHeight(qMax(bounds.height(), 2 * editor->ruleSelectionPadding + 1 + bottom));
         }
         const bool before = next.isValid() && model->headingLevel(line + 1) > 0;
-        if (next.isValid() && !heading && !before && side < 0)
-            bounds.setHeight(bounds.height() + qMax(1, qRound(editor->fontMetrics().height() / 4.0)));
+        if (next.isValid() && !heading && !before && side < 0) {
+            const auto& gaps = editor->writingSpacing().paragraphs;
+            const int percent = model->isGeneric() ? gaps.generic : gaps.crumb;
+            bounds.setHeight(bounds.height() + qRound(editor->fontMetrics().height() * percent / 100.0));
+        }
         if (heading) {
             bounds.setHeight(bounds.height() + top);
             if (space.enabled[TitleSpacing::MarginAfter])
@@ -1121,14 +1124,14 @@ int ManuscriptEditor::titleSpacingSide(const QTextBlock& block) const
     const int line = block.blockNumber();
     if (model_->headingLevel(line) || model_->paragraphRole(line) == ParagraphRole::HorizontalRule)
         return -1;
-    if (spacing_.enabled[TitleSpacing::BlankBefore] && block.next().isValid() && model_->headingLevel(line + 1))
+    if (spacing_.titles.enabled[TitleSpacing::BlankBefore] && block.next().isValid() && model_->headingLevel(line + 1))
         return TitleSpacing::BlankBefore;
-    if (spacing_.enabled[TitleSpacing::BlankAfter] && line > 0 && model_->headingLevel(line - 1))
+    if (spacing_.titles.enabled[TitleSpacing::BlankAfter] && line > 0 && model_->headingLevel(line - 1))
         return TitleSpacing::BlankAfter;
     return -1;
 }
 
-void ManuscriptEditor::setTitleSpacing(const TitleSpacing& value)
+void ManuscriptEditor::setWritingSpacing(const WritingSpacing& value)
 {
     if (value == spacing_)
         return;

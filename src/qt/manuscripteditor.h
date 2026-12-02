@@ -3,7 +3,7 @@
 
 #include "crumbmodel.h"
 #include "genericlist.h"
-#include "titlespacing.h"
+#include "writingspacing.h"
 #include <QtGui/QTextBlock>
 #include <QtGui/QTextDocument>
 #include <QtWidgets/QPlainTextEdit>
@@ -54,11 +54,13 @@ public:
     {
         return writingFont_;
     }
-    void setTitleSpacing(const TitleSpacing& spacing);
+    void setWritingSpacing(const WritingSpacing& spacing);
+    const WritingSpacing& writingSpacing() const { return spacing_; }
+    void setTitleSpacing(const TitleSpacing& titles) { setWritingSpacing({titles, spacing_.paragraphs}); }
     int titleSpacingSide(const QTextBlock& block) const;
     const TitleSpacing& titleSpacing() const
     {
-        return spacing_;
+        return spacing_.titles;
     }
     void setSmartLists(bool body, bool headings);
     bool smartListsEnabled() const { return smartLists_; }
@@ -74,6 +76,7 @@ public:
     bool copiesDeletedText() const { return copyDeleted_; }
     void copyRemovedText(const QString &text);
     std::function<void()> onTypedText;
+    std::function<void(const QString&)> onPasteRefused;
     void finishTyping();
     void prepareSearch();
     void clearEditorSelection();
@@ -173,8 +176,8 @@ private:
     void removeByKey(bool backward, bool byWord);
     void beginInputBlock(QTextCursor &cursor, EditRun run);
     void eraseSelection(QTextCursor cursor, EditRun run = EditRun::None, bool wholeWord = false);
-    void insertSelection(const QString &text, Input kind);
-    bool allowsWritingInput(const QTextCursor& selection, const QString& text, bool freshLine = false) const;
+    void insertSelection(const QString &text, Input kind, QString *pasteReason = nullptr);
+    bool allowsWritingInput(const QTextCursor& selection, const QString& text, bool freshLine = false, QString *pasteReason = nullptr) const;
     bool replaceAt(QTextCursor &cursor, const QString &text, Input kind);
     int emphasisStart(const QTextBlock& block) const;
     bool insertWithEmphasis(QTextCursor& cursor, const QString& text);
@@ -216,7 +219,7 @@ private:
     int projectedAnchor_ = -1, projectedCaret_ = -1;
     int projectionRevision_ = -1;
     void refreshExtraSelections();
-    TitleSpacing spacing_;
+    WritingSpacing spacing_;
     void clearProposal();
     void setProposal(const QTextBlock& block, const QString& value);
     void surroundNewTitle(QTextBlock block);

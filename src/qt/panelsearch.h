@@ -10,6 +10,7 @@ class QModelIndex;
 class PanelSearch final : public PromptLineEdit {
 public:
     PanelSearch(QAbstractItemView *view, QWidget *parent, int role = Qt::DisplayRole);
+    static QString shortcutHint(const QStringList &actions);
     void focusSearch();
     void refresh();
     void activateCurrent(bool alternate = false);

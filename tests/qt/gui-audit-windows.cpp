@@ -225,10 +225,15 @@ void auditSettings(GuiAudit &audit, MainWindow &window)
     dismiss(picker);
     audit.require(color->isVisible(), "The underline color field remains available after canceling the chooser");
     tabs->setCurrentIndex(2);
-    audit.require(tabs->count() == 3 && tabs->tabText(2).remove('&') == QStringLiteral("Title spacing")
+    audit.require(tabs->count() == 4 && tabs->tabText(2).remove('&') == QStringLiteral("Title spacing")
                   && settings->findChild<QDialogButtonBox *>()->button(QDialogButtonBox::Apply)->isVisible(),
-                  "Title spacing and its Apply button appear directly on the last tab");
+                  "Title spacing and its Apply button appear on the third tab");
     audit.capture("settings-title-spacing", settings);
+    tabs->setCurrentIndex(3);
+    audit.require(tabs->tabText(3).remove('&') == QStringLiteral("Paragraph spacing") &&
+                  settings->findChild<QDialogButtonBox *>()->button(QDialogButtonBox::Apply)->isVisible(),
+                  "Paragraph spacing has its own tab and Apply button");
+    audit.capture("settings-paragraph-spacing", settings);
     dismiss(settings);
 }
 
@@ -752,11 +757,13 @@ void auditWindows(GuiAudit &audit, MainWindow &window)
     inspect({"document-menu", "document-menu-edit", "document-menu-navigate", "document-menu-view", "document-menu-window", "macos-menu-bar"},
             [&] { auditMenus(audit, window); });
     inspect({"search-and-replace", "search-modes", "recent-searches"}, [&] { auditSearch(audit, window); });
-    inspect({"history-hint", "genres-hint"}, [&] {
+    inspect({"history-hint", "genres-hint", "characters-hint", "recurring-hint"}, [&] {
+        auditNavigationHint(audit, window, "charactersSearch", "characters-hint");
+        auditNavigationHint(audit, window, "recurringSearch", "recurring-hint");
         auditNavigationHint(audit, window, "historySearch", "history-hint");
         auditNavigationHint(audit, window, "genresSearch", "genres-hint");
     });
-    inspect({"settings-writing", "settings-terms", "settings-title-spacing", "underline-color"}, [&] { auditSettings(audit, window); });
+    inspect({"settings-writing", "settings-terms", "settings-title-spacing", "settings-paragraph-spacing", "underline-color"}, [&] { auditSettings(audit, window); });
     inspect({"keyboard-shortcuts", "about", "license", "full-crumb-title", "statistics", "arrange-panels"},
             [&] { auditInformation(audit, window); });
     inspect({"bookmark-add", "bookmarks-tree", "bookmark-rename-category", "bookmarks-list", "bookmark-edit",

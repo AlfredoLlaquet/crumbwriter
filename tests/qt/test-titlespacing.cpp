@@ -337,6 +337,100 @@ void testRuleBand(ManuscriptEditor& editor)
     editor.setPaperPalette(originalPalette);
 }
 
+void testParagraphLayout(ManuscriptEditor &editor)
+{
+    const auto originalFont = editor.font();
+    const QString prose = QStringLiteral("River ").repeated(55);
+    for (bool crumb : {false, true}) {
+        const auto text = (crumb ? QStringLiteral("Book // Crumb 1: Sea: ") : QString()) + prose + "\nSecond paragraph";
+        editor.loadText(text);
+        auto font = originalFont;
+        for (int points : {12, 21}) {
+            font.setPointSize(points);
+            editor.setFont(font);
+            const int height = editor.fontMetrics().height();
+            auto top = [&] {
+                QApplication::processEvents();
+                return editor.cursorRect(QTextCursor(editor.document()->findBlockByNumber(1))).top();
+            };
+            WritingSpacing settings;
+            settings.paragraphs = {0, 0};
+            editor.setWritingSpacing(settings);
+            const int base = top();
+            CHECK(editor.document()->firstBlock().layout()->lineCount() > 1);
+            editor.setWritingSpacing({});
+            CHECK(top() - base == (crumb ? qRound(0.25 * height) : 0));
+            settings.paragraphs = {50, 125};
+            editor.setWritingSpacing(settings);
+            CHECK(top() - base == qRound(height * (crumb ? 0.5 : 1.25)));
+            editor.setShowManuscriptMarkup(true);
+            const int raw = top();
+            editor.setWritingSpacing({});
+            CHECK(top() == raw);
+            editor.setShowManuscriptMarkup(false);
+            CHECK(editor.manuscriptText() == text && !editor.document()->isUndoAvailable());
+        }
+    }
+    editor.setFont(originalFont);
+    editor.setWritingSpacing({});
+}
+
+void testParagraphSettings(ManuscriptEditor &editor, const QTemporaryDir &directory)
+{
+    const QString name = directory.filePath("Older spacing.txt");
+    put(name, "A paragraph.\nAnother paragraph.");
+    WritingSpacing old;
+    old.titles.height[TitleSpacing::MarginBefore] = 17;
+    auto oldJson = QJsonDocument::fromJson(old.encode()).object();
+    oldJson.remove("paragraphSpacing");
+    const auto oldBytes = QJsonDocument(oldJson).toJson();
+    put(name + ".fmt", oldBytes);
+    WritingSpacing defaults;
+    defaults.paragraphs = {60, 10};
+    QString error, text;
+    DocumentStore store;
+    CHECK(store.open(name, false, &text, &error));
+    ManuscriptOptions options(&editor, &store, &editor);
+    options.setGeneral(defaults);
+    CHECK(options.resetForPath(name, &error));
+    CHECK(editor.titleSpacing() == old.titles && editor.writingSpacing().paragraphs == ParagraphSpacing());
+    CHECK(read(name + ".fmt") == oldBytes);
+    Preferences prefs(directory.filePath("paragraph-settings.ini"));
+    prefs.show(&editor, &options);
+    auto *dialog = editor.findChild<QDialog *>("preferencesDialog");
+    auto *tabs = dialog->findChild<QTabWidget *>();
+    tabs->setCurrentIndex(2);
+    auto titles = tabs->currentWidget()->findChildren<QGroupBox *>();
+    CHECK(titles.last()->isChecked());
+    titles.last()->findChildren<QSpinBox *>().first()->setValue(29);
+    tabs->setCurrentIndex(3);
+    const auto groups = tabs->currentWidget()->findChildren<QGroupBox *>();
+    auto *general = groups.first();
+    auto *current = groups.last();
+    auto local = current->findChildren<QSpinBox *>();
+    auto *apply = dialog->findChild<QDialogButtonBox *>()->button(QDialogButtonBox::Apply);
+    CHECK(local.size() == 2 && current->isChecked() && local[0]->isEnabled());
+    CHECK(local[0]->value() == 25 && local[1]->value() == 0 && local[1]->accessibleName().contains("% of font height"));
+    local[0]->setValue(60);
+    local[1]->setValue(75);
+    apply->click();
+    auto saved = WritingSpacing::decode(read(name + ".fmt"));
+    CHECK(saved && saved->paragraphs.generic == 75 && saved->paragraphs.crumb == 60);
+    CHECK(saved->titles.height[0] == 29 && saved->titles.height[TitleSpacing::MarginBefore] == 17);
+    general->findChild<QPushButton *>()->click();
+    current->setChecked(false);
+    apply->click();
+    CHECK(!current->isChecked() && !local[0]->isEnabled() && local[0]->value() == 25 && local[1]->value() == 0);
+    CHECK(options.general.paragraphs == ParagraphSpacing() && editor.writingSpacing().titles == saved->titles);
+    CHECK(options.resetForPath(name, &error) && editor.writingSpacing().paragraphs == ParagraphSpacing());
+    CHECK(read(name) == "A paragraph.\nAnother paragraph.");
+    auto invalid = oldJson;
+    invalid["paragraphSpacing"] = QJsonObject{{"crumb", -1}, {"generic", 5}};
+    CHECK(!WritingSpacing::decode(QJsonDocument(invalid).toJson()));
+    dialog->reject();
+    QApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+}
+
 void testSettings(ManuscriptEditor& editor, const QTemporaryDir& directory)
 {
     const QString name = directory.filePath("Settings.txt");
@@ -362,21 +456,21 @@ void testSettings(ManuscriptEditor& editor, const QTemporaryDir& directory)
     inactiveHeight->setValue(23);
     apply->click();
     CHECK(current->isChecked());
-    CHECK(TitleSpacing::decode(read(name + ".fmt"))->height[TitleSpacing::MarginAfter] == 23);
+    CHECK(WritingSpacing::decode(read(name + ".fmt"))->titles.height[TitleSpacing::MarginAfter] == 23);
     current->setChecked(false);
     apply->click();
     CHECK(!current->isChecked());
-    CHECK(TitleSpacing::decode(read(name + ".fmt")) == std::optional<TitleSpacing>(TitleSpacing()));
+    CHECK(WritingSpacing::decode(read(name + ".fmt")) == std::optional<WritingSpacing>(WritingSpacing()));
     groups.first()->findChildren<QSpinBox*>().first()->setValue(17);
     apply->click();
     CHECK(current->isChecked() && current->findChildren<QSpinBox*>().first()->value() == 10);
     inactiveHeight->setValue(29);
     dialog->reject();
-    CHECK(options.general.height[0] == 17 && editor.titleSpacing() == TitleSpacing());
+    CHECK(options.general.titles.height[0] == 17 && editor.titleSpacing() == TitleSpacing());
     CHECK(read(name) == source);
     put(name + ".fmt", "external edit");
-    TitleSpacing altered;
-    altered.height[1] = 18;
+    WritingSpacing altered;
+    altered.titles.height[1] = 18;
     CHECK(!options.setSpacing(altered, &error) && read(name + ".fmt") == "external edit");
 }
 
@@ -406,12 +500,12 @@ void testMigration(const QTemporaryDir& directory)
     CHECK(store.open(name, false, &text, &error));
     store.setSnapshotProvider([&] { return converted; });
     store.captureFormat = [] {
-        return DocumentStore::FormatState {TitleSpacing().encode(),
+        return DocumentStore::FormatState {WritingSpacing().encode(),
             {{".characters", QByteArray("River\n"), "River\n"}, {".bookmarks", QByteArray("older marks"), "mapped marks"}}, true};
     };
     store.onError = [&](const QString& why) { error = why; };
     const auto copy = directory.filePath("Copy.txt");
-    const auto format = TitleSpacing().encode();
+    const auto format = WritingSpacing().encode();
     QLockFile busy(copy + ".fmt-write.lock");
     CHECK(busy.tryLock());
     store.saveAs(copy, false);
@@ -495,7 +589,7 @@ void testOpenedWindow(const QTemporaryDir& directory)
     }
     QApplication::processEvents();
     CHECK(read(name) == window.editor()->manuscriptText().toUtf8());
-    CHECK(TitleSpacing::decode(read(name + ".fmt")).has_value());
+    CHECK(WritingSpacing::decode(read(name + ".fmt")).has_value());
     CHECK(QJsonDocument::fromJson(read(name + ".bookmarks")).object().value("bookmarks").toArray().first()
         .toObject().value("line").toInt() == 1);
 
@@ -533,7 +627,10 @@ int main(int argc, char** argv)
     testNativeRows(editor);
     testSpacingInk(editor);
     testRuleBand(editor);
+    testParagraphLayout(editor);
     testSettings(editor, directory);
+    QApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+    testParagraphSettings(editor, directory);
     testMigration(directory);
     testOpenedWindow(directory);
     return EXIT_SUCCESS;

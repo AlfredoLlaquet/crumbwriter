@@ -858,7 +858,7 @@ void testManuscriptLinks(const QTemporaryDir &tmp)
 void testWritingTools(const QTemporaryDir &tmp)
 {
     const auto path = tmp.filePath("Writing.txt");
-    write(path + ".fmt", TitleSpacing().encode());
+    write(path + ".fmt", WritingSpacing().encode());
     write(path, QStringLiteral("A Book//Crumb 1: T: red—blue / fox.\nCrumb 2: U: end\n").toUtf8());
     write(path + ".characters", "\"Fox, Captain\", Red Fox\n");
     write(path + ".recurring", "red, scarlet\n");

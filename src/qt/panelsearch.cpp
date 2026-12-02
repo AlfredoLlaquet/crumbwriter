@@ -82,6 +82,11 @@ PanelSearch::PanelSearch(QAbstractItemView *view, QWidget *parent, int role)
     });
 }
 
+QString PanelSearch::shortcutHint(const QStringList &actions)
+{
+    return QStringLiteral("<qt><p style=\"white-space: pre\">%1</p></qt>").arg(actions.join(QStringLiteral("<br>")));
+}
+
 void PanelSearch::focusSearch()
 {
     setFocus(Qt::ShortcutFocusReason);

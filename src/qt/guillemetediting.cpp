@@ -149,7 +149,7 @@ void ManuscriptEditor::setProposal(const QTextBlock& block, const QString& value
 
 void ManuscriptEditor::surroundNewTitle(QTextBlock block)
 {
-    if (spacing_.enabled[TitleSpacing::BlankAfter]) {
+    if (spacing_.titles.enabled[TitleSpacing::BlankAfter]) {
         QTextCursor after(block);
         after.movePosition(QTextCursor::EndOfBlock);
         after.insertBlock();
@@ -157,7 +157,7 @@ void ManuscriptEditor::surroundNewTitle(QTextBlock block)
     const auto previous = block.previous();
     const bool sharedBlank = previous.isValid() && previous.text().trimmed().isEmpty()
         && previous.previous().isValid() && PrettyText::heading(previous.previous().text());
-    if (spacing_.enabled[TitleSpacing::BlankBefore] && !sharedBlank) {
+    if (spacing_.titles.enabled[TitleSpacing::BlankBefore] && !sharedBlank) {
         QTextCursor before(block);
         before.insertBlock();
     }

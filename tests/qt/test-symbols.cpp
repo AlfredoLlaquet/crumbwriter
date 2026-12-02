@@ -62,6 +62,10 @@ void catalogSearch()
     check(!catalog.search("U+26").isEmpty() && catalog.search("U+D800").isEmpty() &&
           catalog.search("U+FEFF").isEmpty() && catalog.search("U+0416").isEmpty(),
           "hex prefix searches stay within the curated catalog");
+    const QStringList oldGuillemets{"U+00AB", "U+00BB", "U+2039", "U+203A"};
+    check(catalog.search({}, {}, &oldGuillemets).isEmpty(), "old favorites and recents cannot restore a guillemet");
+    for (const QString &code : oldGuillemets)
+        check(catalog.search(code).isEmpty(), "reserved guillemet is absent from symbol search");
     const QStringList scoped{"U+2661", "U+2014"};
     const auto favorites = catalog.search({}, {}, &scoped);
     check(favorites.size() == 2 && catalog.at(favorites.first()).code == scoped.first(), "saved order");

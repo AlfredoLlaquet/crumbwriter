@@ -34,7 +34,7 @@ private:
     QWidget *synonymPage(QWidget *parent);
     QSettings settings_;
     QPointer<QDialog> dialog_;
-    QPointer<QStackedWidget> spacingPages_;
+    QPointer<QStackedWidget> titlePages_, paragraphPages_;
     QPointer<ManuscriptOptions> currentManuscript_;
 };
 

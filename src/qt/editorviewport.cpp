@@ -122,7 +122,7 @@ void ManuscriptEditor::paintEvent(QPaintEvent *event)
                         const auto caret = cursorRect();
                         const int start = caret.right() + 2;
                         QFont hintFont = font();
-                        hintFont.setPointSize(qMax(1, spacing_.height[side]));
+                        hintFont.setPointSize(qMax(1, spacing_.titles.height[side]));
                         painter.setFont(hintFont);
                         painter.setPen(EditorColors::titleSpacingHint(paperAtCaret()));
                         painter.drawText(QRect(start, caret.top(), viewport()->width() - start, caret.height()),

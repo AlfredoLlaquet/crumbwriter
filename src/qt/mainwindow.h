@@ -79,6 +79,7 @@ private:
     void showHelp(bool licenses = false);
     void updateModeControls();
     void focusNavigation(bool titlesOrGenres);
+    void showTermList(bool recurring);
     void focusSynonyms(bool recurring);
     void showPanel(QWidget *panel, bool show, int &preferredWidth);
     void showSidebar(bool show);

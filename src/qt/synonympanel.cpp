@@ -18,6 +18,8 @@
 #include <QMessageBox>
 #include <QPushButton>
 #include <QScreen>
+#include <QScrollBar>
+#include <QSignalBlocker>
 #include <QSplitter>
 #include <QTextDocument>
 #include <QToolButton>
@@ -124,26 +126,37 @@ public:
         search_->setObjectName(id_ + QStringLiteral("Search"));
         search_->setPlaceholderText(tr("Search %1").arg(id_));
         search_->setAccessibleName(search_->placeholderText());
-        search_->setToolTip(tr("Search any synonym (%1). Up and Down move between matches. "
-                               "Enter finds occurrences. Ctrl+Enter or a left-click inserts a name. Choose a spelling when the entry has several.").arg(keys));
         const auto addSelection = suffix == ".characters" ? QStringLiteral("Ctrl+Shift+C") : QStringLiteral("Ctrl+Shift+R");
 #ifdef Q_OS_MACOS
         const auto addEntry = QStringLiteral("Ctrl+I");
 #else
         const auto addEntry = QStringLiteral("Insert");
 #endif
-        label->setToolTip(tr("%1 searches %2. %3 adds the manuscript selection directly.\n"
-                             "Up and Down choose a match. Enter finds occurrences. Ctrl+Enter inserts a name.\n"
-                             "%4 adds an entry. F2 edits it. Delete removes it. F5 reloads this list.\n"
-                             "Escape returns to the manuscript. Shift+F9 shows or hides the term lists.\n"
-                             "In the manuscript, F5 completes a name. F6 and Shift+F6 visit its previous and next mentions.")
-                              .arg(keys, title, addSelection, addEntry));
+        const auto hint = PanelSearch::shortcutHint({
+            tr("<b>%1</b> — Search %2 by any name").arg(keys, title),
+            tr("<b>%1</b> — Add the manuscript selection to %2").arg(addSelection, title),
+            tr("<b>↑ / ↓</b> — Move between matches"),
+            tr("<b>Enter</b> — Find all occurrences"),
+            tr("<b>Ctrl+Enter or left-click</b> — Insert a name at the caret"),
+            tr("<b>%1</b> — Add an entry").arg(addEntry),
+            tr("<b>F2</b> — Edit the selected entry"),
+            tr("<b>Delete</b> — Remove the selected entry"),
+            tr("<b>F5</b> — Reload this list"),
+            tr("<b>Esc</b> — Return to the manuscript"),
+            tr("<b>Shift+F9</b> — Show or hide the term lists"),
+            tr("<b>F5 in the manuscript</b> — Complete a name"),
+            tr("<b>F6 in the manuscript</b> — Go to the previous mention"),
+            tr("<b>Shift+F6 in the manuscript</b> — Go to the next mention")
+        });
+        label->setToolTip(hint);
+        search_->setToolTip(hint);
         search_->installEventFilter(this);
         layout->addWidget(search_);
         list_->setObjectName(id_ + QStringLiteral("List"));
         list_->setAccessibleName(title);
         list_->setEditTriggers(QAbstractItemView::NoEditTriggers);
         list_->setUniformItemSizes(true);
+        list_->setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
         list_->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
         list_->setMinimumSize(0, 0);
         list_->setSizeAdjustPolicy(QAbstractScrollArea::AdjustIgnored);
@@ -176,6 +189,29 @@ public:
         model_->setGroups(file.groups());
         if (!select.aliases.isEmpty()) list_->setCurrentIndex(model_->index(file.groups().indexOf(select), 0));
         search_->refresh();
+    }
+    void revealEntry(const SynonymEntry &entry)
+    {
+        const auto index = model_->index(file.groups().indexOf(entry), 0);
+        if (!index.isValid()) return;
+        show();
+        if (!index.data(Qt::UserRole).toString().contains(search_->text(), Qt::CaseInsensitive))
+            search_->clear();
+        list_->setCurrentIndex(index);
+        // Revealing the sidebar or a hidden section may resize the list on the next layout.
+        QTimer::singleShot(0, list_, [this, target = QPersistentModelIndex(index)] {
+            if (!target.isValid() || target != list_->currentIndex()) return;
+            list_->doItemsLayout();
+            list_->scrollTo(target, QAbstractItemView::PositionAtCenter);
+            auto *bar = list_->verticalScrollBar();
+            const int position = bar->value() + list_->visualRect(target).center().y() - list_->viewport()->rect().center().y();
+            // The first, last, or only entry can also be centered. Keep a short list's scrollbar hidden.
+            if (position < bar->minimum() || position > bar->maximum()) {
+                const QSignalBlocker guard(bar);
+                bar->setRange(qMin(position, bar->minimum()), qMax(position, bar->maximum()));
+            }
+            bar->setValue(position);
+        });
     }
     void clearView()
     {
@@ -520,13 +556,16 @@ QString SynonymPanel::addTerm(const QString &name, bool recurring)
     auto *section = recurring ? recurring_ : characters_;
     const auto listName = section->accessibleName();
     for (const auto& entry : section->file.groups())
-        if (entry.aliases.contains(name, Qt::CaseInsensitive))
+        if (entry.aliases.contains(name, Qt::CaseInsensitive)) {
+            section->revealEntry(entry);
             return tr("%1 is already listed in %2.").arg(name, listName);
+        }
     QString error;
     const bool saved = section->file.add(SynonymFile::format({ name }), false, &error);
     if (!saved && !section->file.hasPending()) return error;
     section->updateList();
     changed();
+    section->revealEntry({{name}, false});
     return saved ? tr("Added %1 to %2.").arg(name, listName) : error;
 }
 

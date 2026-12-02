@@ -80,7 +80,7 @@ This appendix recommends writing aids for applications such as Crumb Writer. A r
 
 – – Reserved characters in the writing view
 
-Crumb Writer reserves « and » for bold and ‹ and › for italics. Use quotation marks for quotations. In the formatted writing view, entering a guillemet or introducing a structural title or divider marker directly is refused. This applies to typing, pasted text, and Insert Symbol. An em dash between words remains ordinary punctuation. Use the style controls for headings and emphasis, and Insert divider for a divider. Show pretty text permits direct entry of all source characters.
+Crumb Writer reserves « and » for bold and ‹ and › for italics. Use quotation marks for quotations. In the formatted writing view, entering a guillemet or introducing a structural title or divider marker directly is refused. This applies to typing, pasted text, and Insert Symbol. An em dash between words remains ordinary punctuation. Use the style controls for headings and emphasis, and Insert divider for a divider. Show pretty text permits direct entry of all source characters. A refused paste names the character or explains the title or divider it would create. The Insert Symbol window omits all four guillemets.
 
 – – Spaces in prose
 

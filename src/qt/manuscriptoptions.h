@@ -1,14 +1,15 @@
 #pragma once
 
 #include "textcompanion.h"
-#include "titlespacing.h"
+#include "writingspacing.h"
 #include <QObject>
 #include <QPointer>
 #include <functional>
 
 class QDialog;
 class QWidget;
-class TitleSpacingPage;
+class SpacingPage;
+enum class SpacingSection { Titles, Paragraphs };
 class DocumentStore;
 class ManuscriptEditor;
 
@@ -27,14 +28,14 @@ public:
     bool pending() const { return config_.hasPending(); }
     void setLineStyle(int style);
     bool legacyLiteralDialogue() const;
-    void setGeneral(const TitleSpacing& value);
+    void setGeneral(const WritingSpacing& value);
     FormatCompanion::LegacyTitles legacyTitleRules(bool knownOlderEdition) const;
-    bool setSpacing(const TitleSpacing& value, QString* error);
+    bool setSpacing(const WritingSpacing& value, QString* error);
     bool fmtDamaged = false, pendingLegacy = false;
-    TitleSpacing general;
+    WritingSpacing general;
     QByteArray formatBytes() const;
-    std::function<void(const TitleSpacing&)> saveGeneral;
-    QWidget *spacingPage(QWidget *parent);
+    std::function<void(const WritingSpacing&)> saveGeneral;
+    QWidget *spacingPage(SpacingSection section, QWidget *parent);
     bool applySpacingPage();
 
     void showBackupComparison();
@@ -46,5 +47,5 @@ private:
     TextCompanion config_{QStringLiteral(".config")};
     TextCompanion recoveryConfig_{QStringLiteral(".config")};
     QPointer<QDialog> comparison_;
-    QPointer<TitleSpacingPage> spacingPage_;
+    std::array<QPointer<SpacingPage>, 2> spacingPages_;
 };

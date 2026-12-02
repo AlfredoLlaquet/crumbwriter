@@ -45,10 +45,6 @@
 2019	RIGHT SINGLE QUOTATION MARK	Closing single quotation mark	apostrophe|possessive|contraction|right quote|curly quote
 201C	LEFT DOUBLE QUOTATION MARK	Opening double quotation mark	double quote|left quote|curly quotes|speech
 201D	RIGHT DOUBLE QUOTATION MARK	Closing double quotation mark	double quote|right quote|curly quotes|speech
-00AB	LEFT-POINTING DOUBLE ANGLE QUOTATION MARK	Opening guillemet	French quote|angle quote|chevron|double
-00BB	RIGHT-POINTING DOUBLE ANGLE QUOTATION MARK	Closing guillemet	French quote|angle quote|chevron|double
-2039	SINGLE LEFT-POINTING ANGLE QUOTATION MARK	Opening single guillemet	angle quote|chevron|inline footnote
-203A	SINGLE RIGHT-POINTING ANGLE QUOTATION MARK	Closing single guillemet	angle quote|chevron|inline footnote
 201A	SINGLE LOW-9 QUOTATION MARK		low quotation mark|quotes|dialogue
 201E	DOUBLE LOW-9 QUOTATION MARK		low quotation mark|quotes|dialogue
 2010	HYPHEN	Hyphen	word break

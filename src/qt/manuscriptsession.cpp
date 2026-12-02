@@ -47,14 +47,15 @@ ManuscriptSession::ManuscriptSession(MainWindow *host, Preferences &preferences,
 {
     editor_->setObjectName("manuscript");
     editor_->setAccessibleName(tr("Manuscript"));
+    editor_->onPasteRefused = [this](const QString& message) { showNotice(message); };
     parkedPanels_->setObjectName("inactiveTabPanels");
     parkedPanels_->hide();
     options_ = new ManuscriptOptions(editor_, store_, this);
-    auto general = TitleSpacing::decode(prefs_.settings().value("editor/title-spacing").toByteArray())
-                       .value_or(TitleSpacing());
+    auto general = WritingSpacing::decode(prefs_.settings().value("editor/title-spacing").toByteArray())
+                       .value_or(WritingSpacing());
     options_->setGeneral(general);
-    editor_->setTitleSpacing(general);
-    options_->saveGeneral = [this](const TitleSpacing& space) {
+    editor_->setWritingSpacing(general);
+    options_->saveGeneral = [this](const WritingSpacing& space) {
         prefs_.settings().setValue("editor/title-spacing", space.encode());
         if (prefs_.changed)
             prefs_.changed();
@@ -287,8 +288,8 @@ void ManuscriptSession::applyPreferences(const QPalette &p)
     editor_->setPaperPalette(p);
     editor_->setPaperActive(host_->isActiveWindow());
     const QFont font = prefs_.manuscriptFont();
-    options_->setGeneral(TitleSpacing::decode(prefs_.settings().value("editor/title-spacing").toByteArray())
-            .value_or(TitleSpacing()));
+    options_->setGeneral(WritingSpacing::decode(prefs_.settings().value("editor/title-spacing").toByteArray())
+            .value_or(WritingSpacing()));
     editor_->setViewFonts(font, prefs_.rawFont());
     editor_->setSmartLists(prefs_.enabled("smart-lists"), prefs_.enabled("number-headings"));
     editor_->setSmartPunctuation(prefs_.enabled("smart-punctuation"));

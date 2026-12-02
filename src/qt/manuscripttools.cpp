@@ -125,10 +125,15 @@ bool ManuscriptSession::updateCompanions(CompanionAction action, const QString &
     return errors.isEmpty();
 }
 
-void MainWindow::focusSynonyms(bool recurring)
+void MainWindow::showTermList(bool recurring)
 {
     if (!recurring && !charactersAction_->isChecked()) charactersAction_->trigger();
     showPanel(leftPane_, true, synonymWidth_);
+}
+
+void MainWindow::focusSynonyms(bool recurring)
+{
+    showTermList(recurring);
     if (recurring) active_->synonyms_->focusRecurring();
     else active_->synonyms_->focusCharacters();
 }

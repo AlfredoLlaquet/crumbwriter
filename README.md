@@ -21,12 +21,12 @@ Crumb Writer is free for FreeBSD, OpenBSD, Linux, Windows, and macOS. [Choose a 
 
 Open **File → New File** to start a manuscript. Type a paragraph, press **Enter** for the next one, and use **Ctrl+S** to name and save the file. To give a line a title, choose its level in **Style** on the toolbar. **File → Open** returns to a saved manuscript. **Help → Crumb Writer Help** opens this guide offline.
 
-The [Pretty Text guide](#pretty-text) shows the same passage in both views. **Help → Keyboard Shortcuts** (**F1**) lists the keys for your operating system. The [format specification](docs/Pretty-Text-Format.txt) is also in **Help → Pretty Text Format Specification**. For writing controls, see [direct text editing](#editing-pretty-text-directly), [title spacing](#title-spacing), [opening an earlier manuscript](#opening-an-earlier-manuscript), and [smart lists](#smart-lists).
+The [Pretty Text guide](#pretty-text) shows the same passage in both views. **Help → Keyboard Shortcuts** (**F1**) lists the keys for your operating system. The [format specification](docs/Pretty-Text-Format.txt) is also in **Help → Pretty Text Format Specification**. For writing controls, see [direct text editing](#editing-pretty-text-directly), [title spacing](#title-spacing), [paragraph spacing](#paragraph-spacing), [opening an earlier manuscript](#opening-an-earlier-manuscript), and [smart lists](#smart-lists).
 
 ## Contents
 
 - [Downloads and installation](#download-crumb-writer) · [FreeBSD](#install-and-update-on-freebsd) · [OpenBSD](#install-or-update-on-openbsd) · [Ubuntu and Debian](#install-and-update-on-ubuntu-or-debian) · [Windows](#install-or-update-on-windows) · [macOS](#install-or-update-on-macos)
-- [Pretty Text](#pretty-text) · [Editing Pretty Text directly](#editing-pretty-text-directly) · [Format specification](docs/Pretty-Text-Format.txt) · [Title spacing](#title-spacing) · [Earlier manuscripts](#opening-an-earlier-manuscript) · [Smart lists](#smart-lists)
+- [Pretty Text](#pretty-text) · [Editing Pretty Text directly](#editing-pretty-text-directly) · [Format specification](docs/Pretty-Text-Format.txt) · [Title spacing](#title-spacing) · [Paragraph spacing](#paragraph-spacing) · [Earlier manuscripts](#opening-an-earlier-manuscript) · [Smart lists](#smart-lists)
 - [Writing prose](#from-a-page-of-notes-to-a-whole-book) · [Finding words](#find-the-word-you-mean) · [Tracking characters and places](#keep-track-of-the-world-inside-your-writing)
 - [Document files](#what-travels-with-your-document) · [Writing your own crumbs](#write-your-own-crumbs)
 - [Import and export](#import-and-export) · [Plain text file format](#plain-text-file-format) · [Crumb mode](#writing-crumbs-in-crumb-mode) · [Generic mode](#writing-novels-and-other-prose-in-generic-mode)
@@ -49,10 +49,10 @@ Choose the Crumb Writer **4.0** download for your system. The release page also 
 | Windows 10 version 1903 or later and Windows 11, x64 | Windows Server 2025 (x64) and Windows 11 on Arm (x64 emulation) | [CrumbWriter-4.0-Windows-x64-Setup.exe](https://github.com/AlfredoLlaquet/crumbwriter/releases/download/v4.0/CrumbWriter-4.0-Windows-x64-Setup.exe) |
 | macOS 15 or later, Apple silicon and Intel | macOS 15 on both CPU architectures | [CrumbWriter-4.0-macOS-Universal.dmg](https://github.com/AlfredoLlaquet/crumbwriter/releases/download/v4.0/CrumbWriter-4.0-macOS-Universal.dmg) |
 
-**FreeBSD 15 development build.** Crumb Writer 4.1.1 is available for FreeBSD 15 on amd64. Sign in to GitHub, download the ZIP, and extract the `.pkg` file. From its directory, run the command below as root to install or upgrade. [Download the 4.1.1 package (ZIP)](https://github.com/AlfredoLlaquet/crumbwriter/actions/runs/46928162921/artifacts/15634385945) · [FreeBSD 15.1 build and tests](https://github.com/AlfredoLlaquet/crumbwriter/actions/runs/46928162921)
+**FreeBSD 15 development build.** Crumb Writer 4.1.2 targets FreeBSD 15 on amd64. On GitHub, sign in, open the 4.1.2 build, and download **freebsd15-installer**. Extract the package and run the following command as root from its directory. [FreeBSD development builds](https://github.com/AlfredoLlaquet/crumbwriter/actions/workflows/check.yml?query=branch%3Adevelopment)
 
 ~~~sh
-pkg install ./crumbwriter-4.1.1-FreeBSD-15-amd64.pkg
+pkg install ./crumbwriter-4.1.2-FreeBSD-15-amd64.pkg
 ~~~
 
 ### Install and update on FreeBSD
@@ -222,7 +222,7 @@ Double guillemets enclose bold and single guillemets enclose italics. Both `«�
 
 Copying from the writing view puts the visible words on the clipboard. Pasting there uses those words. To copy and paste a passage with its exact Pretty Text markers, use **Show pretty text**.
 
-In the normal writing view, use quotation marks for dialogue. The four guillemets are reserved for markup. Typing, pasting, and **Edit → Insert Symbol** refuse an insertion that contains a guillemet or would introduce a title or divider marker in its structural position. A refused insertion leaves the selection and surrounding text intact. An em dash inside prose, as in *word—word*, is ordinary punctuation. Apply formatting with the writing controls or edit the source directly in **Show pretty text**.
+In the writing view, use quotation marks for dialogue. Pretty Text uses « and » for bold text and ‹ and › for italic text. If a paste contains one of these characters, the editor names it and explains its purpose. In Generic mode it also explains when a paste would start a title or create a divider. An em dash inside prose, as in *word—word*, is ordinary punctuation. To paste the characters directly, choose **View → Show pretty text** and paste again.
 
 **Edit → Insert divider** (**Ctrl+Shift+H**) draws a divider across the writing area. The **Divider** button beside **Style** stays pressed while the caret is on a divider. An empty paragraph becomes the divider. In a paragraph containing words, the divider goes after the paragraph if the caret is on its last visual row, or before it otherwise. Inserting again on a divider adds another. Divider insertion is unavailable on a regular line that has a title’s before or after height, even when it contains words.
 
@@ -240,7 +240,7 @@ The complete [Technical Specifications of the Pretty Text Format](docs/Pretty-Te
 
 ### Title spacing
 
-Choosing a title style for a Regular Text line immediately inserts an editable line on each enabled side, including when the title has no words yet. There is one exception. If the preceding line is blank and the line immediately above it is a title, that blank serves both titles. Crumb Writer skips the additional line before the new title. A line containing words does not qualify for this exception. The caret stays on the title. **Tools → Settings** lists **Writing**, **Terms**, and **Title spacing** in that order. The last tab holds four independent switches and their heights.
+Choosing a title style for a Regular Text line immediately inserts an editable line on each enabled side, including when the title has no words yet. There is one exception. If the preceding line is blank and the line immediately above it is a title, that blank serves both titles. Crumb Writer skips the additional line before the new title. A line containing words does not qualify for this exception. The caret stays on the title. **Tools → Settings → Title spacing** holds four independent switches and their heights.
 
 | Placement | Insert a blank line | Extra visual margin |
 | --- | --- | --- |
@@ -258,6 +258,12 @@ When titles touch, each keeps its own title size. With one regular line between 
 A visual margin adds space to the title itself. It has no caret position. Both kinds of spacing can be used together. Changing a switch or height redraws existing lines and titles while preserving the number of paragraphs in the file.
 
 **General** supplies the initial values for new manuscripts. When all eight values match, **Current manuscript** is unchecked and its fields are grayed out. Check the box to make a local change. A different value, even the height of a disabled margin, keeps the box checked after Apply. Clear it to copy all eight General values to this manuscript. **Restore defaults** restores the factory values in that group. The manuscript keeps its saved values when General changes. Applying only spacing settings to a named current manuscript updates its `.fmt` companion independently of the prose.
+
+### Paragraph spacing
+
+Under **Tools → Settings → Paragraph spacing**, **Space after paragraph (% of font height)** controls the on-screen gap after the last wrapped line of a paragraph. Crumb mode starts at **25%** and Generic mode at **0%**. With a writing font 20 pixels tall, 25% adds 5 pixels. The gap scales with the font. Titles and their adjacent spacing lines follow **Title spacing**.
+
+Choose **General** to set the starting values for manuscripts. To give the open manuscript different values, check **Current manuscript**, enter a percentage for either mode, and choose **Apply** or **OK**. Clearing the checkbox copies the General values to the manuscript. **Restore defaults** puts 25% and 0% back in that group. A named manuscript saves both percentages beside its text in its `.fmt` file. Manuscripts with an older title-only `.fmt` file keep their title settings and start at 25% in Crumb mode and 0% in Generic mode.
 
 ### Opening an earlier manuscript
 
@@ -378,13 +384,13 @@ Consecutive typing forms one undo step, including spaces, pauses, automatic punc
 
 Undo immediately after **Ctrl+N** returns the cursor, selection, and view to where they were before you added the new crumb or paragraph. Redo takes you back to the new writing position.
 
-Hover over **Characters**, **Recurring**, **Visit History**, **Genres**, or **Titles** to see the shortcuts for the list. The Visit history, Genres, and Titles hints place each action on its own line, with its shortcut in bold. For example, **Ctrl+Shift+R** adds selected text to Recurring and **Ctrl+Shift+2** searches it.
+Hover over **Characters**, **Recurring**, **Visit History**, **Genres**, or **Titles** to see the shortcuts for the list. The headings and their search fields show one action per line with its shortcut in bold. For example, **Ctrl+Shift+R** adds selected text to Recurring and **Ctrl+Shift+2** searches it.
 
 **Visit History** shows crumb titles or the opening words of paragraphs. An empty crumb title appears as *Untitled*. Choose an entry to return to the cursor position you last used there.
 
 ### Insert a Unicode symbol
 
-Press **Ctrl+U** to open **Insert Symbol**. Search for `outline heart`, `music`, a symbol itself, or a code point such as `U+2661`. The grid contains 733 symbols in 17 themes, including typography, mathematics, arrows, and music. The preview shows the symbol in your writing font, along with its name and code point.
+Press **Ctrl+U** to open **Insert Symbol**. Search for `outline heart`, `music`, a symbol itself, or a code point such as `U+2661`. The grid contains 729 symbols in 17 themes, including typography, mathematics, arrows, and music. The four guillemets are reserved for bold and italic text and are omitted from this window. The preview shows the symbol in your writing font, along with its name and code point.
 
 **Alt+S** or **Ctrl+F** focuses Search. **Alt+T** or **Ctrl+T** opens the theme selector. Press **Down** to enter the grid and browse with the arrows. **Enter** or a double-click inserts the symbol and closes the window. **Ctrl+Enter** inserts it and keeps the window open. **Ctrl+D** toggles a favorite, and **Escape** closes the window. Your favorites and recent symbols are available in every document on the same computer. Each symbol is ordinary text you can undo in one step. [Catalog and Unicode data notice](data/symbols.tsv)
 
@@ -431,7 +437,7 @@ Search starts case-insensitive, with wrap enabled. Regular expressions prefer th
 
 ## Characters, Recurring, and spelling
 
-Select a word or phrase in one paragraph. **Tools → Add selection as character** (**Ctrl+Shift+C**) adds it to Characters. The next command, **Add selection as recurring** (**Ctrl+Shift+R**), adds it to Recurring. Either works with its panel hidden. Selecting a bold **Nora Vale** in the writing view adds the visible name. Selecting `«Nora Vale»` in Show pretty text includes the guillemets. An existing name or synonym in the chosen list is recognized when you invoke the command again. **Ctrl+Shift+F8** shows the flagged word at the caret and asks whether to add it to this manuscript’s dictionary. **Add** accepts that spelling throughout this manuscript. **Cancel** or Escape leaves it untouched.
+Select a word or phrase in one paragraph. **Tools → Add selection as character** (**Ctrl+Shift+C**) adds it to Characters. The next command, **Add selection as recurring** (**Ctrl+Shift+R**), adds it to Recurring. Each command reveals its list, selects the entry, and centers it vertically, even if it is the only entry. You can keep typing in the manuscript. Selecting a bold **Nora Vale** in the writing view adds the visible name. Selecting `«Nora Vale»` in Show pretty text includes the guillemets. An existing name or synonym in the chosen list is recognized when you invoke the command again. **Ctrl+Shift+F8** shows the flagged word at the caret and asks whether to add it to this manuscript’s dictionary. **Add** accepts that spelling throughout this manuscript. **Cancel** or Escape leaves it untouched.
 
 In Crumb mode, **Tools → Shuffle genres** gives the alphabetical view a random order for this manuscript during this session. Filtering, changing tabs, and switching to numerical order and back preserve that order. Clear the option to restore the alphabetic list. Selecting it again draws a fresh order. Crumb and genre numbers stay as written.
 

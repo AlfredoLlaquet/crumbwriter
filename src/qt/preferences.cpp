@@ -40,7 +40,7 @@ constexpr HelpRow shortcuts[] = { { "Manuscript modes", "First line",
     { "Pretty Text", "Ctrl+B / Ctrl+K", "Toggle explicit bold / italics in the writing view" },
     { "Pretty Text", "Ctrl+Shift+F9", "Switch between writing and literal, word-wrapped Pretty Text" },
     { "Pretty Text", "Ctrl+Shift+H", "Insert a divider at this paragraph" },
-    { "Terms", "Ctrl+Shift+C / Ctrl+Shift+R", "Add the selection from one paragraph to Characters / Recurring" },
+    { "Terms", "Ctrl+Shift+C / Ctrl+Shift+R", "Add the selected text to Characters / Recurring and center its entry. Keep keyboard focus in place" },
     { "Spelling", "Ctrl+Shift+F8", "Confirm adding a flagged word to the manuscript dictionary" },
     { "Generic mode", "Titles",
         "Choose Main Title or Title 1–5 on any line. Titles follows the caret and keeps End of document last." },
@@ -315,13 +315,16 @@ void Preferences::set(const QString &key, const QVariant &value)
 
 void Preferences::selectManuscript(QWidget *parent, ManuscriptOptions *manuscript)
 {
-    if (!dialog_ || dialog_->parentWidget() != parent || !spacingPages_) return;
+    if (!dialog_ || dialog_->parentWidget() != parent || !titlePages_ || !paragraphPages_) return;
     currentManuscript_ = manuscript;
-    spacingPages_->setEnabled(manuscript != nullptr);
-    if (manuscript && !spacingPages_->isHidden()) {
-        auto *page = manuscript->spacingPage(spacingPages_);
-        if (spacingPages_->indexOf(page) == -1) spacingPages_->addWidget(page);
-        spacingPages_->setCurrentWidget(page);
+    for (auto section : {SpacingSection::Titles, SpacingSection::Paragraphs}) {
+        auto *pages = section == SpacingSection::Titles ? titlePages_.data() : paragraphPages_.data();
+        pages->setEnabled(manuscript != nullptr);
+        if (manuscript && !pages->isHidden()) {
+            auto *page = manuscript->spacingPage(section, pages);
+            if (pages->indexOf(page) == -1) pages->addWidget(page);
+            pages->setCurrentWidget(page);
+        }
     }
 }
 
@@ -345,8 +348,10 @@ void Preferences::show(QWidget *parent, ManuscriptOptions *manuscript)
     auto *form = new QFormLayout(writing);
     tabs->addTab(writing, "&Writing");
     tabs->addTab(synonymPage(tabs), "&Terms");
-    spacingPages_ = new QStackedWidget(tabs);
-    tabs->addTab(spacingPages_, "Title &spacing");
+    titlePages_ = new QStackedWidget(tabs);
+    tabs->addTab(titlePages_, "Title &spacing");
+    paragraphPages_ = new QStackedWidget(tabs);
+    tabs->addTab(paragraphPages_, "&Paragraph spacing");
     selectManuscript(parent, manuscript);
     outer->addWidget(tabs);
     auto *family = new QFontComboBox(dialog);
@@ -414,8 +419,8 @@ void Preferences::show(QWidget *parent, ManuscriptOptions *manuscript)
     auto *buttons = new QDialogButtonBox(QDialogButtonBox::Close | QDialogButtonBox::Ok |
                                          QDialogButtonBox::Apply | QDialogButtonBox::Cancel, dialog);
     outer->addWidget(buttons);
-    auto switchButtons = [this, parent, tabs, buttons, pages = spacingPages_.data()](int) {
-        const bool spacing = tabs->currentWidget() == pages;
+    auto switchButtons = [this, parent, tabs, buttons](int) {
+        const bool spacing = tabs->currentWidget() == titlePages_ || tabs->currentWidget() == paragraphPages_;
         if (spacing) selectManuscript(parent, currentManuscript_);
         buttons->button(QDialogButtonBox::Close)->setVisible(!spacing);
         for (auto action : {QDialogButtonBox::Ok, QDialogButtonBox::Apply, QDialogButtonBox::Cancel})

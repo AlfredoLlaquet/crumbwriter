@@ -467,6 +467,7 @@ void MainWindow::addSelectedTerm(bool recurring)
         active_->showNavigationStatus(tr("Select text in a single paragraph."));
         return;
     }
+    showTermList(recurring);
     active_->showNavigationStatus(active_->synonyms_->addTerm(name, recurring));
 }
 

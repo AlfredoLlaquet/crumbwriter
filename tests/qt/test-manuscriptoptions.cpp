@@ -85,9 +85,9 @@ void key(QWidget *widget, int key, Qt::KeyboardModifiers modifiers = {}, const Q
 void testSettingsTabs(const QTemporaryDir &directory)
 {
     const auto first = directory.filePath("First.txt"), second = directory.filePath("Second.txt");
-    const TitleSpacing factory;
+    const WritingSpacing factory;
     auto other = factory;
-    other.height[TitleSpacing::MarginBefore] = 38;
+    other.titles.height[TitleSpacing::MarginBefore] = 38;
     write(first, "First manuscript.");
     write(first + ".fmt", factory.encode());
     write(second, "Second manuscript.");
@@ -101,9 +101,9 @@ void testSettingsTabs(const QTemporaryDir &directory)
     auto *dialog = window.findChild<QDialog *>("preferencesDialog");
     check(dialog && dialog->isVisible(), "the Settings shortcut opens the settings window");
     auto *tabs = dialog->findChild<QTabWidget *>();
-    check(tabs->count() == 3 && tabs->tabText(0).remove('&') == "Writing" &&
-          tabs->tabText(1).remove('&') == "Terms" && tabs->tabText(2).remove('&') == "Title spacing",
-          "Writing, Terms and Title spacing are the three tabs in order");
+    check(tabs->count() == 4 && tabs->tabText(0).remove('&') == "Writing" &&
+          tabs->tabText(1).remove('&') == "Terms" && tabs->tabText(2).remove('&') == "Title spacing" &&
+          tabs->tabText(3).remove('&') == "Paragraph spacing", "Writing, Terms, Title spacing and Paragraph spacing are in order");
     for (auto *button : tabs->widget(0)->findChildren<QPushButton *>())
         check(!button->text().contains("Title spacing"), "Writing has no additional title-spacing window");
     auto *buttons = dialog->findChild<QDialogButtonBox *>();
@@ -118,7 +118,7 @@ void testSettingsTabs(const QTemporaryDir &directory)
     auto heights = [](QGroupBox *group) { return group->findChildren<QSpinBox *>(); };
     const auto checks = general->findChildren<QCheckBox *>();
     for (int i = 0; i < 4; ++i) {
-        check(checks[i]->isChecked() == factory.enabled[i] && heights(general)[i]->value() == factory.height[i],
+        check(checks[i]->isChecked() == factory.titles.enabled[i] && heights(general)[i]->value() == factory.titles.height[i],
               "all eight factory values are unchanged");
         check(!heights(local)[i]->isEnabled() && !heights(general)[i]->accessibleName().isEmpty(),
               "local heights start disabled and each general height has an accessible name");
@@ -134,7 +134,7 @@ void testSettingsTabs(const QTemporaryDir &directory)
           "the page follows the second manuscript and shows its saved settings");
     heights(local)[TitleSpacing::BlankBefore]->setValue(27);
     apply->click();
-    other.height[TitleSpacing::BlankBefore] = 27;
+    other.titles.height[TitleSpacing::BlankBefore] = 27;
     check(read(second + ".fmt") == other.encode() && read(first + ".fmt") == factory.encode(),
           "Apply changes only the active manuscript companion");
     check(window.openDocumentInTab(first) && heights(fields().last())[TitleSpacing::BlankAfter]->value() == 4,
@@ -150,12 +150,12 @@ void testSettingsTabs(const QTemporaryDir &directory)
     local = fields().last();
     buttons = dialog->findChild<QDialogButtonBox *>();
     apply = buttons->button(QDialogButtonBox::Apply);
-    check(!local->isChecked() && heights(local)[TitleSpacing::BlankAfter]->value() == factory.height[TitleSpacing::BlankAfter],
+    check(!local->isChecked() && heights(local)[TitleSpacing::BlankAfter]->value() == factory.titles.height[TitleSpacing::BlankAfter],
           "Cancel discards the unapplied draft when Settings reopens");
     heights(general)[TitleSpacing::BlankBefore]->setValue(22);
     apply->click();
     check(local->isChecked() && read(first + ".fmt") == factory.encode() &&
-          TitleSpacing::decode(prefs.settings().value("editor/title-spacing").toByteArray())->height[TitleSpacing::BlankBefore] == 22,
+          WritingSpacing::decode(prefs.settings().value("editor/title-spacing").toByteArray())->titles.height[TitleSpacing::BlankBefore] == 22,
           "changing General preserves the file values and distinguishes the manuscript");
     general->findChild<QPushButton *>()->click();
     apply->click();
@@ -172,7 +172,7 @@ void testSettingsTabs(const QTemporaryDir &directory)
     buttons->button(QDialogButtonBox::Ok)->click();
     check(dialog->isVisible() && read(second + ".fmt") == "external edit" &&
           !pages->currentWidget()->findChild<QLabel *>()->text().isEmpty() &&
-          TitleSpacing::decode(prefs.settings().value("editor/title-spacing").toByteArray()) == factory,
+          WritingSpacing::decode(prefs.settings().value("editor/title-spacing").toByteArray()) == factory,
           "a conflicting file leaves Settings open, shows the error and preserves General and the external edit");
     dialog->reject();
 }

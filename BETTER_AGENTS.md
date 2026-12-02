@@ -2,7 +2,7 @@ In this file, the agents must maintain the change history, record the decisions 
 
 # Crumb Writer
 
-Version 4.1.1. Created and directed by Alfredo Llaquet-Alsina. Implemented by ChatGPT.
+Version 4.1.2. Created and directed by Alfredo Llaquet-Alsina. Implemented by ChatGPT.
 
 ## Contents
 
@@ -20,7 +20,7 @@ Design the code for ChatGPT agents who will maintain it. Prioritize application 
 
 1. Collect decisions at the beginning of a process or in its configuration. Display noncritical errors and warnings as work proceeds and collect them for a final report. Let the remaining work continue.
 2. Complete as much of the requested work as possible. On an unexpected failure, attempt recovery, bypass the failing item if possible, and continue the other work. Stop when continuing would put critical existing data at risk. The output being generated is replaceable. Protect existing manuscripts and their companions.
-3. Keep the interface clear and informative. Show a notice or progress message whenever an automatic process is running, including a short one. Let writers pause, resume, and cancel processes. Collect and reuse data where it speeds subsequent work.
+3. Use everyday language and make the result of each action visible at the point of use. Show a notice or progress message whenever an automatic process is running, including a short one. Let writers pause, resume, and cancel processes. Collect and reuse data where it speeds subsequent work.
 
 These priorities take precedence over architecture and style. Give each component a recognizable purpose, keep its dependencies discoverable, and minimize the context a ChatGPT agent needs to change it safely. Avoid unnecessary complexity, abstraction, fragmentation, and duplication. Use a single agent unless Alfredo directs otherwise.
 
@@ -40,6 +40,12 @@ Read this document before changing the repository. In the same change, enter the
 | Published installers are versioned with matching source and notices. | Take the version from the application header. Check installer names against the README and release notes. Stage the final tracked files before regenerating the OpenBSD distfile checksum. Verify a release on its intended source revision. | [Version](src/qt/buildinfo.h), [asset names](packaging/release/assets.py), [release checks](tests/test-release-assets.py), [port distfile builder](packaging/openbsd/dist.py), [release workflow](.github/workflows/release.yml) |
 
 ## Change history
+
+On December 2, 2026, development advanced to 4.1.2. The normal writing view explains refused clipboard pastes in the manuscript notice. Name the symbol, say whether it marks bold text, italic text, a title or a divider, and direct the writer to View → Show pretty text. The four guillemets are absent from the bundled symbol data, including searches through older favorites and recent selections. [Paste handling](src/qt/editorinput.cpp) · [Catalog](data/symbols.tsv)
+
+Ctrl+Shift+C and Ctrl+Shift+R reveal the corresponding term list, select the entry and center it vertically, including at the ends of the list. Preserve the active typing focus, manuscript selection and clipboard. A recognized alias selects its existing entry. The Characters and Recurring headings and search fields use the same bold, one-action-per-line presentation as the navigation headings. [Term lists](src/qt/synonympanel.cpp) · [Shared hints](src/qt/panelsearch.cpp) · [Writing command checks](tests/qt/test-writingcommands.cpp)
+
+Paragraph spacing has its own Settings tab. Its two values are percentages of writing font height, initially 25 in Crumb mode and 0 in Generic mode. Scale the gap after the last wrapped row. Keep title spacing, source editing and manuscript bytes independent of the paragraph gap. Each spacing tab compares only its own General and Current manuscript values. Apply both tabs in one guarded companion write. Read older title-only files with the factory percentages so that changing General cannot alter their appearance on reopening. [Spacing values](src/qt/writingspacing.h) · [Settings](src/qt/manuscriptoptions.cpp) · [Layout](src/qt/manuscripteditor.cpp) · [Regression checks](tests/qt/test-titlespacing.cpp)
 
 On December 2, 2026, development advanced to 4.1.1. The Visit history, Genres, and Titles heading and search hints show one action per line with bold shortcuts. The formatted Generic editor uses the same positional rule for red writing and for title-spacing heights. It paints “Leave this line blank for title spacing.” in light red on the active empty spacing line. Native composition displaces the hint while a word is being composed. Coloring and hint painting leave manuscript bytes, word counts, selection, undo, raw editing, and exports independent of these writing aids.
 
@@ -94,7 +100,7 @@ The migration check compared the rendered guide with all 36 original headings an
 
 Crumb Writer 4 is the inaugural Pretty Text edition. The [README](README.md) describes the current controls. The [technical specification](docs/Pretty-Text-Format.txt) defines the UTF-8 source format. The version 3.3 guide and its operational examples below document the earlier edition and explain the files that the migration must read.
 
-Development is version `4.1.1`. The published 4.0 FreeBSD 15 package uses `4.0_3` so it upgrades all development builds through `4.0_2`. FreeBSD 14 uses `4.0`.
+Development is version `4.1.2`. The published 4.0 FreeBSD 15 package uses `4.0_3` so it upgrades all development builds through `4.0_2`. FreeBSD 14 uses `4.0`.
 
 The previous FreeBSD revision `4.0_1` had SHA-256 `ec79b27e3dab41553a61fbd438d4b1f82626be7c9e3a6cc9447e220f8df0e973`. FreeBSD 15.0 ran it with Qt 6.9.3 and 15.1 ran the same bytes with Qt 6.11.2. That upgrade preserved an existing manuscript and its companion files byte for byte. When changing bookmark conversion, run the standalone `make tests/qt/test-bookmarks` target as well as the CMake tests. Its link list must include the format companion, the Pretty Text parser and the C manuscript parser.
 
@@ -105,7 +111,7 @@ The previous FreeBSD revision `4.0_1` had SHA-256 `ec79b27e3dab41553a61fbd438d4b
 | Blank paragraphs and visual title margins have different meanings. | Keep the four enabled flags and four point heights in General and in the named manuscript’s `.fmt`. Defaults are 10 pt before and 6 pt after for both kinds. Only physical blanks start enabled. Check the file-specific values even when an effect is off. |
 | A title is a real paragraph as soon as its style is chosen. | Save the complete prefix and separator even with zero words. The delimiter distinguishes an empty Title 1 from a literal lone em dash. A Regular Text → title change inserts a real paragraph on each enabled side in the same edit. Reuse an empty preceding paragraph only when it immediately follows another title. Changing title levels or reverting to Regular Text preserves existing lines. Review [source recognition](src/qt/prettytext.h), [editor layout and caret](src/qt/manuscripteditor.cpp), [keyboard input](src/qt/editorinput.cpp), and the [format reference](docs/Pretty-Text-Format.txt). |
 | Spacing follows adjacency and each side’s enable flag, independently of content. | Determine the regular paragraph’s size and red writing color from its neighboring titles. Paint a light-red hint on the active empty spacing line as a viewport overlay at the configured height. Suppress it during composition and in raw view. On a shared line try the lower title’s enabled before size, then the upper title’s enabled after size. Apply visual margins to titles only. End-of-title Enter enters the existing regular line when insertion after is on, or creates one if needed. Give editable paragraphs the same font size in formatted exports from either view, including the paragraph mark in DOCX and the paragraph style in ODT. Keep raw editing literal. Exercise [document interchange](tests/qt/test-interchange.cpp), [title spacing](tests/qt/test-titlespacing.cpp) and the [full title workflow](tests/qt/test-titleworkflow.cpp). |
-| Writers can reach formatting and term operations at their normal points of use. | Keep **Writing**, **Terms**, and **Title spacing** in order in [Settings](src/qt/preferences.cpp). Keep independent B and I checkboxes before Style in the [toolbar](src/qt/formattingtoolbar.cpp). A selected rule has the paragraph selection color for four pixels on each side. In either [term panel](src/qt/synonympanel.cpp), right-click must target the clicked entry with one gesture. Pair the direct-add character and recurring commands and Ctrl+Shift+C/R in [window actions](src/qt/windowcommands.cpp). |
+| Writers can reach formatting and term operations at their normal points of use. | Keep **Writing**, **Terms**, **Title spacing**, and **Paragraph spacing** in order in [Settings](src/qt/preferences.cpp). Keep independent B and I checkboxes before Style in the [toolbar](src/qt/formattingtoolbar.cpp). A selected rule has the paragraph selection color for four pixels on each side. In either [term panel](src/qt/synonympanel.cpp), right-click must target the clicked entry with one gesture. Pair the direct-add character and recurring commands and Ctrl+Shift+C/R in [window actions](src/qt/windowcommands.cpp). |
 | Automatic operations need feedback while they run, even when they finish quickly. | Show the filename in the existing status footer for open, import and export. Report the tab number and total during session restoration and the scope on explicit list recalculation. Restore the prior status afterward. Review [main window](src/qt/mainwindow.cpp), [tabs](src/qt/manuscripttabs.cpp), [session restoration](src/qt/workspacestate.cpp), and [commands](src/qt/windowcommands.cpp). |
 | GitHub readers and Help readers should find the same material offline. | Preserve README heading anchors, including nested technical topics. Run the independent [documentation structure and release-download checks](tests/test-release-assets.py) and [Qt Help navigation checks](tests/qt/test-release31.cpp). |
 | Existing manuscripts must survive migration. | Inspect the exact filename and its companions before creating files. Convert recognized legacy headings and emphasis in memory. Remap bookmark positions. An ordinary save publishes a recoverable conversion and Save As preserves the original. Keep damaged current-format companions available for repair. |
@@ -122,7 +128,7 @@ For title changes, exercise a fresh tab, existing prose, top and bottom of the f
 
 The [source parser](src/qt/prettytext.cpp) reads one paragraph at a time and maps visible characters to offsets in the original Qt string. Formatted search, clipboard, and emphasis commands need those mappings. A divider occupies a physical paragraph. The writing view can paint one stroke for it while the raw view selects any of its 25 characters. Keep ordinary cursor movement, raw IME commits, and the two-step formatting shortcuts covered by editor tests.
 
-The [list engine](src/qt/genericlist.cpp) records membership before a structural edit, when the difference between a restart and an impending gap is still known. It reconciles edited body items and numbered descendants with the surviving text. Raw edits and ordinary file opening bypass that process. The [title spacing settings](src/qt/titlespacing.h) store four JSON objects in the matching `.fmt` companion. Their keys are `blankBefore`, `blankAfter`, `marginBefore`, and `marginAfter`, each with an `enabled` flag and an integer `points` height. File equality compares even the inactive heights.
+The [list engine](src/qt/genericlist.cpp) records membership before a structural edit, when the difference between a restart and an impending gap is still known. It reconciles edited body items and numbered descendants with the surviving text. Raw edits and ordinary file opening bypass that process. The [spacing settings](src/qt/writingspacing.h) store the four title rows in the matching `.fmt` companion. Their keys are `blankBefore`, `blankAfter`, `marginBefore`, and `marginAfter`, each with an `enabled` flag and an integer `points` height. The companion also stores `paragraphSpacing` with integer `crumb` and `generic` percentages. File equality compares both percentages and even the inactive title heights.
 
 On the GUI thread the [manuscript model](src/qt/crumbmodel.cpp) captures a revision-stable list of implicitly shared Qt strings, one per source paragraph. The [native save worker](src/qt/documentstore.cpp) joins and validates the snapshot, encodes UTF-8, and writes it while the writer continues typing. The [format companion](src/qt/formatcompanion.cpp) coordinates publication of native and converted text with its sidecars. During an operation that involves several files, the adjacent `.fmt-pending` journal records the old and new manuscript fingerprints and the required companion changes. Opening checks a pending transaction before using `.fmt` for identification. A failed conversion or a changed on-disk companion must remain recoverable.
 
@@ -147,7 +153,7 @@ All 3,600 keys arrived with their expected caret positions. The largest end-of-p
 | [docs/Pretty-Text-Format.txt](docs/Pretty-Text-Format.txt) | The normative format and editor recommendations, distributed verbatim in offline Help and installed documentation. |
 | [data/hidden-syntax.ttf](data/hidden-syntax.ttf) | Original zero-advance font used for hidden source characters in the formatted editor. |
 | [src/qt/prettytext.h](src/qt/prettytext.h) and [prettytext.cpp](src/qt/prettytext.cpp) | Heading and divider recognition, emphasis parsing, visible characters and mappings back to the source. |
-| [src/qt/titlespacing.h](src/qt/titlespacing.h) | Factory values, validation and serialization of all eight title-spacing values. |
+| [src/qt/writingspacing.h](src/qt/writingspacing.h) | Factory values, validation and serialization for title and paragraph spacing, including title-only files. |
 | [src/qt/formatcompanion.h](src/qt/formatcompanion.h) and [formatcompanion.cpp](src/qt/formatcompanion.cpp) | Exact-file recognition, older-format translation, bookmark mapping and conversion recovery. |
 | [src/qt/textimport.cpp](src/qt/textimport.cpp) | Encoding and fixed-width detection, logical paragraphs, and underlined headings for text import. |
 | [tests/qt/test-prettytext.cpp](tests/qt/test-prettytext.cpp) | Editor, persistence, migration, import, export and format-reference regression cases for version 4. |
@@ -966,7 +972,7 @@ Ctrl+U opens a modeless visual picker with Search focused. Search by an
 ordinary description, Unicode name, theme, the glyph itself, or a hex code
 such as U+2661. A search for "outline heart" finds ♡. Themes group
 punctuation, typography, music, arrows, mathematics, and other symbols.
-The catalog has 733 symbols in 17 themes. The preview shows the glyph,
+The catalog has 729 symbols in 17 themes. The preview shows the glyph,
 its name and code point. Space characters have a visible width guide.
 The catalog is built into the executable.
 The original themes and search terms accompany Unicode character names.

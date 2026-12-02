@@ -136,13 +136,20 @@ void reservedInput(ManuscriptEditor& editor)
     editor.loadText("Before\nSeveral words");
     const auto selected = editor.document()->lastBlock().position();
     editor.selectRange(selected, selected + 7, false);
+    QString notice;
+    editor.onPasteRefused = [&](const QString &message) { notice = message; };
     for (const QString &input : QStringList{"«", "»", "‹", "›", "«word»", "First\n— Title",
                                               "━ ", "– – heading", PrettyText::rule(), PrettyText::oldDivider() + "\n"}) {
         const auto text = input == PrettyText::rule() ? input + "\n" : input;
         ime(editor, text);
         editor.insertLiteral(text); // Insert Symbol and term insertion share this entry point.
         QApplication::clipboard()->setText(text);
+        notice.clear();
         editor.paste();
+        const auto purpose = input.contains(u'⸺') ? "divider" : input.contains(u'«') || input.contains(u'»') ? "bold text" :
+                             input.contains(u'‹') || input.contains(u'›') ? "italic text" : "title";
+        check(notice.contains(purpose) && notice.contains("View → Show pretty text") && !notice.contains("markup"),
+              "a refused clipboard paste names its reason and gives a plain-language way to paste it");
         source(editor, "Before\nSeveral words", "a rejected edit preserves both text and selection");
         check(editor.textCursor().selectedText() == "Several", "reserved input preserves its replacement selection");
     }
@@ -159,6 +166,11 @@ void reservedInput(ManuscriptEditor& editor)
     editor.selectAll();
     editor.insertLiteral("━ Heading\n«bold» and ‹italic›");
     source(editor, "━ Heading\n«bold» and ‹italic›", "source editing accepts every reserved mark");
+    notice.clear();
+    QApplication::clipboard()->setText("‹literal›");
+    editor.paste();
+    check(notice.isEmpty() && editor.manuscriptText().contains("‹literal›"), "source paste accepts the symbols directly");
+    editor.onPasteRefused = {};
     editor.setShowManuscriptMarkup(false);
 }
 

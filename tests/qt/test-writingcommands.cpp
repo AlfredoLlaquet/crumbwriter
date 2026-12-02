@@ -12,6 +12,7 @@
 #include <QFile>
 #include <QFontComboBox>
 #include <QKeyEvent>
+#include <QLabel>
 #include <QLineEdit>
 #include <QListView>
 #include <QMenu>
@@ -126,6 +127,14 @@ void writingCommands(const QTemporaryDir &dir, Preferences &prefs)
     if (recurringList->isVisible()) key(editor, Qt::Key_F9, Qt::ShiftModifier);
     QApplication::clipboard()->setText("sentinel");
     key(editor, Qt::Key_C, chord);
+    auto *characterList = window.findChild<QListView *>("charactersList");
+    require(characterList->isVisible() && characterList->currentIndex().data(Qt::UserRole).toString() == QStringLiteral("Captain Miró, Jr.")
+            && characterList->selectionModel()->isSelected(characterList->currentIndex()) && editor->hasFocus(),
+            "a hidden Characters list reveals and selects the added entry, with keyboard focus in the manuscript");
+    require(until([&] {
+        return qAbs(characterList->visualRect(characterList->currentIndex()).center().y() -
+                    characterList->viewport()->rect().center().y()) <= 1;
+    }), "even the first and only added character is centered");
     const auto characters = file + ".characters";
     require(read(characters) == QStringLiteral("\"Captain Miró, Jr.\"\n").toUtf8(), "visible name stored as one CSV field");
     require(QApplication::clipboard()->text() == "sentinel" && editor->textCursor() == cursor, "preserve selection and clipboard");
@@ -133,10 +142,14 @@ void writingCommands(const QTemporaryDir &dir, Preferences &prefs)
     require(read(characters).count('\n') == 1, "duplicate name creates no second entry");
     const QString recurringFile = file + ".recurring";
     require(recurring->isEnabled() && !QFile::exists(recurringFile), "adding a character leaves Recurring untouched");
+    key(editor, Qt::Key_F9, Qt::ShiftModifier);
+    window.findChild<QLineEdit *>("recurringSearch")->setText("no match");
     key(editor, Qt::Key_R, chord);
-    require(read(recurringFile) == read(characters) && !recurringList->isVisible()
+    require(read(recurringFile) == read(characters) && recurringList->isVisible() && editor->hasFocus()
+            && recurringList->selectionModel()->isSelected(recurringList->currentIndex())
+            && recurringList->currentIndex().data(Qt::UserRole).toString() == QStringLiteral("Captain Miró, Jr.")
             && QApplication::clipboard()->text() == "sentinel" && editor->textCursor() == cursor,
-            "Ctrl+Shift+R adds the visible selection independently and preserves the hidden sidebar, clipboard and selection");
+            "Ctrl+Shift+R adds the visible selection independently and reveals its row while preserving the clipboard, typing focus and manuscript selection");
     recurring->trigger();
     require(read(recurringFile).count('\n') == 1, "repeating the command from Tools keeps one entry");
 
@@ -238,6 +251,43 @@ QStringList order(QTreeWidget *tree, bool onlyVisible = false)
     return names;
 }
 
+void directAddCenters(const QTemporaryDir &dir, Preferences &prefs)
+{
+    const QString path = dir.filePath("Term positions.txt");
+    const QString name = QStringLiteral("Term 060a");
+    write(path, name.toUtf8());
+    QByteArray entries;
+    for (int i = 0; i < 120; ++i)
+        entries += QStringLiteral("Term %1\n").arg(i, 3, 10, QChar('0')).toUtf8();
+    write(path + ".characters", entries);
+    write(path + ".recurring", entries);
+    MainWindow window(prefs);
+    require(window.loadDocument(path), "open long term lists");
+    window.resize(900, 600);
+    window.show();
+    window.activateManuscript(false);
+    auto *editor = window.editor();
+    require(until([&] { return editor->hasFocus(); }), "typing focus before adding a term");
+    editor->selectRange(0, name.size(), false);
+    for (auto listName : {"charactersList", "recurringList"}) {
+        const bool character = QString::fromLatin1(listName) == "charactersList";
+        auto *list = window.findChild<QListView *>(listName);
+        key(editor, character ? Qt::Key_C : Qt::Key_R, Qt::ControlModifier | Qt::ShiftModifier);
+        require(until([&] {
+            auto index = list->currentIndex();
+            const auto row = list->visualRect(index);
+            return index.data(Qt::UserRole).toString() == name && list->selectionModel()->isSelected(index) &&
+                   qAbs(row.center().y() - list->viewport()->rect().center().y()) <= 1;
+        }), "new row is selected and vertically centered within a long list");
+        require(editor->hasFocus() && editor->selectionText() == name, "centering leaves keyboard input and selection in place");
+    }
+    QApplication::clipboard()->setText("«word»");
+    editor->paste();
+    auto *notice = window.findChild<QLabel *>("notice");
+    require(notice->isVisible() && notice->text().contains("marks bold text in Pretty Text") &&
+            editor->hasFocus() && editor->selectionText() == name, "refused paste displays the explanation beside the writing view");
+}
+
 void shuffledGenres(const QTemporaryDir &dir, Preferences &prefs)
 {
     const auto path = dir.filePath("Collection.txt");
@@ -278,6 +328,7 @@ int main(int argc, char **argv)
     prefs.settings().setValue("editor/backup", false);
     require(prefs.enabled("live-save") && !prefs.enabled("copy-deleted") && prefs.saveDelay() == 300, "factory writing defaults");
     writingCommands(tmp, prefs);
+    directAddCenters(tmp, prefs);
     shuffledGenres(tmp, prefs);
     return 0;
 }

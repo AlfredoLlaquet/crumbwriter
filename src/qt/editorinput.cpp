@@ -327,10 +327,18 @@ void ManuscriptEditor::continueList()
     ensureCursorVisible();
 }
 
-bool ManuscriptEditor::allowsWritingInput(const QTextCursor& selection, const QString& input, bool freshLine) const
+bool ManuscriptEditor::allowsWritingInput(const QTextCursor& selection, const QString& input, bool freshLine, QString *pasteReason) const
 {
     if (showManuscriptMarkup_ || input.isEmpty()) return true;
-    if (input.contains(u'«') || input.contains(u'»') || input.contains(u'‹') || input.contains(u'›')) return false;
+    for (QChar symbol : QStringView(u"«»‹›")) {
+        if (!input.contains(symbol)) continue;
+        if (pasteReason) {
+            *pasteReason = (symbol == u'«' || symbol == u'»')
+                ? tr("The pasted text contains %1, which marks bold text in Pretty Text.").arg(symbol)
+                : tr("The pasted text contains %1, which marks italic text in Pretty Text.").arg(symbol);
+        }
+        return false;
+    }
     if (!model_->isGeneric()) return true;
 
     const auto first = document()->findBlock(selection.selectionStart());
@@ -361,9 +369,14 @@ bool ManuscriptEditor::allowsWritingInput(const QTextCursor& selection, const QS
         const auto& line = lines[i];
         if (line.isEmpty() || !structural(line.front())) continue;
         const int heading = PrettyText::heading(ManuscriptSpacing::normalizeInsertion(line.left(context), true, true));
-        if (heading && (i || heading != original)) return false;
-        if (line.size() == 1 && line.front() != u'⸺' && (!left || i)) return false;
-        if (PrettyText::isRule(line) || line == PrettyText::oldDivider()) return false;
+        if ((heading && (i || heading != original)) || (line.size() == 1 && line.front() != u'⸺' && (!left || i))) {
+            if (pasteReason) *pasteReason = tr("At the start of this line, %1 marks a title in Pretty Text.").arg(line.front());
+            return false;
+        }
+        if (PrettyText::isRule(line) || line == PrettyText::oldDivider()) {
+            if (pasteReason) *pasteReason = tr("The row of %1 characters marks a divider in Pretty Text.").arg(line.front());
+            return false;
+        }
     }
     return true;
 }
@@ -389,7 +402,7 @@ void ManuscriptEditor::typeText(const QString &text, int replaceStart, int repla
             finishTyping();
             clearProposal();
             const auto next = current.block().next();
-            if (spacing_.enabled[TitleSpacing::BlankAfter] && next.isValid()
+            if (spacing_.titles.enabled[TitleSpacing::BlankAfter] && next.isValid()
                 && !PrettyText::heading(next.text()) && !PrettyText::isRule(next.text())) {
                 setTextCursor(QTextCursor(next));
                 return;
@@ -499,9 +512,9 @@ void ManuscriptEditor::typeText(const QString &text, int replaceStart, int repla
     if (changed && !text.isEmpty() && onTypedText) onTypedText();
 }
 
-void ManuscriptEditor::insertSelection(const QString &text, Input kind)
+void ManuscriptEditor::insertSelection(const QString &text, Input kind, QString *pasteReason)
 {
-    if (isReadOnly() || !allowsWritingInput(textCursor(), text, rows_)) return;
+    if (isReadOnly() || !allowsWritingInput(textCursor(), text, rows_, pasteReason)) return;
     finishTyping();
     QScopedValueRollback<bool> guard(editing_, true);
     clearAlignment();
@@ -574,7 +587,11 @@ void ManuscriptEditor::insertFromMimeData(const QMimeData *source)
     auto text = source->text();
     if (!showManuscriptMarkup_ && smartLists_ && model_->isGeneric() && source->hasFormat(continuedCut))
         text = GenericList::placeCut(std::move(text), textCursor(), proposal_, numberHeadings_);
-    insertLiteral(text);
+    if (text.isEmpty()) return;
+    QString reason;
+    insertSelection(text, Input::Paste, &reason);
+    if (!reason.isEmpty() && onPasteRefused)
+        onPasteRefused(tr("Paste canceled. %1 To paste it directly, choose View → Show pretty text and paste again.").arg(reason));
 }
 
 void ManuscriptEditor::insertLiteral(const QString &text)

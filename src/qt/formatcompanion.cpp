@@ -1,6 +1,6 @@
 #include "formatcompanion.h"
 #include "prettytext.h"
-#include "titlespacing.h"
+#include "writingspacing.h"
 #include "genericparagraph.h"
 #include "guillemetmarkup.h"
 #include "crumb.h"
@@ -224,7 +224,7 @@ bool FormatCompanion::finish(const QString& path, QString* error)
     auto record = QJsonDocument::fromJson(bytes).object();
     if (!record.contains("version") && record.value("spacing").isObject()) {
         const auto spacing = QJsonDocument(record.value("spacing").toObject()).toJson();
-        if (!TitleSpacing::decode(spacing))
+        if (!WritingSpacing::decode(spacing))
             return fail(error, QObject::tr("Invalid title spacing in the conversion record for %1.").arg(path));
         QJsonObject changes;
         for (const auto& pair : {qMakePair(QStringLiteral("bookmarks"), QStringLiteral("originalBookmarks")),
@@ -260,7 +260,7 @@ bool FormatCompanion::finish(const QString& path, QString* error)
             auto data = QByteArray::fromBase64Encoding(change.value("data").toString().toLatin1(), QByteArray::AbortOnBase64DecodingErrors);
             if (!allowedSuffixes.contains(it.key()) || !change.value("data").isString() || !data
                 || !(previous.isNull() || previous.toString().size() == 64)
-                || (it.key() == ".fmt" && !TitleSpacing::decode(data.decoded)))
+                || (it.key() == ".fmt" && !WritingSpacing::decode(data.decoded)))
                 return fail(error, QObject::tr("Invalid companion in the conversion record for %1.").arg(path));
             const QString file = path + it.key();
             auto lock = std::make_unique<QLockFile>(file + ".lock");
