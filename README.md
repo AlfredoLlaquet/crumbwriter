@@ -49,7 +49,7 @@ Choose the Crumb Writer **4.0** download for your system. The release page also 
 | Windows 10 version 1903 or later and Windows 11, x64 | Windows Server 2025 (x64) and Windows 11 on Arm (x64 emulation) | [CrumbWriter-4.0-Windows-x64-Setup.exe](https://github.com/AlfredoLlaquet/crumbwriter/releases/download/v4.0/CrumbWriter-4.0-Windows-x64-Setup.exe) |
 | macOS 15 or later, Apple silicon and Intel | macOS 15 on both CPU architectures | [CrumbWriter-4.0-macOS-Universal.dmg](https://github.com/AlfredoLlaquet/crumbwriter/releases/download/v4.0/CrumbWriter-4.0-macOS-Universal.dmg) |
 
-**FreeBSD 15 development build.** The FreeBSD 15.1 amd64 package is revision 4.1.3_1. In the latest successful FreeBSD build for this revision, sign in to GitHub and download the `freebsd15-installer` artifact. Extract the package and run the following command as root to install it or upgrade an earlier version. [FreeBSD development builds](https://github.com/AlfredoLlaquet/crumbwriter/actions/workflows/check.yml?query=branch%3Adevelopment)
+**FreeBSD 15 development build.** Crumb Writer 4.1.3, package revision 1, was built and tested on FreeBSD 15.1 amd64. Sign in to GitHub, download the ZIP, and extract the package. Run this command as root to install it or upgrade an earlier version. [Download the 4.1.3_1 package (ZIP)](https://github.com/AlfredoLlaquet/crumbwriter/actions/runs/47158813039/artifacts/15753881143) · [FreeBSD 15.1 build and tests](https://github.com/AlfredoLlaquet/crumbwriter/actions/runs/47158813039)
 
 ~~~sh
 pkg install ./crumbwriter-4.1.3_1-FreeBSD-15-amd64.pkg
