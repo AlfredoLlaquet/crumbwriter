@@ -99,13 +99,13 @@ jobs:
             suite_status=0
             make check || suite_status=$?
             pkg install -y dbus python3 xterm xdotool xclip xprop xwininfo xauth font-misc-misc
-            # Plasma split the X11 window manager into its own package.
+            # The audit runs KWin directly. Its package pulls in the matching Breeze style.
             if pkg rquery '%n' plasma6lts-kwin-x11 | grep -qx plasma6lts-kwin-x11; then
-              pkg install -y plasma6lts-kwin-x11 plasma6lts-plasma-workspace
+              pkg install -y plasma6lts-kwin-x11
             elif pkg rquery '%n' plasma6-kwin-x11 | grep -qx plasma6-kwin-x11; then
-              pkg install -y plasma6-kwin-x11 plasma6-plasma-workspace
+              pkg install -y plasma6-kwin-x11
             else
-              pkg install -y plasma6-kwin plasma6-plasma-workspace
+              pkg install -y plasma6-kwin
             fi
             command -v kwin_x11
             dbus-uuidgen --ensure

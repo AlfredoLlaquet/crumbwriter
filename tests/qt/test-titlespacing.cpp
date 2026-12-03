@@ -221,9 +221,13 @@ void testWritingRow(ManuscriptEditor &editor)
         QInputMethodQueryEvent query(Qt::ImFont | Qt::ImCursorRectangle);
         QApplication::sendEvent(&editor, &query);
         const auto box = query.value(Qt::ImCursorRectangle).toRect();
-        CHECK(box.top() == editor.cursorRect().top() && qAbs(box.height() - normal) <= 1);
+        const auto caret = editor.cursorRect().translated(editor.viewport()->mapTo(&editor, QPoint()));
+        if (box.top() != caret.top() || qAbs(box.height() - normal) > 1)
+            std::fprintf(stderr, "IME for %s: y=%d height=%d, visible caret y=%d height=%d\n",
+                         qPrintable(first), box.top(), box.height(), caret.top(), normal);
+        CHECK(box.top() == caret.top() && qAbs(box.height() - normal) <= 1);
         CHECK(query.value(Qt::ImFont).value<QFont>().pointSizeF() == editor.font().pointSizeF());
-        if (!editor.suggestion().isEmpty()) CHECK(box.left() > editor.cursorRect().left());
+        if (!editor.suggestion().isEmpty()) CHECK(box.left() > caret.left());
         QKeyEvent letter(QEvent::KeyPress, Qt::Key_A, Qt::NoModifier, "a");
         QApplication::sendEvent(&editor, &letter);
         CHECK(qAbs(editor.cursorRect().height() - normal) <= 1);

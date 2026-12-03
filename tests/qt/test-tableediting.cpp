@@ -291,7 +291,8 @@ int main(int argc, char** argv)
     place(editor, 0, 0, 6);
     QInputMethodEvent composition(QStringLiteral("wide"), {});
     QApplication::sendEvent(&editor, &composition);
-    require(editor.manuscriptText() == saved && editor.inputMethodQuery(Qt::ImCursorRectangle).toRect() == editor.cursorRect(),
+    const auto caretInWidget = editor.cursorRect().translated(editor.viewport()->mapTo(&editor, QPoint()));
+    require(editor.manuscriptText() == saved && editor.inputMethodQuery(Qt::ImCursorRectangle).toRect() == caretInWidget,
             "a cell composition uses its visual caret and leaves the manuscript intact");
     QInputMethodEvent committed;
     committed.setCommitString("wide");

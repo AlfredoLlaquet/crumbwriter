@@ -76,18 +76,23 @@ void insertSmall(QMenu *menu)
     command(menu, "Insert Table…")->trigger();
 }
 
-void checkSaved(QAction *save, const QString &path, const QByteArray &expected)
+void checkSaved(MainWindow &window, QAction *save, const QString &path, const QByteArray &expected)
 {
+    auto *status = window.findChild<QLabel *>("documentStatus");
+    require(status, "visible save status");
     save->trigger();
     QElapsedTimer wait;
     wait.start();
-    while (wait.elapsed() < 5000) {
+    // A QFile opened for reading can prevent Windows from replacing the target.
+    // Wait for the same completion notice the writer sees, then inspect the bytes.
+    while (status->text() != "Saved" && wait.elapsed() < 5000) {
         QApplication::processEvents();
-        QFile source(path);
-        if (source.open(QIODevice::ReadOnly) && source.readAll() == expected) return;
         QThread::msleep(5);
     }
-    require(false, "saving writes the repaired Pretty Text grid and cell padding");
+    require(status->text() == "Saved", qPrintable("save status: " + status->text()));
+    QFile source(path);
+    require(source.open(QIODevice::ReadOnly), "open saved table");
+    require(source.readAll() == expected, "saving writes the repaired Pretty Text grid and cell padding");
 }
 
 void diskRepair(Preferences &prefs, const QTemporaryDir &directory)
@@ -106,7 +111,7 @@ void diskRepair(Preferences &prefs, const QTemporaryDir &directory)
     require(editor->manuscriptText() == valid, "safely repair an external table when opening in writing view");
     auto *file = window.findChild<QMenuBar *>("manuscriptMenuBar")->actions().first()->menu();
     auto *save = command(file, "Save");
-    checkSaved(save, path, valid.toUtf8());
+    checkSaved(window, save, path, valid.toUtf8());
     editor->setShowManuscriptMarkup(true);
     auto altered = damaged;
     altered.replace("Ada", "Eve");
@@ -118,7 +123,7 @@ void diskRepair(Preferences &prefs, const QTemporaryDir &directory)
     auto corrected = valid;
     corrected.replace("Ada", "Eve");
     require(editor->manuscriptText() == corrected, "returning to writing view repairs spacing around the changed text");
-    checkSaved(save, path, corrected.toUtf8());
+    checkSaved(window, save, path, corrected.toUtf8());
 }
 
 void run(Preferences &prefs)

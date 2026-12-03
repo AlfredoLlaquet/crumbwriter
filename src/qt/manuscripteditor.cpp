@@ -1145,8 +1145,11 @@ void ManuscriptEditor::changeEvent(QEvent *event)
 
 QVariant ManuscriptEditor::inputMethodQuery(Qt::InputMethodQuery query) const
 {
+    // cursorRect() and the drawn suggestion use viewport coordinates. Input methods
+    // position their candidate window relative to this widget, including its frame.
+    const auto viewportOrigin = viewport()->mapTo(this, QPoint());
     if (query == Qt::ImCursorRectangle && !showManuscriptMarkup_ && textCursor().block() == proposalBlock_ && !proposal_.isEmpty())
-        return proposalCaretRect();
+        return proposalCaretRect().translated(viewportOrigin);
     if (!showManuscriptMarkup_ && !rows_) {
         const auto cursor = textCursor();
         if (const auto grid = tableAt(cursor.block())) {
@@ -1157,8 +1160,8 @@ QVariant ManuscriptEditor::inputMethodQuery(Qt::InputMethodQuery query) const
             const int v = cell.visibleOffset(pos.offset);
             const auto anchor = at(cursor.anchor());
             switch (query) {
-            case Qt::ImCursorRectangle: return cursorRect();
-            case Qt::ImAnchorRectangle: return cursorRect(anchor);
+            case Qt::ImCursorRectangle: return cursorRect().translated(viewportOrigin);
+            case Qt::ImAnchorRectangle: return cursorRect(anchor).translated(viewportOrigin);
             case Qt::ImSurroundingText: return cell.words;
             case Qt::ImTextBeforeCursor: return cell.words.left(v);
             case Qt::ImTextAfterCursor: return cell.words.mid(v);

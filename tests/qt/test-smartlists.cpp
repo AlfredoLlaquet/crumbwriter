@@ -287,7 +287,8 @@ int main(int argc, char **argv)
         std::cerr << "Heading edit scanned an independent number or enclosing section\n"; ++failures;
     }
     fixture(e, "1. A", 0); key(e, Qt::Key_Return);
-    if (e.inputMethodQuery(Qt::ImCursorRectangle).toRect().left() <= e.cursorRect().left()) {
+    const auto caretInWidget = e.viewport()->mapTo(&e, e.cursorRect().topLeft());
+    if (e.inputMethodQuery(Qt::ImCursorRectangle).toRect().left() <= caretInWidget.x()) {
         std::cerr << "The suggestion leaves its input caret before the number\n"; ++failures;
     }
     return failures ? 1 : 0;
