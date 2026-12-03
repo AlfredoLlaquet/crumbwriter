@@ -10,6 +10,17 @@ for asset in "${installers[@]}" SHA256SUMS; do
 done
 sha256sum --check SHA256SUMS
 commit=$(git rev-parse HEAD)
+check_release_ref() {
+    if [[ $GITHUB_REF == refs/heads/* ]]; then
+        local tip
+        tip=$(git ls-remote --exit-code origin "$GITHUB_REF" | cut -f1)
+        if [[ $tip != "$commit" ]]; then
+            echo "::error::The release branch has advanced. Its newer build will publish."
+            return 1
+        fi
+    fi
+}
+check_release_ref
 release_info=$(gh api --paginate "repos/$GH_REPO/releases?per_page=100" |
     jq -cs --arg tag "$TAG" '[.[][] | select(.tag_name == $tag)][0] // empty')
 if [[ -z $release_info ]]; then
@@ -37,6 +48,7 @@ if [[ $remote != "$local_assets" ]]; then
     echo "::error::Draft assets differ from the verified local files."
     exit 1
 fi
+check_release_ref
 gh release edit "$TAG" --draft=false --latest
 # Immutable releases have a second, GitHub-generated release attestation.
 # It can take a moment to appear after the draft becomes public.
