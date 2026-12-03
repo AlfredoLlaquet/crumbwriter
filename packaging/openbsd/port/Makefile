@@ -1,5 +1,5 @@
 COMMENT =	plain-text editor for novels, stories and numbered crumbs
-V =		4.0
+V =		4.1.3
 DISTNAME =	crumbwriter-${V}
 CATEGORIES =	editors
 HOMEPAGE =	https://github.com/AlfredoLlaquet/crumbwriter

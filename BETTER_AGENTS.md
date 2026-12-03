@@ -18,10 +18,12 @@ Version 4.1.3. Created and directed by Alfredo Llaquet-Alsina. Implemented by Ch
 
 Design the code for ChatGPT agents who will maintain it. Prioritize application performance, reliability, and robustness. Apply the following priorities in order.
 
-1. Collect decisions at the beginning of a process or in its configuration. Display noncritical errors and warnings as work proceeds and collect them for a final report. Let the remaining work continue.
-2. Complete as much of the requested work as possible. On an unexpected failure, attempt recovery, bypass the failing item if possible, and continue the other work. Stop when continuing would put critical existing data at risk. The output being generated is replaceable. Protect existing manuscripts and their companions.
-3. Use everyday language and make the result of each action visible at the point of use. Show a notice or progress message whenever an automatic process is running, including a short one. Let writers pause, resume, and cancel processes. Collect and reuse data where it speeds subsequent work.
-4. Follow a change from the writer’s keystroke through layout, selection, undo, native storage, reopening and each export. A cell, a word, or a paragraph must denote the same content at every stage. Exercise the visible result and the stored manuscript together.
+1. Treat the current code and documentation as a description of the implementation. Replace any part when a better approach serves the project and the priorities below. Update conflicting maintenance rules accordingly.
+2. Trace each change through the entire application, including configuration, input, layout, selection, undo, native storage, reopening, export, auxiliary operations, help and tests. A cell, word or paragraph must represent the same content wherever it is used.
+3. Collect decisions at the beginning of a process or in its configuration. Display noncritical errors and warnings as work proceeds and collect them for a final report.
+4. Recover from unexpected failures, bypass a failing item when possible, and complete the remaining work. Preserve partial results when doing so is safe for critical existing data. The output being generated is replaceable. Protect existing manuscripts and their companions.
+5. Use everyday language and make the result of each action visible at the point of use. Show progress during every automatic process, including short ones. Let writers pause, resume, and cancel processes. Collect and reuse data where it speeds subsequent work.
+6. Compare related features and their specifications. Design their controls and behavior together to give the writer a consistent, flexible experience that incorporates the best of those features.
 
 These priorities take precedence over architecture and style. Give each component a recognizable purpose, keep its dependencies discoverable, and minimize the context a ChatGPT agent needs to change it safely. Avoid unnecessary complexity, abstraction, fragmentation, and duplication. Use a single agent unless Alfredo directs otherwise.
 
@@ -41,6 +43,8 @@ Read this document before changing the repository. In the same change, enter the
 | Published installers are versioned with matching source and notices. | Take the version from the application header. Check installer names against the README and release notes. Stage the final tracked files before regenerating the OpenBSD distfile checksum. Verify a release on its intended source revision. | [Version](src/qt/buildinfo.h), [asset names](packaging/release/assets.py), [release checks](tests/test-release-assets.py), [port distfile builder](packaging/openbsd/dist.py), [release workflow](.github/workflows/release.yml) |
 
 ## Change history
+
+The 4.1.3 release candidate lists a single Linux x86_64 Flatpak and its matching sources. FreeBSD 15 uses revision 3 to upgrade the previously distributed revision 2. The release checkout contains the installation and verification instructions shown in offline Help. Direct asset links are added to the public guide after publication. The release also updates the OpenBSD port version and distfile checksum. [Install guide](README.md#download-crumb-writer) · [Release filenames](packaging/release/assets.py) · [Download tests](tests/test-release-assets.py) · [OpenBSD port](packaging/openbsd/port/Makefile)
 
 On December 3, 2026, FreeBSD 15.1 development revision 4.1.3_2 separated the writing view’s table layout from the native character grid. Each cell shapes its own styled paragraphs at the writing font’s natural size. The row supplies the active highlight and one Visit history destination. Ordinary empty paragraphs keep their configured height while visited. Enter opens a full-height typing line, and composition temporarily expands an existing blank. See the [row layout](src/qt/tableview.cpp), [writing view](src/qt/editortableview.cpp), [history](src/qt/navigation.cpp), [blank-line checks](tests/qt/test-titlespacing.cpp), [table interaction checks](tests/qt/test-tableediting.cpp), and [history checks](tests/qt/test-navigation.cpp).
 
@@ -146,8 +150,8 @@ The previous FreeBSD revision `4.0_1` had SHA-256 `ec79b27e3dab41553a61fbd438d4b
 | The writer can explicitly open a manuscript from an earlier edition. | Normal Open reads Pretty Text. File → Open As handles explicit legacy translation, converting headings and emphasis in memory and mapping bookmark positions. An ordinary save publishes a recoverable conversion. Save As preserves the original and carries its authored companion data. |
 | Numbering and punctuation are editing aids. | Suggestions stay outside the source until accepted. Preserve explicit restarts and inherited numbering while skipping any number of intervening blank lines. Group the original edit and any renumbering in one undo step. Inside a table use the logical paragraphs in the active column, including the other lines of the current cell. |
 | Typing remains responsive while saving. | Begin the timer on the first unsaved edit and capture consistent revisions for the background worker. Defaults are 300 seconds and deletion copying off. Verify key-to-paint latency on a manuscript of at least 25,000 paragraphs. |
-| A public FreeBSD package must upgrade the development packages already installed. | Set release revisions in [assets.py](packaging/release/assets.py). The [native builder](packaging/unix/build.py) records the same revision in the filename and the package manifest. The [install test](packaging/unix/test-install.sh) installs an earlier package, upgrades it, checks the installed version and personal files, and removes the editor. For FreeBSD 15, the version 4.0 upgrade goes from 4.0_2 to 4.0_3. |
-| An OpenBSD port identifies a specific published distfile. | Keep DISTNAME, SITES, distinfo, and PLIST together for that source archive. Generate the 4.0 checksum from the release checkout and preserve it when changing the README after publication. The port installs BETTER_AGENTS.md, Pretty-Text-Format.txt, and unicode-LICENSE.txt. |
+| A public FreeBSD package must upgrade the development packages already installed. | Set release revisions in [assets.py](packaging/release/assets.py). The [native builder](packaging/unix/build.py) records the same revision in the filename and the package manifest. The [install test](packaging/unix/test-install.sh) installs an earlier package, upgrades it, checks the installed version and personal files, and removes the editor. For FreeBSD 15, the public 4.1.3 package upgrades 4.1.3_2 to 4.1.3_3. |
+| An OpenBSD port identifies a specific published distfile. | Keep DISTNAME, SITES, distinfo, and PLIST together for that source archive. Generate the checksum from the release checkout and preserve it when changing the README after publication. The port installs BETTER_AGENTS.md, Pretty-Text-Format.txt, and unicode-LICENSE.txt. |
 
 ### Pretty Text tables
 
@@ -426,9 +430,9 @@ pkg-config, supplied by pkgconf.
 
 ### Installing the FreeBSD and Linux release packages
 
-For the published 4.0 assets, follow the versioned download links and installation commands in the README. For the 4.1.3_2 development build, install the FreeBSD 15.1 amd64 test package as root with `pkg install ./crumbwriter-4.1.3_2-FreeBSD-15-amd64.pkg`. An upgrade uses the same command with the new package filename. [Reader installation guide](README.md) · [FreeBSD package lifecycle](packaging/unix/test-install.sh)
+Install the FreeBSD 15.1 amd64 release package as root with `pkg install ./crumbwriter-4.1.3_3-FreeBSD-15-amd64.pkg`. This upgrades the revision 2 development package. [Reader installation guide](README.md) · [FreeBSD package lifecycle](packaging/unix/test-install.sh)
 
-For Linux, the next public release builds one x86_64 Flatpak. Once the release has been published, install the downloaded bundle with `flatpak install --user ./CrumbWriter-4.1.3-Linux-x86_64.flatpak` and launch it with `flatpak run org.thecrumbs.CrumbWriter`. This model replaces separate Ubuntu and Debian downloads. Preserve version-specific filenames and checksums for releases already published. [Release filenames](packaging/release/assets.py) · [Flatpak recipe](packaging/flatpak/org.thecrumbs.CrumbWriter.json)
+Linux releases use one x86_64 Flatpak. Install the downloaded bundle with `flatpak install --user ./CrumbWriter-4.1.3-Linux-x86_64.flatpak` and launch it with `flatpak run org.thecrumbs.CrumbWriter`. This model replaces separate Ubuntu and Debian downloads. Preserve version-specific filenames and checksums for releases already published. [Release filenames](packaging/release/assets.py) · [Flatpak recipe](packaging/flatpak/org.thecrumbs.CrumbWriter.json)
 
 ### First installation on Windows and macOS
 
@@ -1789,7 +1793,7 @@ Every link below identifies one tracked file. Paired headers and implementations
 | [3.0.md](packaging/release/changes/3.0.md) | Records the 3.0 release changes to tabs, structured prose, backup comparison and package coverage. |
 | [3.1.md](packaging/release/changes/3.1.md) | Records the 3.1 changes to menus, document conversion, restoration, offline help and the OpenBSD package. |
 | [3.2.md](packaging/release/changes/3.2.md) | Records the 3.2 changes to folded heading markers, new tabs and choosing a name to insert. |
-| [4.1.3.md](packaging/release/changes/4.1.3.md) | Summarizes 4.1.3 features and the next Linux release’s Flatpak distribution. |
+| [4.1.3.md](packaging/release/changes/4.1.3.md) | Summarizes 4.1.3 features and Linux Flatpak distribution. |
 | [3.3.md](packaging/release/changes/3.3.md) | Records the 3.3 changes to explicit first-line titles and two-key commands. |
 | [notes.md](packaging/release/notes.md) | Provides the shared release-page text with placeholders for versioned downloads and release-specific changes. |
 | [prepare.py](packaging/release/prepare.py) | Collects the installers and matching source archives, splits oversized source downloads and writes the checksum list. |

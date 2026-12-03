@@ -25,7 +25,7 @@ The [Pretty Text guide](#pretty-text) shows the same passage in both views. **He
 
 ## Contents
 
-- [Downloads and installation](#download-crumb-writer) · [FreeBSD](#install-and-update-on-freebsd) · [OpenBSD](#install-or-update-on-openbsd) · [Ubuntu and Debian](#install-and-update-on-ubuntu-or-debian) · [Windows](#install-or-update-on-windows) · [macOS](#install-or-update-on-macos)
+- [Downloads and installation](#download-crumb-writer) · [FreeBSD](#install-and-update-on-freebsd) · [OpenBSD](#install-or-update-on-openbsd) · [Linux (Flatpak)](#install-and-update-on-linux) · [Windows](#install-or-update-on-windows) · [macOS](#install-or-update-on-macos)
 - [Pretty Text](#pretty-text) · [Editing Pretty Text directly](#editing-pretty-text-directly) · [Format specification](docs/Pretty-Text-Format.txt) · [Title spacing](#title-spacing) · [Paragraph spacing](#paragraph-spacing) · [Earlier manuscripts](#opening-an-earlier-manuscript) · [Smart lists](#smart-lists) · [Tables](#tables)
 - [Writing prose](#from-a-page-of-notes-to-a-whole-book) · [Finding words](#find-the-word-you-mean) · [Tracking characters and places](#keep-track-of-the-world-inside-your-writing)
 - [Document files](#what-travels-with-your-document) · [Writing your own crumbs](#write-your-own-crumbs)
@@ -36,34 +36,26 @@ The [Pretty Text guide](#pretty-text) shows the same passage in both views. **He
 
 ## Download Crumb Writer
 
-Choose the Crumb Writer **4.0** download for your system. The release page also includes checksums, signed build records, and the sources for bundled dependencies. [Crumb Writer 4.0 release](https://github.com/AlfredoLlaquet/crumbwriter/releases/tag/v4.0)
+Choose the Crumb Writer **4.1.3** download for your system. The release page also includes checksums, signed build records, and the sources for bundled dependencies. [Crumb Writer releases](https://github.com/AlfredoLlaquet/crumbwriter/releases)
 
 | Intended compatibility | Release checks | Download |
 | --- | --- | --- |
-| FreeBSD 15.x, amd64 | 15.1 | [crumbwriter-4.0_3-FreeBSD-15-amd64.pkg](https://github.com/AlfredoLlaquet/crumbwriter/releases/download/v4.0/crumbwriter-4.0_3-FreeBSD-15-amd64.pkg) |
-| FreeBSD 14.x, amd64 | 14.4 and 14.5 | [crumbwriter-4.0-FreeBSD-14-amd64.pkg](https://github.com/AlfredoLlaquet/crumbwriter/releases/download/v4.0/crumbwriter-4.0-FreeBSD-14-amd64.pkg) |
-| OpenBSD 8.0, amd64 | 8.0 | [crumbwriter-4.0.tgz](https://github.com/AlfredoLlaquet/crumbwriter/releases/download/v4.0/crumbwriter-4.0.tgz) |
-| Ubuntu 24.04 LTS, amd64 | 24.04 | [crumbwriter_4.0-ubuntu24.04_amd64.deb](https://github.com/AlfredoLlaquet/crumbwriter/releases/download/v4.0/crumbwriter_4.0-ubuntu24.04_amd64.deb) |
-| Ubuntu 26.04 LTS, amd64 | 26.04 | [crumbwriter_4.0-ubuntu26.04_amd64.deb](https://github.com/AlfredoLlaquet/crumbwriter/releases/download/v4.0/crumbwriter_4.0-ubuntu26.04_amd64.deb) |
-| Debian 13, amd64 | 13 (trixie) | [crumbwriter_4.0-debian13_amd64.deb](https://github.com/AlfredoLlaquet/crumbwriter/releases/download/v4.0/crumbwriter_4.0-debian13_amd64.deb) |
-| Windows 10 version 1903 or later and Windows 11, x64 | Windows Server 2025 (x64) and Windows 11 on Arm (x64 emulation) | [CrumbWriter-4.0-Windows-x64-Setup.exe](https://github.com/AlfredoLlaquet/crumbwriter/releases/download/v4.0/CrumbWriter-4.0-Windows-x64-Setup.exe) |
-| macOS 15 or later, Apple silicon and Intel | macOS 15 on both CPU architectures | [CrumbWriter-4.0-macOS-Universal.dmg](https://github.com/AlfredoLlaquet/crumbwriter/releases/download/v4.0/CrumbWriter-4.0-macOS-Universal.dmg) |
-
-**FreeBSD 15 development build.** Crumb Writer 4.1.3, package revision 2, was built and tested on FreeBSD 15.1 amd64. Sign in to GitHub, download the ZIP, and extract the package. Run this command as root to install it or upgrade an earlier version. [Download the 4.1.3_2 package (ZIP)](https://github.com/AlfredoLlaquet/crumbwriter/actions/runs/47175911066/artifacts/15762515347) · [FreeBSD 15.1 build and tests](https://github.com/AlfredoLlaquet/crumbwriter/actions/runs/47175911066)
-
-~~~sh
-pkg install ./crumbwriter-4.1.3_2-FreeBSD-15-amd64.pkg
-~~~
+| FreeBSD 15.x, amd64 | 15.1 | `crumbwriter-4.1.3_3-FreeBSD-15-amd64.pkg` |
+| FreeBSD 14.x, amd64 | 14.4 and 14.5 | `crumbwriter-4.1.3-FreeBSD-14-amd64.pkg` |
+| OpenBSD 8.0, amd64 | 8.0 | `crumbwriter-4.1.3.tgz` |
+| Linux, x86_64 | Flatpak with the KDE 6.11 runtime | `CrumbWriter-4.1.3-Linux-x86_64.flatpak` |
+| Windows 10 version 1903 or later and Windows 11, x64 | Windows Server 2025 (x64) and Windows 11 on Arm (x64 emulation) | `CrumbWriter-4.1.3-Windows-x64-Setup.exe` |
+| macOS 15 or later, Apple silicon and Intel | macOS 15 on both CPU architectures | `CrumbWriter-4.1.3-macOS-Universal.dmg` |
 
 ### Install and update on FreeBSD
 
 **First installation.** Download the FreeBSD package above for a 64-bit Intel or AMD computer running FreeBSD 15.x or 14.x. From the directory containing the download, run the following as root. The leading `./` tells `pkg` to install the file you downloaded. It obtains dependencies from your configured FreeBSD repositories.
 
 ~~~sh
-pkg install ./crumbwriter-4.0_3-FreeBSD-15-amd64.pkg
+pkg install ./crumbwriter-4.1.3_3-FreeBSD-15-amd64.pkg
 ~~~
 
-On FreeBSD 14.x, use `crumbwriter-4.0-FreeBSD-14-amd64.pkg` in the install command. On FreeBSD 15, `pkg query %v crumbwriter` reports `4.0_3`. This package upgrades the earlier 4.0 test builds, including `4.0_2`. The editor reports version 4.0.
+On FreeBSD 14.x, use `crumbwriter-4.1.3-FreeBSD-14-amd64.pkg` in the install command. On FreeBSD 15, `pkg query %v crumbwriter` reports `4.1.3_3`. This release upgrades the `4.1.3_2` development build. The editor reports version 4.1.3.
 
 Open the desktop application launcher, type **Crumb Writer**, and press **Enter**. Press **Ctrl+O** to open a document. The next time you start the editor, it restores your open windows and tabs. **Help → About Crumb Writer** shows the installed version.
 
@@ -74,30 +66,26 @@ Open the desktop application launcher, type **Crumb Writer**, and press **Enter*
 Download the OpenBSD package into its own folder and verify it with the release checksum or attestation. Open a terminal in that folder. As root, run the first command for a new installation or the second for an update. Only that folder is trusted for the independently distributed package. OpenBSD supplies the signed dependencies from its usual mirror.
 
 ~~~sh
-env TRUSTED_PKG_PATH="$PWD" PKG_PATH=installpath pkg_add "$PWD/crumbwriter-4.0.tgz"
-env TRUSTED_PKG_PATH="$PWD" PKG_PATH=installpath pkg_add -u "$PWD/crumbwriter-4.0.tgz"
+env TRUSTED_PKG_PATH="$PWD" PKG_PATH=installpath pkg_add "$PWD/crumbwriter-4.1.3.tgz"
+env TRUSTED_PKG_PATH="$PWD" PKG_PATH=installpath pkg_add -u "$PWD/crumbwriter-4.1.3.tgz"
 ~~~
 
 Launch **Crumb Writer** from the application menu or run `crumbwriter` in a graphical session. To remove the package, run `pkg_delete crumbwriter` as root.
 
-### Install and update on Ubuntu or Debian
+### Install and update on Linux
 
-The published 4.0 release has the distribution-specific downloads listed above. The next Linux release will provide one x86_64 Flatpak. Once that bundle is published, install it with `flatpak install --user ./CrumbWriter-4.1.3-Linux-x86_64.flatpak` and start it from the application menu or with `flatpak run org.thecrumbs.CrumbWriter`. The first installation may download the shared runtime.
-
-**First installation.** Choose the package corresponding to the Ubuntu or Debian version installed on your 64-bit Intel or AMD computer. The example uses Ubuntu 24.04 LTS. In the directory containing the file, run the following commands. APT installs Crumb Writer and its dependencies, including the US English spelling and thesaurus data.
+Install Flatpak through your distribution’s software manager. Download the Crumb Writer Flatpak for a 64-bit Intel or AMD computer. Open a terminal in the download folder and run these commands as your desktop account. The first command makes the shared KDE runtime available. Flatpak downloads it the first time it is needed.
 
 ~~~sh
-sudo apt update
-sudo apt install ./crumbwriter_4.0-ubuntu24.04_amd64.deb
+flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+flatpak install --user ./CrumbWriter-4.1.3-Linux-x86_64.flatpak
 ~~~
 
-For Ubuntu 26.04, use `crumbwriter_4.0-ubuntu26.04_amd64.deb` in the command. On Debian 13, use `crumbwriter_4.0-debian13_amd64.deb`.
+Open **Crumb Writer** from your applications menu or run `flatpak run org.thecrumbs.CrumbWriter`. Press **Ctrl+O** to open an existing manuscript. Its companion files stay beside it.
 
-Open **Crumb Writer** from the desktop application menu. Use **Ctrl+O** to open a file and **F1** for the searchable keyboard guide.
+**Update.** Close the editor, download the new Flatpak from the release page, and repeat the install command with the new filename. To uninstall, run `flatpak uninstall --user org.thecrumbs.CrumbWriter`. Your manuscript files stay where you saved them.
 
-**Update.** Close the editor, download the newer `.deb`, and run `sudo apt install ./` followed immediately by the new filename. Each new version comes from the GitHub release page. To uninstall the app, run `sudo apt remove crumbwriter`.
-
-**Switching from a source build.** A previous Ubuntu `sudo make install` normally placed an executable in `/usr/local/bin`. If the launcher still opens that copy, check `command -v crumbwriter`. When it reports `/usr/local/bin/crumbwriter`, close the editor and rename that old executable with `sudo mv /usr/local/bin/crumbwriter /usr/local/bin/crumbwriter-source`. The packaged executable is `/usr/bin/crumbwriter`. A personal installation in `~/.local/bin` can take precedence the same way.
+**Moving from an earlier Linux package.** Open your manuscripts in the Flatpak. It keeps its own application settings. Once you recognize your files in the new installation, your software manager can remove the older copy of Crumb Writer.
 
 ### Install or update on Windows
 
@@ -513,7 +501,7 @@ This reference covers the manuscript on disk, platform dependencies, source buil
 
 The C core detects Crumb manuscripts and handles file text and word counts. The Qt 6 Widgets application implements the editor, menus, manuscript tabs, panels and dialogs. Its Pretty Text parser is shared by the writing view and document conversion. Each manuscript session owns its editing and saving state. The original UTF-8 manuscript, its optional metadata companions, and the general application settings have separate lifetimes.
 
-The `v4.0` tag identifies the source used for the published installers. The `main` branch includes the current user guide. The supported build entry points are the BSD-compatible Makefile and CMake. `CMakeLists.txt` lists the Qt modules and library requirements. `data/crumbwriter.qrc` embeds this guide and the canonical Pretty Text reference so both can be read offline. `packaging/` contains the platform recipes and third-party notice inventory.
+The `v4.1.3` tag identifies the source used for the published installers. The `main` branch includes the current user guide. The supported build entry points are the BSD-compatible Makefile and CMake. `CMakeLists.txt` lists the Qt modules and library requirements. `data/crumbwriter.qrc` embeds this guide and the canonical Pretty Text reference so both can be read offline. `packaging/` contains the platform recipes and third-party notice inventory.
 
 Run `make check` with a Qt display and the English dictionaries installed. The suites cover the C parser, document storage, Qt editing and navigation, native commands, manuscript conversion and the reference displayed by Help. Use `crumbwriter --version` for the application version and `crumbwriter --smoke-test` for a short installed-program check in a graphical session. The maintenance guide also explains the large-manuscript typing benchmark. [Maintenance guide](BETTER_AGENTS.md)
 
@@ -521,9 +509,9 @@ Run `make check` with a Qt display and the English dictionaries installed. The s
 
 Crumb Writer uses Qt 6. On FreeBSD and Linux you can run it on a desktop such as GNOME or Xfce, under a standalone X11 window manager, or with a Wayland compositor.
 
-Choose the FreeBSD package for your major version. Its Qt libraries must be available from your configured package repository. Each Ubuntu LTS package covers its release series, including point updates. Debian 13 has its own package built against Debian’s libraries. On other Ubuntu and Debian versions, compatibility depends on the available Qt, Hunspell, and GLib versions. You can also build from source on other Linux distributions that provide those development packages.
+Choose the FreeBSD package for your major version. Its Qt libraries must be available from your configured package repository. The Linux Flatpak uses the shared KDE runtime and includes the English dictionaries and PDF text extraction tool. Linux distributions with the Qt, Hunspell, GLib and libarchive development packages can also build from source.
 
-On Windows 11 on Arm, the installer runs the x64 build through Windows emulation. The Windows and Mac downloads include Qt, American English spelling, and the offline thesaurus. On FreeBSD, Ubuntu, and Debian, the package manager installs them.
+On Windows 11 on Arm, the installer runs the x64 build through Windows emulation. The Windows and Mac downloads include Qt, American English spelling, and the offline thesaurus. On FreeBSD, the package manager installs them.
 
 ### Plain text file format
 
@@ -585,7 +573,7 @@ In the updated directory, repeat the original installation command and prefix. F
 
 ### Build and run on OpenBSD
 
-OpenBSD 8.0 can build either the [version 4 source](#build-the-version-4-source) or the [published 4.0 port](#build-the-published-40-port).
+OpenBSD 8.0 can build either the [version 4 source](#build-the-version-4-source) or the [published 4.1.3 port](#build-the-published-413-port).
 
 #### Build the version 4 source
 
@@ -616,7 +604,7 @@ cp -R build/word-data/third-party/MyThes build/word-data/third-party/SCOWL /usr/
 
 Launch `crumbwriter` in your desktop session. Run `crumbwriter --smoke-test` to check the installed program, dictionaries, and PDF tools.
 
-#### Build the published 4.0 port
+#### Build the published 4.1.3 port
 
 The published OpenBSD 8.0 amd64 package uses the ports infrastructure. Install the base and X sets and use the **8.0 release** ports tree. The tree belongs in `/usr/ports`. With a fresh tree, run the following as root.
 
@@ -632,7 +620,7 @@ PKG_PATH=https://cdn.openbsd.org/pub/OpenBSD/8.0/packages/amd64/ pkg_add git cma
 The command uses the signed packages built for the release ports tree. On a machine already using updated stable libraries, use its matching OpenBSD 8.0 stable ports tree (CVS tag OPENBSD_8_0). Clone the matching Crumb Writer release as your desktop account. From the checkout, run the remaining commands as root to install the port under `mystuff`, compile the editor and install the resulting package. The port fetches the versioned source archive, checks its digest and installs the spelling and thesaurus data.
 
 ~~~sh
-git clone --branch v4.0 https://github.com/AlfredoLlaquet/crumbwriter.git
+git clone --branch v4.1.3 https://github.com/AlfredoLlaquet/crumbwriter.git
 cd crumbwriter
 mkdir -p /usr/ports/mystuff/editors/crumbwriter
 cp -R packaging/openbsd/port/. /usr/ports/mystuff/editors/crumbwriter/
@@ -644,7 +632,7 @@ Run `crumbwriter --smoke-test` in your desktop session to check the installed ed
 
 ### Build and run on Ubuntu
 
-The release includes native Ubuntu 24.04 LTS, Ubuntu 26.04 LTS, and Debian 13 packages. From a terminal on the desktop account, install the build tools, Qt 6, GLib, Hunspell, and the American English spelling and thesaurus dictionaries, then build and install the desktop application.
+For a local source build on Ubuntu, open a terminal on the desktop account, install the build tools, Qt 6, GLib, Hunspell, and the American English spelling and thesaurus dictionaries, then build and install the desktop application.
 
 ~~~sh
 sudo apt update
@@ -661,19 +649,17 @@ Open the desktop application menu, search for **Crumb Writer**, and press **Ente
 GitHub Actions creates a signed build record, called an **artifact attestation**, for each published release package and its checksum list. With GitHub CLI installed and signed in, run the command for the file just downloaded, in the folder containing it.
 
 ~~~text
-gh attestation verify crumbwriter-4.0_3-FreeBSD-15-amd64.pkg --repo AlfredoLlaquet/crumbwriter
-gh attestation verify crumbwriter-4.0-FreeBSD-14-amd64.pkg --repo AlfredoLlaquet/crumbwriter
-gh attestation verify crumbwriter-4.0.tgz --repo AlfredoLlaquet/crumbwriter
-gh attestation verify crumbwriter_4.0-ubuntu26.04_amd64.deb --repo AlfredoLlaquet/crumbwriter
-gh attestation verify crumbwriter_4.0-debian13_amd64.deb --repo AlfredoLlaquet/crumbwriter
-gh attestation verify crumbwriter_4.0-ubuntu24.04_amd64.deb --repo AlfredoLlaquet/crumbwriter
-gh attestation verify CrumbWriter-4.0-Windows-x64-Setup.exe --repo AlfredoLlaquet/crumbwriter
-gh attestation verify CrumbWriter-4.0-macOS-Universal.dmg --repo AlfredoLlaquet/crumbwriter
+gh attestation verify crumbwriter-4.1.3_3-FreeBSD-15-amd64.pkg --repo AlfredoLlaquet/crumbwriter
+gh attestation verify crumbwriter-4.1.3-FreeBSD-14-amd64.pkg --repo AlfredoLlaquet/crumbwriter
+gh attestation verify crumbwriter-4.1.3.tgz --repo AlfredoLlaquet/crumbwriter
+gh attestation verify CrumbWriter-4.1.3-Linux-x86_64.flatpak --repo AlfredoLlaquet/crumbwriter
+gh attestation verify CrumbWriter-4.1.3-Windows-x64-Setup.exe --repo AlfredoLlaquet/crumbwriter
+gh attestation verify CrumbWriter-4.1.3-macOS-Universal.dmg --repo AlfredoLlaquet/crumbwriter
 ~~~
 
 A successful check identifies the repository, build workflow, and source revision that produced the downloaded bytes. Windows SmartScreen and Apple Gatekeeper make their own decisions when opening the program. [GitHub CLI verification guide](https://cli.github.com/manual/gh_attestation_verify)
 
-For a quick integrity check, download the checksum list for the same release and compare the 64 hexadecimal characters beside your filename with your local result. On FreeBSD, run `sha256 -q crumbwriter-4.0_3-FreeBSD-15-amd64.pkg`. On Ubuntu, run `sha256sum crumbwriter_4.0-ubuntu24.04_amd64.deb`. On macOS, run `shasum -a 256 CrumbWriter-4.0-macOS-Universal.dmg`. In Windows PowerShell, use `Get-FileHash .\CrumbWriter-4.0-Windows-x64-Setup.exe -Algorithm SHA256`. [Version 4.0 checksums](https://github.com/AlfredoLlaquet/crumbwriter/releases/download/v4.0/SHA256SUMS)
+For a quick integrity check, download the checksum list for the same release and compare the 64 hexadecimal characters beside your filename with your local result. On FreeBSD, run `sha256 -q crumbwriter-4.1.3_3-FreeBSD-15-amd64.pkg`. On Linux, run `sha256sum CrumbWriter-4.1.3-Linux-x86_64.flatpak`. On macOS, run `shasum -a 256 CrumbWriter-4.1.3-macOS-Universal.dmg`. In Windows PowerShell, use `Get-FileHash .\CrumbWriter-4.1.3-Windows-x64-Setup.exe -Algorithm SHA256`. [Release downloads and checksums](https://github.com/AlfredoLlaquet/crumbwriter/releases)
 
 The repository uses GitHub’s **immutable releases**. When a release is published with this setting, GitHub locks the tag to its source commit and locks the attached files. The signed build record independently lets a reader verify the downloaded bytes. [GitHub’s immutable release guide](https://docs.github.com/en/code-security/concepts/supply-chain-security/immutable-releases)
 
@@ -685,7 +671,7 @@ The bundled libraries, spelling dictionary, and WordNet thesaurus data have thei
 
 ### Licenses and credits
 
-**Help → Licenses** opens the project license, artwork and data notices, and the component inventory offline. The FreeBSD 15 test package ships the unmodified MyThes reader, the Unicode-derived symbol catalog, and the BSD first artwork with their notices. The FreeBSD package manager supplies Qt, GLib, Hunspell, the English spelling dictionary and thesaurus data, and the PDF extraction tool separately. The installed documentation is in `/usr/local/share/doc/crumbwriter`. The OpenBSD packaging recipe also includes notices for its bundled word data. The published Windows and macOS installers include notices for the libraries and tools they distribute. Matching source archives and build recipes accompany those installers. [Third-party notices](NOTICE.md) · [Release downloads](https://github.com/AlfredoLlaquet/crumbwriter/releases)
+**Help → Licenses** opens the project license, artwork and data notices, and the component inventory offline. The FreeBSD packages ship the unmodified MyThes reader, the Unicode-derived symbol catalog, and the BSD first artwork with their notices. The FreeBSD package manager supplies Qt, GLib, Hunspell, the English spelling dictionary and thesaurus data, and the PDF extraction tool separately. The installed documentation is in `/usr/local/share/doc/crumbwriter`. The OpenBSD packaging recipe also includes notices for its bundled word data. The Linux Flatpak and the Windows and macOS installers include notices for the libraries and tools they distribute. Matching source archives and build recipes accompany those installers. [Third-party notices](NOTICE.md) · [Release downloads](https://github.com/AlfredoLlaquet/crumbwriter/releases)
 
 <br>
 

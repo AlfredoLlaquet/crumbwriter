@@ -24,7 +24,7 @@ class ReleaseAssets(unittest.TestCase):
         self.names = assets.installers(self.version)
 
     def test_freebsd_package_revisions(self):
-        self.assertEqual(assets.installers("4.1.3")["freebsd15"], "crumbwriter-4.1.3_2-FreeBSD-15-amd64.pkg")
+        self.assertEqual(assets.installers("4.1.3")["freebsd15"], "crumbwriter-4.1.3_3-FreeBSD-15-amd64.pkg")
         names = assets.installers("4.0")
         self.assertEqual(names["freebsd15"], "crumbwriter-4.0_3-FreeBSD-15-amd64.pkg")
         self.assertEqual(names["freebsd14"], "crumbwriter-4.0-FreeBSD-14-amd64.pkg")
@@ -75,9 +75,20 @@ class ReleaseAssets(unittest.TestCase):
         # The table describes published binaries. Development test packages may
         # precede the first public release of their source version.
         table = readme.split("## Download Crumb Writer", 1)[1].split("\n## ", 1)[0]
-        published = re.search(r"/releases/download/v([0-9.]+)/", table).group(1)
-        for name in assets.installers(published).values():
-            self.assertIn(f"/releases/download/v{published}/{name})", table)
+        download_rows = [line for line in table.splitlines() if line.startswith("| ")][2:]
+        versions = set(re.findall(r"/releases/download/v([0-9.]+)/", "\n".join(download_rows)))
+        if versions:
+            self.assertEqual(len(versions), 1)
+            published = versions.pop()
+            expected = {f"[{name}](https://github.com/AlfredoLlaquet/crumbwriter/releases/download/v{published}/{name})"
+                        for name in assets.installers(published).values()}
+        else:
+            # The tagged offline manual can identify every asset before direct URLs go live.
+            published = self.version
+            self.assertIn("[Crumb Writer releases](https://github.com/AlfredoLlaquet/crumbwriter/releases)", table)
+            expected = {f"`{name}`" for name in self.names.values()}
+        self.assertEqual({row.rsplit("|", 2)[1].strip() for row in download_rows}, expected)
+        self.assertEqual(len(download_rows), len(expected))
         for name in self.names.values():
             self.assertIn(f"/releases/download/v{self.version}/{name})", notes)
         if published != self.version:
