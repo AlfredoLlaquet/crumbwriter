@@ -1,3 +1,4 @@
+#include "prettytext.h"
 #include "manuscripteditor.h"
 #include <QApplication>
 #include <QClipboard>
@@ -170,6 +171,47 @@ int main(int argc, char** argv)
     require(editor.manuscriptText() == source, "showing Pretty Text preserves the literal grid");
     editor.setShowManuscriptMarkup(false);
     require(editor.manuscriptText() == source, "returning to writing preserves canonical bytes");
+    auto pressText = [&](QChar letter) {
+        QKeyEvent event(QEvent::KeyPress, letter.toUpper().unicode(), Qt::NoModifier, QString(letter));
+        QApplication::sendEvent(&editor, &event);
+        QApplication::processEvents();
+    };
+    editor.loadText(emptySource);
+    place(editor, 0, 0, 0);
+    for (auto ch : QStringLiteral("two ")) pressText(ch);
+    editor.loadText(editor.manuscriptText());
+    place(editor, 0, 0, 4);
+    for (auto ch : QStringLiteral("words")) pressText(ch);
+    require(grid(editor).parsed.table.rows[0][0] == "two words", "a saved space remains part of the word boundary after reopening");
+
+    for (int mask : {int(PrettyText::Bold), int(PrettyText::Italic), int(PrettyText::Bold | PrettyText::Italic)}) {
+        editor.loadText(emptySource);
+        place(editor, 0, 0, 0);
+        if (mask & PrettyText::Bold) editor.toggleEmphasis(PrettyText::Bold);
+        if (mask & PrettyText::Italic) editor.toggleEmphasis(PrettyText::Italic);
+        pressText(u'x');
+        const auto marked = grid(editor).parsed.table.rows[0][0];
+        require(PrettyText::analyze(marked, false).styles == QVector<quint8>{quint8(mask)}, "typed letter has exactly the selected styles");
+        key(editor, Qt::Key_Backspace);
+        require(grid(editor).parsed.table.rows[0][0].isEmpty(), "erasing the last styled character also erases its delimiters");
+        editor.undo();
+        require(grid(editor).parsed.table.rows[0][0] == marked, "undo restores the balanced styled text");
+        editor.redo();
+        require(grid(editor).parsed.table.rows[0][0].isEmpty(), "redo leaves a genuinely empty cell");
+    }
+    auto styled = blank;
+    styled.rows[0] = {QStringLiteral("«abcdefghijklmno»"), QStringLiteral("‹okay›")};
+    editor.loadText(QStringLiteral("Before\n") + styled.render().lines.join(u'\n'));
+    const auto middle = grid(editor).parsed.table.rows[0][0];
+    place(editor, 0, 0, 14);
+    require(editor.emphasisState(PrettyText::Bold).checkState(PrettyText::Bold) == Qt::Checked,
+            "toolbar reads the whole styled cell across a physical wrap");
+    select(editor, {0,0,2}, {0,1,3});
+    key(editor, Qt::Key_Backspace);
+    require(grid(editor).parsed.table.rows[0] == QStringList{QStringLiteral("«a»"), QStringLiteral("‹ay›")},
+            "a selection across two styled cells preserves both surviving styles and their borders");
+    editor.undo();
+    require(grid(editor).parsed.table.rows[0][0] == middle, "undo restores the cross-cell selection edit");
     editor.loadText(emptySource);
     place(editor, 0, 0, 0);
     type(editor, "ab");

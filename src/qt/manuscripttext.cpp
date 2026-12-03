@@ -244,9 +244,7 @@ void ManuscriptText::replaceVisibleRange(QTextCursor &cursor, const QString &tex
         updateBlock(first, firstText, line);
         const auto revised = PrettyText::analyze(line, generic);
         const int next = left + int(text.size());
-        const int at = next > 0 ? revised.source.value(next - 1, int(line.size()) - 1) + 1
-                                : revised.source.value(0, PrettyText::prefixSize(revised.headingStyle));
-        cursor.setPosition(first.position() + at);
+        cursor.setPosition(first.position() + revised.caretAfter(next));
         return;
     }
     auto content = l + text + r;

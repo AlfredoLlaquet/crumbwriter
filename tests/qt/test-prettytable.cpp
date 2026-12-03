@@ -122,6 +122,30 @@ void safeRepair()
     CHECK(p && p->repaired && p->table.border == Border::Thick);
 }
 
+void authoredSpacesAndLineBreaks()
+{
+    auto t = Table::create(1, 2, 19, Border::Fine).value();
+    for (int width = 1; width <= 6; ++width) {
+        CHECK(t.setColumnWidth(0, width));
+        for (const QString &cell : QStringList{" ", "  ", "word ", "one  two", "   a  b    ",
+                "A\n", "A\n\n", "\n\n", "\n B ", "a  \n  b\n   ", "a\u00a0 ", "x\u2007", "a\u00a0"}) {
+            t.rows[0] = {cell, "a taller neighbor wrapping over several lines"};
+            const auto layout = t.render();
+            const auto read = parse(layout.lines);
+            CHECK(read && !read->repaired && read->table.rows == t.rows);
+            CHECK(read->table.render().lines == layout.lines);
+            for (const auto& line : layout.lines) CHECK(displayWidth(line) == t.width());
+            for (int n = 0; n <= cell.size(); ++n) {
+                const auto point = read->layout.source({0, 0, n});
+                const auto pos = read->layout.position(point.line, point.offset);
+                CHECK(pos.row == 0 && pos.column == 0 && pos.offset == n);
+            }
+        }
+    }
+    t.rows[0] = {"123456\nnext", "x"};
+    CHECK(t.render().lines.size() == 4); // two content lines, with one top and one bottom border
+}
+
 void caretMapping()
 {
     auto t = Table::create(2, 2, 17, Border::Double).value();
@@ -182,6 +206,7 @@ int main()
     sizing();
     importedWidths();
     safeRepair();
+    authoredSpacesAndLineBreaks();
     caretMapping();
     unicodeAndWraps();
     return 0;

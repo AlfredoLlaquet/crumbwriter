@@ -56,7 +56,7 @@ void roundTrip(const QTemporaryDir &directory, bool odt, PrettyTable::Border bor
     auto model = *PrettyTable::Table::create(2, 2, 32, border);
     require(model.setColumnWidth(0, 10), "uneven column widths");
     model.rows[0] = {QStringLiteral("«Hello»"), QStringLiteral("‹First\nsecond›")};
-    model.rows[1] = {QStringLiteral("‹blue›"), QStringLiteral("1. Pear\n\n2. Plum")};
+    model.rows[1] = {QStringLiteral("‹blue›"), QStringLiteral("1. Pear  \n\n2. Plum ")};
     const auto grid = model.render().lines.join(u'\n');
     const auto source = grid + "\n\nBetween\n" + grid;
     ManuscriptEditor editor;

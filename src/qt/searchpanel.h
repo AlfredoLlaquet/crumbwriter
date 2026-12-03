@@ -1,7 +1,7 @@
 #pragma once
 
 #include "searchengine.h"
-#include "manuscripttext.h"
+#include "searchtext.h"
 #include "searchhistory.h"
 #include <QTextCursor>
 #include <QWidget>
@@ -92,7 +92,7 @@ private:
     QVector<Span> visibleHits;
     QColor highlightColor;
     QString paper;
-    ManuscriptText::VisibleText viewOffsets;
+    WritingSearchText viewOffsets;
     QString notice;
     QTextCursor origin;
     Span hit;

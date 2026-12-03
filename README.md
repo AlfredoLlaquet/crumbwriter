@@ -199,7 +199,7 @@ Press **Enter** when you finish a paragraph. Put the next paragraph on the next 
 
 ### Pretty Text
 
-Pretty Text is markup for writing prose that looks like ordinary writing. Each paragraph occupies one physical line. The following passage shows the literal source.
+Pretty Text uses ordinary characters in the manuscript to show titles, bold, italics, and dividers. Each paragraph occupies one physical line. The following passage shows the literal source.
 
 ~~~text
 ━ The Ferry
@@ -256,7 +256,7 @@ With one regular line between two titles, the lower title’s **before** height 
 
 ### Paragraph spacing
 
-In **Tools → Settings → Generic mode**, **Auto blank line after paragraph** starts on. Press **Enter** after a paragraph or a title to insert two line breaks. This leaves an empty line between paragraphs and places the caret at the start of the next one. **Blank line height** sets the height of empty lines outside the title-spacing positions. The default is **60% of regular text height**. With regular text 20 pixels tall, that means 12 pixels. **Show pretty text** always lets you enter individual line breaks directly.
+In **Tools → Settings → Generic mode**, **Auto blank line after paragraph** starts on. Press **Enter** after a paragraph or a title to insert two line breaks. This leaves an empty line between paragraphs and places the caret at the start of the next one. **Blank line height** sets the height of empty lines outside the title-spacing positions. The default is **60% of regular text height**. With regular text 20 pixels tall, the separator is 12 pixels tall. The new paragraph opens at the regular writing size immediately. A proposed list number or asterisk and the caret share the same baseline. **Show pretty text** always lets you enter individual line breaks directly.
 
 In **Tools → Settings → Crumb mode**, **Space after paragraph (% of regular text height)** sets the on-screen gap after each crumb. The default is **25%**. With a 20-pixel writing font, that gives a 5-pixel gap. Each crumb still occupies one physical line in the file.
 
@@ -296,11 +296,11 @@ In Generic mode, choose **Table → Insert Table** and enter the number of rows 
 | Mixed | Heavy outer frame with thin inner lines |
 | Double | Double outer and inner lines |
 
-Each cell has one padding space on the left and one on the right. A column with a text width of one therefore occupies three positions between its borders. Neighboring columns share a border. When you insert a table, its columns share the available text width as evenly as possible. Longer text wraps inside the cell, and the tallest cell sets the height of its row.
+Each cell has one padding space on the left and one on the right. A column with a text width of one therefore occupies three positions between its borders. Neighboring columns share a border. When you insert a table, its columns share the available text width as evenly as possible. Longer text wraps inside the cell, and the tallest cell sets the height of its row. Spaces you type, including trailing spaces, and line breaks stay in the cell when you reopen the file. Find, Replace, and spelling review follow whole words across column wraps.
 
 The writing view uses your proportional font and approximates the column widths. Use **Change Table Width** for the whole grid and **Change Column Width** for the current column. In a multicolumn table, changing one column redistributes the remaining space among the others and keeps the total width. **Add Row** inserts below the caret’s row. **Add Column** inserts to its right. **Delete Row** and **Delete Column** remove their contents. **Delete Table** removes the entire grid and its text. **Convert Table to Normal Text** keeps the words in reading order, with one paragraph per former row.
 
-**Tab** and **Shift+Tab** move between cells. The arrow keys move through the text first. At a cell edge, Left and Right move to the neighboring cell in reading order. Up and Down continue in the same column. A title marker entered in a cell is ordinary text. A smart list can continue within a cell and into the next cell down its column. A second column can have its own list.
+**Tab** and **Shift+Tab** move between cells. The arrow keys move through the text first. At a cell edge, Left and Right move to the neighboring cell in reading order. Up and Down continue in the same column. A title marker entered in a cell is ordinary text. Bold and italics work across a wrap. Backspace removes the letter and keeps the surrounding text correctly styled. A smart list can continue within a cell and into the next cell down its column. A second column can have its own list.
 
 Crumb Writer recognizes tables from their text. If a hand-edited grid has uneven padding or an incorrect junction and its cell boundaries are clear, the writing view can repair it. A block whose boundaries are ambiguous stays ordinary text with its original characters.
 

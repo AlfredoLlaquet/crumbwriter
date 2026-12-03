@@ -72,6 +72,7 @@ public:
         setWritingSpacing(updated);
     }
     int blankLinePercent(const QTextBlock& block) const;
+    int displayBlankLinePercent(const QTextBlock& block) const;
     int titleSpacingSide(const QTextBlock& block) const;
     const TitleSpacing& titleSpacing() const
     {
@@ -81,7 +82,8 @@ public:
     bool smartListsEnabled() const { return smartLists_; }
     bool hasListProposal() const { return proposalBlock_.isValid(); }
     void recalculateLists(bool wholeDocument);
-    QString selectionText() const;
+    QString selectionText(const QTextCursor &cursor) const;
+    QString selectionText() const { return selectionText(textCursor()); }
     QString suggestion() const
     {
         return proposal_;
@@ -197,12 +199,13 @@ private:
     void insertSelection(const QString &text, Input kind, QString *pasteReason = nullptr);
     bool allowsWritingInput(const QTextCursor& selection, const QString& text, bool freshLine = false, QString *pasteReason = nullptr) const;
     bool editTableSelection(const QTextCursor& cursor, const QString& text, Input kind, QString* pasteReason = nullptr,
-                            bool explicitList = false);
+                            bool explicitList = false, bool copyRemoval = true);
     bool moveTableCaret(int key, Qt::KeyboardModifiers modifiers);
     bool eraseTableCharacter(bool backward, bool word);
     QString tableSelectionText(const QTextCursor& cursor, bool* inside) const;
     bool pasteTable(const QString& text);
     bool toggleTableEmphasis(int bit);
+    std::optional<EmphasisState> tableEmphasisState(int bits) const;
     void repairTables(bool opening);
     void replaceTableRange(int start, int end, const QString& source, int caretOffset, int anchorOffset,
                            const TableState* newTable = nullptr);
@@ -222,6 +225,8 @@ private:
     void setTopInset(int value);
     QRect virtualCaretRect() const;
     void paintCrumbBackground(QPainter &painter);
+    QFont paragraphFont(const QTextBlock& block) const;
+    QRect proposalCaretRect() const;
 
     std::unique_ptr<CrumbModel> model_;
     mutable QMap<int, LocatedTable> tableCache_;

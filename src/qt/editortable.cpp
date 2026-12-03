@@ -69,6 +69,26 @@ int nextStop(const QString& text, int offset, bool backwards, bool word)
     return next < 0 ? (backwards ? 0 : int(text.size())) : int(next);
 }
 
+// A cell owns its emphasis even when its text wraps over several physical
+// rows. Work in that logical text and put the caret back after a visible
+// character. The same Pretty Text rewrite is used for ordinary prose.
+QString replaceCellText(const QString& original, int first, int last, const QString& insertion,
+                        int typingStyle, int& caret)
+{
+    if (typingStyle <= 0 && !PrettyText::hasPresentation(original, false)) {
+        caret = first + int(insertion.size());
+        return original.left(first) + insertion + original.mid(last);
+    }
+    const auto parsed = PrettyText::analyze(original, false);
+    const int left = parsed.visibleOffset(first);
+    const int inherited = last > first && left < parsed.styles.size()
+        ? parsed.styles[left] : parsed.styleAtCaret(first);
+    const int style = typingStyle < 0 ? inherited : typingStyle;
+    const auto result = parsed.replace(original, first, last, insertion, style);
+    caret = PrettyText::analyze(result, false).caretAfter(left + int(insertion.size()));
+    return result;
+}
+
 bool before(Position a, Position b)
 {
     return a.row < b.row || (a.row == b.row && (a.column < b.column ||
@@ -273,7 +293,7 @@ bool ManuscriptEditor::pasteTable(const QString& text)
 }
 
 bool ManuscriptEditor::editTableSelection(const QTextCursor& cursor, const QString& input, Input kind,
-                                          QString* pasteReason, bool explicitList)
+                                          QString* pasteReason, bool explicitList, bool copyRemoval)
 {
     if (showManuscriptMarkup_ || rows_ || !model_->isGeneric()) return false;
     auto grid = tableAt(cursor.block());
@@ -294,7 +314,7 @@ bool ManuscriptEditor::editTableSelection(const QTextCursor& cursor, const QStri
     if (before(b, a)) std::swap(a, b);
     auto table = grid->parsed.table;
     const int cols = int(table.widths.size());
-    const QString removed = copyDeleted_ && cursor.hasSelection() ? selectionText() : QString();
+    const QString removed = copyRemoval && copyDeleted_ && cursor.hasSelection() ? selectionText(cursor) : QString();
     QString insertion = input;
     insertion.replace(QStringLiteral("\r\n"), QStringLiteral("\n")).replace(u'\r', u'\n').replace(u'\t', u' ');
     const bool enter = kind == Input::Typed && input == u"\n";
@@ -305,17 +325,24 @@ bool ManuscriptEditor::editTableSelection(const QTextCursor& cursor, const QStri
         for (int i = lo; i <= hi; ++i) {
             const int r = i / cols, c = i % cols;
             const auto& original = table.rows[r][c];
-            QString kept;
-            if (i == lo) kept = original.left(a.offset) + insertion;
-            if (i == hi) kept += original.mid(b.offset);
+            const int from = i == lo ? a.offset : 0;
+            const int to = i == hi ? b.offset : int(original.size());
+            int caret;
+            const auto kept = replaceCellText(original, from, to, i == lo ? insertion : QString(), -1, caret);
+            if (i == lo) destination.offset = caret;
             if (!table.setCell(r, c, kept, &error)) break;
         }
-        destination.offset += int(insertion.size());
     } else {
         const QString original = table.rows[a.row][a.column];
         if (kind == Input::Typed && input.isEmpty() && a.offset == b.offset && !explicitList) return true;
-        if (kind == Input::Typed && overwriteMode() && a.offset == b.offset && !enter && !explicitList)
-            b.offset = qMin(int(original.size()), a.offset + int(insertion.size()));
+        if (kind == Input::Typed && overwriteMode() && a.offset == b.offset && !enter && !explicitList) {
+            const auto line = PrettyText::analyze(original, false);
+            int next = line.visibleOffset(a.offset);
+            QTextBoundaryFinder typed(QTextBoundaryFinder::Grapheme, insertion);
+            while (typed.toNextBoundary() >= 0 && next < line.words.size())
+                next = nextStop(line.words, next, false, false);
+            b.offset = qMax(a.offset, line.caretAfter(next));
+        }
         // A temporary document contains just this column. The existing smart-list grammar
         // can therefore see earlier items in this cell or above it, including intervening
         // blank lines, without interpreting a number in a neighboring column as a sibling.
@@ -370,24 +397,29 @@ bool ManuscriptEditor::editTableSelection(const QTextCursor& cursor, const QStri
         const QString selected = rawRange(local);
         const int newLines = oldLines - selected.count(u'\n') + insertion.count(u'\n');
         const auto membership = GenericList::beforeEdit(local, insertion, smartLists_, 0);
-        const int inputStart = local.selectionStart();
-        if (typingMask_ >= 0 && kind == Input::Typed && !enter && !insertion.contains(u'\n') && sameCell(a,b)) {
-            const auto oldLine = local.block().text();
-            const auto parsed = PrettyText::analyze(oldLine, false);
-            const int lo = local.selectionStart() - local.block().position();
-            const int hi = local.selectionEnd() - local.block().position();
-            const auto styled = parsed.replace(oldLine, lo, hi, insertion, typingMask_);
-            const int target = parsed.visibleOffset(lo) + int(insertion.size());
-            const int at = local.block().position();
-            ManuscriptText::updateBlock(local.block(), oldLine, styled);
-            local.setPosition(at + PrettyText::analyze(styled, false).source.value(target - 1, int(styled.size()) - 1) + 1);
+        const int from = local.selectionStart() - cellStart;
+        const int to = local.selectionEnd() - cellStart;
+        const int style = kind == Input::Typed && !enter && !explicitList ? typingMask_ : -1;
+        if (style > 0 || PrettyText::hasPresentation(original, false)) {
+            int caret;
+            const auto revised = replaceCellText(original, from, to, insertion, style, caret);
+            local.setPosition(cellStart);
+            local.setPosition(cellStart + int(original.size()), QTextCursor::KeepAnchor);
+            ManuscriptText::insert(local, revised);
+            local.setPosition(cellStart + caret);
         } else {
             ManuscriptText::insert(local, insertion);
-            if (smart_ && kind == Input::Typed && !insertion.isEmpty() && !explicitList) {
-                if (!tablePunctuation_) tablePunctuation_ = std::make_unique<CommittedPunctuation>();
-                tablePunctuation_->feed(&column, inputStart, insertion, false);
-            } else if (tablePunctuation_) tablePunctuation_->reset();
         }
+        if (smart_ && kind == Input::Typed && !insertion.isEmpty() && !explicitList) {
+            if (!tablePunctuation_) tablePunctuation_ = std::make_unique<CommittedPunctuation>();
+            // A formatting rewrite can move the input past opening guillemets.
+            const int start = local.position() - int(insertion.size());
+            auto typed = local;
+            typed.setPosition(qMax(0, start), QTextCursor::KeepAnchor);
+            if (start >= 0 && rawRange(typed) == insertion)
+                tablePunctuation_->feed(&column, start, insertion, false);
+            else tablePunctuation_->reset();
+        } else if (tablePunctuation_) tablePunctuation_->reset();
         GenericList::recalculate(&column, membership, false);
         auto block = column.begin();
         for (int r = 0; r < cells.size(); ++r) {
@@ -449,7 +481,39 @@ bool ManuscriptEditor::eraseTableCharacter(bool backward, bool word)
     c.setPosition(documentPosition(document(), *grid, pos));
     pos.offset = visible.source.value(right - 1, int(text.size()) - 1) + 1;
     c.setPosition(documentPosition(document(), *grid, pos), QTextCursor::KeepAnchor);
-    return editTableSelection(c, {}, Input::Erase);
+    return editTableSelection(c, {}, Input::Erase, nullptr, false, false);
+}
+
+std::optional<ManuscriptEditor::EmphasisState> ManuscriptEditor::tableEmphasisState(int bits) const
+{
+    const auto cursor = textCursor();
+    const auto grid = tableAt(cursor.block());
+    if (!grid || rows_) return {};
+    auto a = cellAt(*grid, cursor);
+    const auto &table = grid->parsed.table;
+    EmphasisState state;
+    if (!cursor.hasSelection()) {
+        const auto line = PrettyText::analyze(table.rows[a.row][a.column], false);
+        state.present = (typingMask_ >= 0 ? typingMask_ : line.styleAtCaret(a.offset)) & bits;
+        return state;
+    }
+    const auto anchor = at(cursor.anchor());
+    if (anchor.blockNumber() < grid->firstBlock || anchor.blockNumber() > lastBlock(*grid)) return {};
+    auto b = cellAt(*grid, anchor);
+    if (before(b, a)) std::swap(a, b);
+    const int cols = table.widths.size();
+    const int first = a.row * cols + a.column, last = b.row * cols + b.column;
+    for (int i = first; i <= last; ++i) {
+        const auto line = PrettyText::analyze(table.rows[i / cols][i % cols], false);
+        const int from = i == first ? line.visibleOffset(a.offset) : 0;
+        const int to = i == last ? line.visibleOffset(b.offset) : int(line.styles.size());
+        for (int j = from; j < to; ++j) {
+            if (line.insideFootnote(line.source[j])) continue;
+            state.present |= line.styles[j] & bits;
+            state.absent |= ~line.styles[j] & bits;
+        }
+    }
+    return state;
 }
 
 bool ManuscriptEditor::toggleTableEmphasis(int bit)
@@ -461,6 +525,7 @@ bool ManuscriptEditor::toggleTableEmphasis(int bit)
     const auto& original = grid->parsed.table.rows[a.row][a.column];
     auto parsed = PrettyText::analyze(original, false);
     if (!c.hasSelection()) {
+        if (a.offset && parsed.insideFootnote(a.offset - 1) && parsed.insideFootnote(a.offset)) return true;
         if (typingMask_ < 0) typingMask_ = parsed.styleAtCaret(a.offset);
         typingMask_ ^= bit;
         return true;
@@ -473,14 +538,7 @@ bool ManuscriptEditor::toggleTableEmphasis(int bit)
     auto table = grid->parsed.table;
     const int cols = int(table.widths.size());
     const int first = a.row * cols + a.column, last = b.row * cols + b.column;
-    bool add = false;
-    for (int i = first; i <= last && !add; ++i) {
-        const auto line = PrettyText::analyze(table.rows[i / cols][i % cols], false);
-        const int from = i == first ? line.visibleOffset(a.offset) : 0;
-        const int to = i == last ? line.visibleOffset(b.offset) : int(line.styles.size());
-        for (int j = from; j < to; ++j)
-            if (!(line.styles[j] & bit)) { add = true; break; }
-    }
+    const bool add = emphasisState(bit).checkState(bit) != Qt::Checked;
     for (int i = first; i <= last; ++i) {
         auto& cell = table.rows[i / cols][i % cols];
         const auto line = PrettyText::analyze(cell, false);

@@ -69,6 +69,7 @@ struct Line {
     int headingStyle = 0;
     bool horizontal = false;
     int visibleOffset(int offset) const;
+    int caretAfter(int visibleOffset) const;
     int styleAtCaret(int sourceOffset) const;
     bool insideFootnote(int sourceOffset) const;
     QString restyled(QStringView original, const QVector<quint8>& desired) const;

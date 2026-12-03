@@ -204,6 +204,31 @@ void testNativeRows(ManuscriptEditor& editor)
     QApplication::setCursorFlashTime(flash);
 }
 
+void testWritingRow(ManuscriptEditor &editor)
+{
+    editor.setWritingSpacing({});
+    for (const QString &first : QStringList{"First", "1. First", "* First"}) {
+        editor.loadText(first);
+        editor.jumpTo(first.size(), false);
+        const int normal = editor.cursorRect().height();
+        QKeyEvent enter(QEvent::KeyPress, Qt::Key_Return, Qt::NoModifier);
+        QApplication::sendEvent(&editor, &enter);
+        QApplication::processEvents();
+        CHECK(editor.document()->blockCount() == 3);
+        CHECK(editor.cursorRect(QTextCursor(editor.document()->findBlockByNumber(1))).height() < normal);
+        CHECK(qAbs(editor.cursorRect().height() - normal) <= 1);
+        QInputMethodQueryEvent query(Qt::ImFont | Qt::ImCursorRectangle);
+        QApplication::sendEvent(&editor, &query);
+        const auto box = query.value(Qt::ImCursorRectangle).toRect();
+        CHECK(box.top() == editor.cursorRect().top() && qAbs(box.height() - normal) <= 1);
+        CHECK(query.value(Qt::ImFont).value<QFont>().pointSizeF() == editor.font().pointSizeF());
+        if (!editor.suggestion().isEmpty()) CHECK(box.left() > editor.cursorRect().left());
+        QKeyEvent letter(QEvent::KeyPress, Qt::Key_A, Qt::NoModifier, "a");
+        QApplication::sendEvent(&editor, &letter);
+        CHECK(qAbs(editor.cursorRect().height() - normal) <= 1);
+        CHECK(editor.document()->lastBlock().text() == (first.startsWith("1") ? "2. a" : first.startsWith("*") ? "* a" : "a"));
+    }
+}
 void testSpacingInk(ManuscriptEditor &editor)
 {
     const auto savedPaper = editor.palette();
@@ -220,13 +245,22 @@ void testSpacingInk(ManuscriptEditor &editor)
         const auto scale = view.devicePixelRatio();
         const QRect caret = editor.cursorRect();
         const QColor hint = EditorColors::titleSpacingHint(editor.paperAtCaret());
+        QRect ink;
         for (int y = qMax(0, qFloor(caret.top() * scale)); y < qMin(view.height(), qCeil((caret.bottom()+1) * scale)); ++y)
-            for (int x = qCeil((caret.right()+2) * scale); x < qMin(view.width(), qCeil((caret.right()+350) * scale)); ++x) {
+            for (int x = qCeil((caret.right()+2) * scale); x < view.width(); ++x) {
                 const QColor pixel = view.pixelColor(x, y);
-                if (qAbs(pixel.red()-hint.red()) + qAbs(pixel.green()-hint.green()) + qAbs(pixel.blue()-hint.blue()) < 12)
-                    return true;
+                if (qAbs(pixel.red()-hint.red()) + qAbs(pixel.green()-hint.green()) + qAbs(pixel.blue()-hint.blue()) < 55)
+                    ink |= QRect(x, y, 1, 1);
             }
-        return false;
+        if (ink.isEmpty()) return false;
+        const int side = editor.titleSpacingSide(editor.textCursor().block());
+        if (side < 0) return false;
+        auto font = editor.font();
+        font.setPointSizeF(font.pointSizeF() * editor.titleSpacing().height[side] / 100.);
+        const auto glyphs = QFontMetricsF(font, editor.viewport()).tightBoundingRect("Leave this line blank for title spacing.");
+        CHECK(qAbs(ink.width() - glyphs.width() * scale) <= 5 * scale);
+        CHECK(qAbs(ink.height() - glyphs.height() * scale) <= 4 * scale);
+        return true;
     };
     TitleSpacing spacing;
     spacing.height[TitleSpacing::BlankBefore] = 90;
@@ -519,6 +553,7 @@ int main(int argc, char** argv)
     QApplication::processEvents();
     testAppearance(editor);
     testNativeRows(editor);
+    testWritingRow(editor);
     testSpacingInk(editor);
     testRuleBand(editor);
     testParagraphLayout(editor);

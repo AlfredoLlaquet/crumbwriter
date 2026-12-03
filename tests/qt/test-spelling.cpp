@@ -247,6 +247,33 @@ void reviewAndPersistence(const QTemporaryDir &tmp)
     require(!menu.actions().isEmpty() && menu.actions().first()->menu(), "context menu offers spelling corrections");
 }
 
+void wrappedCells()
+{
+    QWidget window;
+    ManuscriptEditor editor(&window);
+    editor.resize(600, 360);
+    SpellCheck spelling(&editor, &window);
+    spelling.setEnabled(true);
+    auto table = PrettyTable::Table::create(1, 2, 17, PrettyTable::Border::Fine).value();
+    table.rows[0] = {QStringLiteral("«recieve» receive"), QStringLiteral("recieve")};
+    const auto source = table.render().lines.join(u'\n');
+    editor.loadText(source);
+    window.show();
+    editor.jumpTo(0, false);
+    spelling.next();
+    auto *dialog = window.findChild<QDialog *>("spellingReview");
+    auto *issue = dialog->findChild<QLabel *>("spellingIssue");
+    until([&] { return issue->text().contains("recieve") && editor.selectionText() == "recieve"; },
+          "spelling review selects the entire misspelling in a wrapped cell");
+    dialog->findChild<QLineEdit *>("spellingReplacement")->setText("received");
+    dialog->findChild<QPushButton *>("spellingReplaceAll")->click();
+    table.rows[0] = {QStringLiteral("«received» receive"), QStringLiteral("received")};
+    until([&] { return editor.manuscriptText() == table.render().lines.join(u'\n'); },
+          "spelling corrects both cells without changing emphasis, borders, or correctly spelled words");
+    editor.undo();
+    require(editor.manuscriptText() == source, "undo restores both wrapped spelling corrections");
+}
+
 void sidecarFailures(const QTemporaryDir &tmp)
 {
     QWidget window;
@@ -284,6 +311,7 @@ int main(int argc, char **argv)
     dictionaryAndPhrases();
     linksInProse();
     reviewAndPersistence(tmp);
+    wrappedCells();
     sidecarFailures(tmp);
     std::puts("American English spelling, keyboard review, alias exceptions, underlines and manuscript dictionaries passed.");
 }

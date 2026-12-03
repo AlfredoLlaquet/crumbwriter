@@ -40,7 +40,7 @@ public:
         if (!editor || !model) return QPlainTextDocumentLayout::blockBoundingRect(block);
         const bool formatted = !editor->showManuscriptMarkup();
         const int line = block.blockNumber();
-        const int percent = formatted ? editor->blankLinePercent(block) : -1;
+        const int percent = formatted ? editor->displayBlankLinePercent(block) : -1;
         auto bounds = nativeBounds(block, percent);
         if (bounds.isEmpty() || !formatted) return bounds;
         const auto next = block.next();
@@ -233,7 +233,7 @@ public:
         const int line = block.blockNumber();
         auto style = writingFormat(model_.paragraphRole(line), model_.headingLevel(line));
         const int side = editor_->titleSpacingSide(block);
-        const int percent = editor_->blankLinePercent(block);
+        const int percent = editor_->displayBlankLinePercent(block);
         if (percent >= 0) {
             style.setFont(scaledFont(editor_->font(), percent / 100.));
             if (side >= 0) style.setForeground(warningInk_);
@@ -1101,9 +1101,9 @@ void ManuscriptEditor::changeEvent(QEvent *event)
 QVariant ManuscriptEditor::inputMethodQuery(Qt::InputMethodQuery query) const
 {
     if (query == Qt::ImCursorRectangle && !showManuscriptMarkup_ && textCursor().block() == proposalBlock_ && !proposal_.isEmpty())
-        return cursorRect().translated(fontMetrics().horizontalAdvance(proposal_), 0);
+        return proposalCaretRect();
     if (query == Qt::ImFont && !showManuscriptMarkup_ && highlighter_ && model_->isGeneric()) {
-        return highlighter_->paragraphFormat(textCursor().block()).font();
+        return paragraphFont(textCursor().block());
     }
     return QPlainTextEdit::inputMethodQuery(query);
 }
@@ -1148,6 +1148,27 @@ int ManuscriptEditor::blankLinePercent(const QTextBlock& block) const
     const int side = titleSpacingSide(block);
     if (side >= 0) return spacing_.titles.height[side];
     return block.length() == 1 ? spacing_.blankHeight : -1;
+}
+
+int ManuscriptEditor::displayBlankLinePercent(const QTextBlock& block) const
+{
+    // A real separator keeps its configured size in the file and in exports.
+    // The empty paragraph receiving input already has its normal typing height.
+    if (block.isValid() && block.length() == 1 && block == textCursor().block()
+        && titleSpacingSide(block) < 0 && !rows_) return -1;
+    return blankLinePercent(block);
+}
+
+QFont ManuscriptEditor::paragraphFont(const QTextBlock& block) const
+{
+    return highlighter_ ? highlighter_->paragraphFormat(block).font() : font();
+}
+
+QRect ManuscriptEditor::proposalCaretRect() const
+{
+    const auto box = tableProposalAt_.valid() ? cursorRect() : cursorRect(QTextCursor(proposalBlock_));
+    const QFontMetrics metrics(paragraphFont(proposalBlock_), viewport());
+    return box.translated(metrics.horizontalAdvance(proposal_), 0);
 }
 
 void ManuscriptEditor::setWritingSpacing(const WritingSpacing& value)

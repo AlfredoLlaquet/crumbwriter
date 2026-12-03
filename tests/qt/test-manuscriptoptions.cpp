@@ -15,6 +15,7 @@
 #include <QGroupBox>
 #include <QKeyEvent>
 #include <QLabel>
+#include <QLayout>
 #include <QListWidget>
 #include <QMouseEvent>
 #include <QPlainTextEdit>
@@ -108,6 +109,21 @@ void testSettingsTabs(const QTemporaryDir &directory)
     auto *buttons = dialog->findChild<QDialogButtonBox *>();
     check(buttons->button(QDialogButtonBox::Close)->isVisible() &&
           !buttons->button(QDialogButtonBox::Apply)->isVisible(), "Writing keeps its immediate settings");
+    auto *interval = tabs->widget(0)->findChild<QSpinBox *>("liveSaveInterval");
+    auto *saving = interval ? qobject_cast<QGroupBox *>(interval->parentWidget()->parentWidget()) : nullptr;
+    QCheckBox *live = nullptr;
+    if (saving)
+        for (auto *option : saving->findChildren<QCheckBox *>())
+            if (option->text().remove(u'&') == "Save live while typing") live = option;
+    check(live && saving->layout()->indexOf(interval->parentWidget()) == saving->layout()->indexOf(live) + 1,
+          "the interval is immediately below its live-save switch in the same group");
+    const bool liveOn = live->isChecked();
+    live->setChecked(false);
+    check(!interval->isEnabled(), "the interval is inactive with live saving off");
+    live->setChecked(true);
+    check(interval->isEnabled() && interval->mapTo(saving, QPoint()).y() > live->mapTo(saving, QPoint()).y(),
+          "the active interval is visible beneath live saving");
+    live->setChecked(liveOn);
     auto *generic = tabs->widget(2), *crumb = tabs->widget(3);
     check(generic->findChildren<QSpinBox *>().size() == 3 && crumb->findChildren<QSpinBox *>().size() == 1,
           "Generic has three blank-line heights and Crumb has one paragraph gap");

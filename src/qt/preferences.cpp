@@ -18,7 +18,8 @@
 #include <QLineEdit>
 #include <QScreen>
 #include <QSpinBox>
-#include <QGridLayout>
+#include <QStyle>
+#include <QGroupBox>
 #include <QStandardPaths>
 #include <QTabWidget>
 #include <QTreeWidget>
@@ -459,26 +460,50 @@ void Preferences::show(QWidget *parent)
     QObject::connect(theme, &QComboBox::currentIndexChanged, dialog, [this, theme](int i) {
         set("theme", theme->itemData(i));
     });
-    auto *checks = new QGridLayout;
-    form->addRow(checks);
-    auto toggle = [&](const QString &caption, const QString &key, int row, int column) {
+    auto *columns = new QHBoxLayout;
+    form->addRow(columns);
+    auto group = [&](const QString &title) {
+        auto *box = new QGroupBox(title, writing);
+        auto *layout = new QVBoxLayout(box);
+        layout->setAlignment(Qt::AlignTop);
+        columns->addWidget(box, 1);
+        return layout;
+    };
+    auto toggle = [&](QVBoxLayout *layout, const QString &caption, const QString &key) {
         auto *check = new QCheckBox(caption, writing);
         check->setChecked(enabled(key));
-        checks->addWidget(check, row, column);
+        layout->addWidget(check);
         QObject::connect(check, &QCheckBox::toggled, dialog, [this, key](bool on) { set(key, on); });
+        return check;
     };
-    toggle("Use smart &punctuation", "smart-punctuation", 0, 0);
-    toggle("Check American English &spelling", "spell-check", 1, 0);
-    toggle("&Copy deleted text to the clipboard", "copy-deleted", 2, 0);
-    toggle("Make a &backup before editing", "backup", 0, 1);
-    toggle("Save &live while typing", "live-save", 1, 1);
-    toggle("&Restore open windows and tabs at startup", "reopen-last", 2, 1);
-    auto *interval = spin("Save &interval (seconds)", "save-delay", saveDelay(), 1, INT_MAX);
+    auto *editing = group(QObject::tr("Editing"));
+    toggle(editing, QObject::tr("Use smart &punctuation"), "smart-punctuation");
+    toggle(editing, QObject::tr("Check American English &spelling"), "spell-check");
+    toggle(editing, QObject::tr("&Copy deleted text to the clipboard"), "copy-deleted");
+    auto *saving = group(QObject::tr("Saving and startup"));
+    toggle(saving, QObject::tr("Make a &backup before editing"), "backup");
+    auto *live = toggle(saving, QObject::tr("Save &live while typing"), "live-save");
+    auto *intervalRow = new QWidget(writing);
+    auto *intervalLayout = new QHBoxLayout(intervalRow);
+    intervalLayout->setContentsMargins(live->style()->pixelMetric(QStyle::PM_IndicatorWidth) + 4, 0, 0, 0);
+    auto *intervalLabel = new QLabel(QObject::tr("Save &interval (seconds)"));
+    auto *interval = new QSpinBox;
+    interval->setRange(1, INT_MAX);
+    interval->setValue(saveDelay());
     interval->setObjectName("liveSaveInterval");
-    auto *intervalError = new QLabel(QObject::tr("Enter a whole number from 1 to 2,147,483,647 seconds."), dialog);
+    intervalLabel->setBuddy(interval);
+    intervalLayout->addWidget(intervalLabel);
+    intervalLayout->addWidget(interval);
+    intervalLayout->addStretch();
+    saving->addWidget(intervalRow);
+    intervalRow->setEnabled(live->isChecked());
+    QObject::connect(live, &QCheckBox::toggled, intervalRow, &QWidget::setEnabled);
+    QObject::connect(interval, &QSpinBox::valueChanged, dialog, [this](int n) { set("save-delay", n); });
+    auto *intervalError = new QLabel(QObject::tr("Enter a whole number from 1 to 2,147,483,647 seconds."), writing);
     intervalError->setWordWrap(true);
-    form->addRow(intervalError);
+    saving->addWidget(intervalError);
     intervalError->hide();
+    toggle(saving, QObject::tr("&Restore open windows and tabs at startup"), "reopen-last");
     auto *secondsField = interval->findChild<QLineEdit *>();
     QObject::connect(secondsField, &QLineEdit::inputRejected, intervalError, &QWidget::show);
     QObject::connect(secondsField, &QLineEdit::textEdited, intervalError, [secondsField, intervalError] {

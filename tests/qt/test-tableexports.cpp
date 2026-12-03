@@ -41,7 +41,7 @@ int main(int argc, char **argv)
                               PrettyTable::Border::Mixed, PrettyTable::Border::Double}) {
         auto table = PrettyTable::Table::create(2, 2, 32, border).value();
         table.setColumnWidth(0, 10);
-        table.rows = {{"«Amber»", "A. Blue"}, {"— «Label\nsecond»", "Mercury"}};
+        table.rows = {{"«Amber»", "A. Blue  "}, {"— «Label\nsecond»", "Mercury  "}};
         const auto grid = table.render().lines.join(u'\n');
         const auto text = QStringLiteral("Title\n") + grid + QStringLiteral("\nAfter");
         editor.loadText(text);

@@ -40,6 +40,12 @@ int PrettyText::Line::visibleOffset(int offset) const
     return int(std::lower_bound(source.begin(), source.end(), offset) - source.begin());
 }
 
+int PrettyText::Line::caretAfter(int visible) const
+{
+    return visible > 0 && !source.isEmpty() ? source[qMin(visible, int(source.size())) - 1] + 1
+                                           : source.value(0, prefixSize(headingStyle));
+}
+
 int PrettyText::Line::styleAtCaret(int offset) const
 {
     int result = Plain;

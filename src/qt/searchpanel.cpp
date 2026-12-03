@@ -346,16 +346,21 @@ void SearchPanel::saveOrigin(int destination)
 void SearchPanel::open(std::optional<Mode> requestedMode, bool reverse, bool replace)
 {
     const bool wasHidden = isHidden();
-    const Span previousHit = hit;
+    Span previousHit;
+    if (hit.found()) {
+        const int a = viewOffsets.sourcePosition(hit.start, hit.start != hit.end);
+        const int b = viewOffsets.sourcePosition(hit.end);
+        previousHit = {qMin(a, b), qMax(a, b)};
+    }
     beginOrigin();
     Mode mode = requestedMode.value_or(lastTextMode);
     const QTextCursor selected = editor->textCursor();
     if ((wasHidden || requestedMode) && mode != Mode::Number && selected.hasSelection() &&
-        selected.document()->findBlock(selected.selectionStart()) == selected.document()->findBlock(selected.selectionEnd()) &&
+        (selected.block() == selected.document()->findBlock(selected.anchor()) || editor->tableAtCaret()) &&
         !(previousHit == Span{selected.selectionStart(), selected.selectionEnd()})) {
         QScopedValueRollback<bool> guard(settingControls, true);
         mode = requestedMode.value_or(Mode::Text);
-        findEntry->setText(ManuscriptText::selectedText(selected));
+        findEntry->setText(editor->selectionText());
     }
     options.mode = mode;
     if (mode != Mode::Number)
@@ -488,7 +493,7 @@ void SearchPanel::closeSearch(bool settleCaret)
         if (settleCaret) editor->clearEditorSelection();
         editor->setFocus(Qt::ShortcutFocusReason);
         if (settleCaret && selectedMatch)
-            editor->jumpTo(hit.start, true);
+            editor->jumpTo(viewOffsets.sourcePosition(hit.start, hit.start != hit.end), true);
     }
     if (options.mode == Mode::Number) {
         options.mode = lastTextMode;
@@ -525,7 +530,7 @@ void SearchPanel::reset()
 const QString &SearchPanel::snapshot()
 {
     if (paperDirty) {
-        paper = viewOffsets.reset(editor->document(), !editor->showManuscriptMarkup());
+        paper = viewOffsets.reset(editor);
         paperDirty = false;
     }
     return paper;
@@ -617,8 +622,10 @@ void SearchPanel::updateHighlights()
     QVector<Span> visible;
     if (!isHidden() && indexReady && options.mode != Mode::Number && !matches.spans.isEmpty()) {
         const QSize viewport = editor->viewport()->size();
-        const int first = viewOffsets.visiblePosition(editor->cursorForPosition(QPoint(0, 0)).position());
-        const int last = viewOffsets.visiblePosition(editor->cursorForPosition(QPoint(viewport.width(), viewport.height() - 1)).position());
+        const auto bounds = viewOffsets.visibleBounds(
+            editor->cursorForPosition(QPoint(0, 0)).position(),
+            editor->cursorForPosition(QPoint(viewport.width(), viewport.height() - 1)).position());
+        const auto [first, last] = bounds;
         auto it = std::lower_bound(matches.spans.begin(), matches.spans.end(), first,
                                    [](Span span, int position) { return span.end < position; });
         for (; it != matches.spans.end() && it->start <= last; ++it) {
@@ -635,12 +642,14 @@ void SearchPanel::updateHighlights()
     QTextCharFormat format;
     format.setBackground(background);
     for (Span range : visible) {
-        QTextEdit::ExtraSelection mark;
-        mark.cursor = QTextCursor(editor->document());
-        mark.cursor.setPosition(viewOffsets.sourcePosition(range.start, range.start != range.end));
-        mark.cursor.setPosition(viewOffsets.sourcePosition(range.end), QTextCursor::KeepAnchor);
-        mark.format = format;
-        selections.append(mark);
+        for (const auto &fragment : viewOffsets.highlights(range.start, range.end)) {
+            QTextEdit::ExtraSelection mark;
+            mark.cursor = QTextCursor(editor->document());
+            mark.cursor.setPosition(fragment.first);
+            mark.cursor.setPosition(fragment.second, QTextCursor::KeepAnchor);
+            mark.format = format;
+            selections.append(mark);
+        }
     }
     editor->setSearchHighlights(selections);
 }
@@ -868,8 +877,13 @@ void SearchPanel::replaceOne()
     }
     const Span selected = hit;
     const auto cursor = editor->textCursor();
-    if (cursor.selectionStart() != viewOffsets.sourcePosition(selected.start, selected.start != selected.end)
-        || cursor.selectionEnd() != viewOffsets.sourcePosition(selected.end)) {
+    if (viewOffsets.crossesTableBoundary(selected.start, selected.end)) {
+        setNotice(tr("This match includes both a table and surrounding text. Use Show pretty text to replace the entire passage."));
+        return;
+    }
+    const int start = viewOffsets.sourcePosition(selected.start, selected.start != selected.end);
+    const int end = viewOffsets.sourcePosition(selected.end);
+    if (cursor.selectionStart() != qMin(start, end) || cursor.selectionEnd() != qMax(start, end)) {
         step(false);
         return;
     }
@@ -974,11 +988,13 @@ void SearchPanel::applyPreview()
     auto plan = std::move(*pendingReplacement);
     cancelPreview();
     QString removed;
+    int skipped = 0;
     if (editor->copiesDeletedText()) {
         const QString source = snapshot();
         // A compact patch may include unchanged words between two matches.
         // Only the actual matched passages belong on the clipboard.
         for (const auto span : plan.removedMatches) {
+            if (viewOffsets.crossesTableBoundary(span.start, span.end)) continue;
             if (!removed.isEmpty()) removed += u'\n';
             removed += QStringView(source).mid(span.start, span.end - span.start);
         }
@@ -988,11 +1004,18 @@ void SearchPanel::applyPreview()
         QTextCursor transaction(editor->document());
         transaction.beginEditBlock();
         for (auto it = plan.edits.crbegin(); it != plan.edits.crend(); ++it) {
-            QTextCursor edit(editor->document());
-            edit.setPosition(
-                viewOffsets.sourcePosition(it->original.start, it->original.start != it->original.end));
-            edit.setPosition(viewOffsets.sourcePosition(it->original.end), QTextCursor::KeepAnchor);
-            ManuscriptText::replaceVisibleRange(edit, it->replacement);
+            const int first = it->original.start, last = it->original.end;
+            if (viewOffsets.crossesTableBoundary(first, last)) { ++skipped; continue; }
+            const int start = viewOffsets.liveSourcePosition(editor, first, first != last);
+            const int end = viewOffsets.liveSourcePosition(editor, last, false);
+            if (!editor->showManuscriptMarkup() && editor->isTableBlock(editor->document()->findBlock(start))) {
+                editor->replaceRangeLiteral(start, end, it->replacement, false);
+            } else {
+                QTextCursor edit(editor->document());
+                edit.setPosition(start);
+                edit.setPosition(end, QTextCursor::KeepAnchor);
+                ManuscriptText::replaceVisibleRange(edit, it->replacement);
+            }
         }
         transaction.endEditBlock();
     }
@@ -1000,8 +1023,11 @@ void SearchPanel::applyPreview()
     origin = editor->textCursor();
     origin.clearSelection();
     rebuild(false);
-    setNotice(QStringLiteral("Applied %1 in %2")
-              .arg(plural(plan.changes, "replacement", "replacements"), affectedUnits(plan.affectedLines)));
+    auto summary = tr("Applied %1").arg(plural(plan.changes - skipped, "replacement", "replacements"));
+    if (skipped)
+        summary += tr(". Skipped %1 crossing a table boundary. Use Show pretty text to replace across the border.").arg(skipped);
+    else summary += tr(" in %1").arg(affectedUnits(plan.affectedLines));
+    setNotice(summary);
 }
 
 QString SearchPanel::affectedUnits(int lines) const

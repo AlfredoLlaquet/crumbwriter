@@ -147,6 +147,14 @@ bool listItem(QStringView text)
 
 enum Join { Together, Space, Newline };
 
+// The two one-character gutters are outside the writer's text. Use
+// same-width Unicode spaces only when ordinary padding would be ambiguous.
+constexpr QChar hardBreakPad = u'\u00a0';
+constexpr QChar continuationPad = u'\u2007';
+constexpr QChar significantEndPad = u'\u00a0';
+
+bool gutter(QChar c) { return c == u' ' || c == hardBreakPad || c == continuationPad; }
+
 // With a full line, an unbroken word can continue on the next line. A new
 // word too long for the remaining space normally marks a word wrap. Short,
 // independently written lines and new list items retain a real line break.
@@ -171,6 +179,7 @@ struct Piece {
     int start = 0;
     int length = 0;
     int width = 0;
+    QChar leftPad = u' ';
 };
 
 QList<Piece> wrapParagraph(QStringView text, int base, int width)
@@ -206,25 +215,7 @@ QList<Piece> wrapParagraph(QStringView text, int base, int width)
     return result;
 }
 
-// A grid made solely of printable characters and padding has an ambiguity
-// when a word boundary, an explicit break or several spaces fall exactly
-// between two fragments. Ordinary word wraps and short hard lines use zero
-// extra physical lines. When necessary, empty fields between the fragments
-// record the distinction in the Pretty Text itself, even at a width of one.
-int blankLinesForBreak(int count, Join natural)
-{
-    if (natural == Together) return 2 * count;
-    if (natural == Space) return 2 * count - 1;
-    return count == 1 ? 0 : 2 * count - 3;
-}
-
-int blankLinesForSpaces(int count, Join natural)
-{
-    if (natural == Together) return count == 0 ? 0 : 2 * count - 1;
-    if (natural == Space) return count == 1 ? 0 : 2 * qMax(1, count);
-    return 2 * (count + 1);
-}
-
+// Earlier unmarked grids can express ambiguous joins with empty physical lines.
 QString readGap(int blanks, Join natural)
 {
     if (!blanks) {
@@ -240,102 +231,32 @@ QString readGap(int blanks, Join natural)
     return odd ? QString((blanks + 3) / 2, u'\n') : QString(blanks / 2 - 1, u' ');
 }
 
-QList<Piece> paragraphPieces(QStringView value, int base, int width)
-{
-    const auto raw = wrapParagraph(value, base, width);
-    if (raw.size() <= 1) return raw;
-    QList<Piece> output;
-    for (Piece part : raw) {
-        const int offset = part.start - base;
-        while (part.length && value[offset + part.length - 1] == u' ') {
-            --part.length;
-            --part.width;
-        }
-        if (!part.length) continue;
-        if (!output.isEmpty()) {
-            const Piece previous = output.last();
-            const int start = previous.start + previous.length;
-            const int spaces = part.start - start;
-            if (spaces && spaces <= width - part.width) {
-                // A spare position can carry an actual leading word space.
-                // Keep the usual word-wrap appearance when its space is implicit.
-                const auto natural = naturalJoin(value.mid(previous.start - base, previous.length),
-                                                 value.mid(offset, part.length), width);
-                if (spaces != 1 || natural != Space) {
-                    part.start = start;
-                    part.length += spaces;
-                    part.width += spaces;
-                }
-            }
-            const auto natural = naturalJoin(value.mid(previous.start - base, previous.length),
-                                             value.mid(part.start - base, part.length), width);
-            const int gap = part.start - start;
-            const int blank = blankLinesForSpaces(gap, natural);
-            for (int i = 0; i < blank; ++i) output.append({start + qMin(i, gap), 0, 0});
-        } else {
-            // Leading all-space segments can be genuine list indentation.
-            for (const Piece &initial : raw) {
-                if (initial.start >= part.start) break;
-                output.append(initial);
-            }
-        }
-        output.append(part);
-    }
-    if (output.isEmpty()) return raw;
-    // Leave trailing editing space addressable by the live cell cursor.
-    const int last = output.last().start + output.last().length - base;
-    if (last < value.size()) {
-        const int count = qMin(int(value.size()) - last, width - output.last().width);
-        output.last().length += count;
-        output.last().width += count;
-        for (int i = last + count; i < value.size(); i += width) {
-            const int n = qMin(width, int(value.size()) - i);
-            output.append({base + i, n, n});
-        }
-    }
-    return output;
-}
-
 QList<Piece> wrapCell(const QString &text, int width)
 {
     QList<Piece> result;
     const QStringView value(text);
-    int lineStart = 0, previousEnd = -1;
-    while (lineStart <= value.size()) {
-        int end = value.indexOf(u'\n', lineStart);
-        if (end < 0) end = value.size();
-        int significant = end;
-        if (end < value.size()) {
-            while (significant > lineStart && value[significant - 1] == u' ') --significant;
-        }
-        if (significant > lineStart) {
-            auto physical = paragraphPieces(value.mid(lineStart, significant - lineStart), lineStart, width);
-            int blanks = lineStart;
-            if (previousEnd >= 0) {
-                // A completely blank indented fragment next to a real newline
-                // is indistinguishable from vertical padding in the saved grid.
-                // Keep the explicit newline and any indent attached to text.
-                while (physical.size() > 1) {
-                    const Piece &head = physical.first();
-                    const auto fragment = value.mid(head.start, head.length);
-                    if (std::any_of(fragment.begin(), fragment.end(), [](QChar c) { return c != u' '; })) break;
-                    physical.removeFirst();
-                }
-                const Piece &a = result.back(), &b = physical.first();
-                const Join natural = naturalJoin(value.mid(a.start, a.length), value.mid(b.start, b.length), width);
-                const int breakCount = value.mid(previousEnd, lineStart - previousEnd).count(u'\n');
-                blanks = blankLinesForBreak(breakCount, natural);
+    int start = 0;
+    for (;;) {
+        int end = text.indexOf(u'\n', start);
+        if (end < 0) end = text.size();
+        const auto parts = wrapParagraph(value.mid(start, end - start), start, width);
+        for (auto part : parts) {
+            if (!result.isEmpty()) {
+                const auto &prior = result.last();
+                const int gap = part.start - prior.start - prior.length;
+                const Join intended = part.start == start ? Newline : gap ? Space : Together;
+                const Join inferred = naturalJoin(value.mid(prior.start, prior.length),
+                                                  value.mid(part.start, part.length), width);
+                if (intended == Newline && (inferred != Newline || !part.length || !prior.length))
+                    part.leftPad = hardBreakPad;
+                else if (intended == Together && inferred != Together)
+                    part.leftPad = continuationPad;
             }
-            for (int i = 0; i < blanks; ++i)
-                result.append({qMin(lineStart, qMax(0, previousEnd + 1) + i), 0, 0});
-            result += physical;
-            previousEnd = end;
+            result.append(part);
         }
-        if (end == value.size()) break;
-        lineStart = end + 1;
+        if (end == text.size()) break;
+        start = end + 1;
     }
-    for (int i = qMax(0, previousEnd + 1); i <= int(value.size()); ++i)
-        result.append({i, 0, 0});
     return result;
 }
 
@@ -559,13 +480,15 @@ Layout Table::render() const
             map.row = r;
             for (int c = 0; c < widths.size(); ++c) {
                 if (c) physical += s.insideVertical;
-                physical += u' ';
-                const int begin = physical.size();
                 const Piece p = y < wrapped[c].size() ? wrapped[c][y] : Piece{int(rows[r][c].size()), 0, 0};
-                physical += QStringView(rows[r][c]).mid(p.start, p.length);
-                physical += QString(qMax(0, widths[c] - p.width), u' ');
+                const auto text = QStringView(rows[r][c]).mid(p.start, p.length);
+                const QChar pad = text.endsWith(u' ') ? significantEndPad : QChar(u' ');
+                physical += p.leftPad;
+                const int begin = physical.size();
+                physical += text;
+                physical += QString(qMax(0, widths[c] - p.width), pad);
                 map.cells.append({begin, int(physical.size()), p.start, p.length});
-                physical += u' ';
+                physical += pad;
             }
             physical += s.outsideVertical;
             result.lines.append(std::move(physical));
@@ -702,7 +625,7 @@ QList<int> alignedDividers(QStringView line, const QList<int> &widths, bool *rep
         if (col != target) return {};
         const bool rightEdge = result.size() == widths.size();
         if (x == chars.size()) {
-            if (repair && rightEdge && line.endsWith(u' ')) {
+            if (repair && rightEdge && gutter(line.back())) {
                 *repair = true;
                 result.append(line.size());
                 return result; // the final border alone is missing
@@ -714,7 +637,7 @@ QList<int> alignedDividers(QStringView line, const QList<int> &widths, bool *rep
             // An empty or damaged junction flanked by padding at the exact
             // original divider position can be repaired without consuming text.
             if (!repair || rightEdge || offset < 1 || offset + 1 >= line.size()
-                || line[offset - 1] != u' ' || line[offset + 1] != u' '
+                || !gutter(line[offset - 1]) || !gutter(line[offset + 1])
                 || (line[offset] != u' ' && !junction(line[offset]))) return {};
             *repair = true;
         }
@@ -733,13 +656,14 @@ QList<int> literalDividers(QStringView line, int columns)
     if (result.size() != columns + 1 || result.front() != 0 || result.back() != line.size() - 1) return {};
     for (int c = 1; c < columns; ++c) {
         const int x = result[c];
-        if (line[x - 1] != u' ' && line[x + 1] != u' ') return {}; // possibly a literal stroke in the text
+        if (!gutter(line[x - 1]) && !gutter(line[x + 1])) return {}; // possibly a literal stroke in the text
     }
     return result;
 }
 
 struct Field {
     QString text;
+    QChar leftPad;
     int begin = 0, end = 0;
 };
 
@@ -753,6 +677,14 @@ void decodeRow(Parsed &parsed, const QList<QList<Field>> &source, int firstMap)
             const Field &field = source[y][c];
             Span &span = parsed.layout.mapping[firstMap + y].cells[c];
             span = {field.begin, field.end, int(text.size()), int(field.text.size())};
+            if (field.leftPad != u' ') {
+                if (previous < 0 && y > 1) text += QString(y - 1, u'\n');
+                if (field.leftPad == hardBreakPad && y > 0) text += u'\n';
+                span.offset = text.size();
+                text += field.text;
+                previous = y;
+                continue;
+            }
             if (field.text.isEmpty()) continue;
             const int blanks = y - previous - 1;
             if (previous < 0) {
@@ -860,15 +792,17 @@ std::optional<Parsed> parse(const QStringList &lines, int first)
             int begin = dividers[c] + 1;
             int end = dividers[c + 1];
             if (c && line[dividers[c]] != s.insideVertical) parsed.repaired = true;
-            if (begin < end && line[begin] == u' ') ++begin;
+            QChar leftPad = u' ', rightPad = u' ';
+            if (begin < end && gutter(line[begin])) leftPad = line[begin++];
             else parsed.repaired = true;
-            if (begin < end && line[end - 1] == u' ') --end;
+            if (begin < end && (line[end - 1] == u' ' || line[end - 1] == significantEndPad))
+                rightPad = line[--end];
             else parsed.repaired = true;
             int used = end;
-            while (used > begin && line[used - 1] == u' ') --used;
+            while (used > begin && line[used - 1] == rightPad) --used;
             const QString text = line.mid(begin, used - begin);
             if (largestGlyph(text) > parsed.table.widths[c]) return {};
-            cells.append({text, begin, end});
+            cells.append({text, leftPad, begin, end});
         }
         auto &map = parsed.layout.mapping[i - first];
         map.row = parsed.table.rows.size();

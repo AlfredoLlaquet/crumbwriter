@@ -363,6 +363,33 @@ void hiddenHeadingMarkers()
     check(f.editor->manuscriptText() == source, "undo restores the raw heading marker in one step");
 }
 
+void wrappedTableSearch()
+{
+    Fixture f;
+    auto table = PrettyTable::Table::create(1, 2, 17, PrettyTable::Border::Mixed).value();
+    table.rows[0] = {QStringLiteral("«alphabet alphabet»"), QStringLiteral("alphabet")};
+    const auto paper = QStringLiteral("alphabet\n") + table.render().lines.join(u'\n') + QStringLiteral("\nalphabet");
+    f.editor->loadText(paper);
+    f.key(Qt::Key_H, Qt::ControlModifier);
+    f.query->setText(QStringLiteral("alphabet"));
+    f.replacement->setText(QStringLiteral("longer example"));
+    auto *all = f.button("cw-replace-all");
+    waitFor([&] { return all->isEnabled() && f.status().contains(QStringLiteral("of 5")); },
+            "find counts words across wraps in each cell and in surrounding prose");
+    all->click();
+    all->click();
+    const auto grid = f.editor->tableAt(f.editor->document()->findBlockByNumber(1));
+    table.rows[0] = {QStringLiteral("«longer example longer example»"), QStringLiteral("longer example")};
+    check(grid && grid->parsed.table.rows == table.rows && grid->parsed.table.widths == table.widths &&
+          f.editor->manuscriptText() == QStringLiteral("longer example\n") + table.render().lines.join(u'\n') +
+                                       QStringLiteral("\nlonger example"),
+          "bulk replacement follows cell offsets through reflow and preserves emphasis, neighbors and borders");
+    check(QApplication::clipboard()->text() == QStringList(5, QStringLiteral("alphabet")).join(u'\n'),
+          "bulk replace copies only matched writing in reading order");
+    f.editor->undo();
+    check(f.editor->manuscriptText() == paper, "one undo restores the entire grid and both prose paragraphs");
+}
+
 void staleAndReservedText()
 {
     Fixture f;
@@ -429,6 +456,7 @@ int main(int argc, char **argv)
     directFindAndFocus();
     controlsAndReplace();
     hiddenHeadingMarkers();
+    wrappedTableSearch();
     staleAndReservedText();
     asynchronousSearch();
     std::puts("Qt search, regex, history, navigation and replacement checks passed");

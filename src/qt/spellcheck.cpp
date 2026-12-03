@@ -1,5 +1,6 @@
 #include <QPushButton>
 #include "spellcheck.h"
+#include "searchtext.h"
 #include "editorcolors.h"
 #include "manuscripteditor.h"
 #include "manuscripttext.h"
@@ -48,8 +49,10 @@ struct Mark {
     QTextCursor cursor;
     QString text;
 
+    QPointer<ManuscriptEditor> editor;
+
     bool valid() const {
-        return !cursor.isNull() && cursor.hasSelection() && ManuscriptText::selectedText(cursor) == text;
+        return editor && !cursor.isNull() && cursor.hasSelection() && editor->selectionText(cursor) == text;
     }
 };
 }
@@ -76,6 +79,10 @@ struct SpellCheck::State {
     QSet<QString> ignoredWords;
     QVector<Mark> ignoredOnce;
     Mark current;
+    struct TablePart { SpellingRange word, fragment; QString key; };
+    WritingSearchText tableText;
+    QHash<int, QList<TablePart>> tableParts;
+    QSet<int> checkedTables;
     QTimer highlights, scanning;
     bool enabled = true;
     bool warned = false;
@@ -103,6 +110,8 @@ struct SpellCheck::State {
     }
 
     void changed() {
+        checkedTables.clear();
+        tableParts.clear();
         if (modifying) { schedule(); return; }
         if (work != Work::None) {
             stopScan();
@@ -117,6 +126,8 @@ struct SpellCheck::State {
     }
 
     void exceptionsChanged() {
+        checkedTables.clear();
+        tableParts.clear();
         stopScan();
         spelling.setExceptions(aliases, personal);
         if (manager) manager->updateWords(personal);
@@ -183,8 +194,50 @@ struct SpellCheck::State {
         return true;
     }
 
-    QVector<SpellingRange> issuesIn(const QTextBlock &block) const {
+    bool ignored(SpellingRange range) const {
+        return std::any_of(ignoredOnce.cbegin(), ignoredOnce.cend(), [&](const Mark &m) {
+            return m.cursor.selectionStart() == range.start && m.cursor.selectionEnd() == range.end;
+        });
+    }
+
+    bool tableBlock(const QTextBlock &block) {
+        if (editor->showManuscriptMarkup() || !PrettyTable::isFrameLine(block.text())) return false;
+        const auto grid = editor->tableAt(block);
+        if (!grid) return false;
+        if (checkedTables.contains(grid->firstBlock)) return true;
+        if (checkedTables.isEmpty()) tableText.reset(editor);
+        checkedTables.insert(grid->firstBlock);
+        const auto *doc = editor->document();
+        int start = tableText.visiblePosition(doc->findBlockByNumber(grid->firstBlock).position());
+        for (const auto &row : grid->parsed.table.rows) {
+            for (const auto &cell : row) {
+                const auto words = PrettyText::analyze(cell, false).words;
+                for (const auto issue : spelling.issues(words)) {
+                    const auto pieces = tableText.highlights(start + issue.start, start + issue.end);
+                    if (pieces.isEmpty()) continue;
+                    const auto key = SpellWords::key(words.mid(issue.start, issue.end - issue.start));
+                    const SpellingRange word{pieces.first().first, pieces.last().second};
+                    for (const auto &piece : pieces) {
+                        const int line = doc->findBlock(piece.first).blockNumber();
+                        tableParts[line].append({word, {piece.first, piece.second}, key});
+                    }
+                }
+                start += words.size() + 1;
+            }
+        }
+        return true;
+    }
+
+    QVector<SpellingRange> issuesIn(const QTextBlock &block, bool paintFragments = false) {
         QVector<SpellingRange> result;
+        if (tableBlock(block)) {
+            for (const auto &part : tableParts.value(block.blockNumber())) {
+                if (ignoredWords.contains(part.key) || ignored(part.word)) continue;
+                if (paintFragments) result.append(part.fragment);
+                else if (part.fragment.start == part.word.start) result.append(part.word);
+            }
+            return result;
+        }
         const auto &rec = editor->model().record(block.blockNumber());
         std::optional<PrettyText::Line> formatted;
         if (!editor->showManuscriptMarkup()
@@ -203,10 +256,7 @@ struct SpellCheck::State {
                 range.start < rec.headerEnd && range.end > rec.headerStart) continue;
             range.start += block.position();
             range.end += block.position();
-            const bool ignored = std::any_of(ignoredOnce.cbegin(), ignoredOnce.cend(), [&](const Mark &m) {
-                return m.cursor.selectionStart() == range.start && m.cursor.selectionEnd() == range.end;
-            });
-            if (!ignored) result.append(range);
+            if (!ignored(range)) result.append(range);
         }
         return result;
     }
@@ -215,13 +265,20 @@ struct SpellCheck::State {
         QTextCursor c(editor->document());
         c.setPosition(range.start);
         c.setPosition(range.end, QTextCursor::KeepAnchor);
-        return {c, ManuscriptText::selectedText(c)};
+        return {c, editor->selectionText(c), editor};
     }
 
-    std::optional<SpellingRange> issueAt(int position) const {
+    std::optional<SpellingRange> issueAt(int position) {
         if (!editor) return {};
         const auto block = editor->document()->findBlock(position);
         if (!block.isValid()) return {};
+        if (tableBlock(block)) {
+            for (const auto &part : tableParts.value(block.blockNumber())) {
+                if (part.fragment.start <= position && position < part.fragment.end &&
+                    !ignoredWords.contains(part.key) && !ignored(part.word)) return part.word;
+            }
+            return {};
+        }
         // A caret on a separator has no word. The final insertion position
         // in a paragraph still belongs to the word the writer just finished.
         for (const auto hit : issuesIn(block))
@@ -245,7 +302,7 @@ struct SpellCheck::State {
         format.setUnderlineStyle(QTextCharFormat::WaveUnderline);
         format.setUnderlineColor(EditorColors::warning(editor->palette().base().color()));
         for (auto block = top; block.isValid() && block.position() <= bottom.position(); block = block.next()) {
-            for (const auto hit : issuesIn(block)) {
+            for (const auto hit : issuesIn(block, true)) {
                 QTextCursor c(block);
                 c.setPosition(hit.start);
                 c.setPosition(hit.end, QTextCursor::KeepAnchor);
@@ -356,21 +413,23 @@ struct SpellCheck::State {
         stopScan();
         if (!editor || editor->isReadOnly()) return;
         if (edits.isEmpty()) { review->setStatus(QObject::tr("No changes to apply."), true); return; }
-        QStringList removed;
-        if (editor->copiesDeletedText()) {
-            for (const auto &hit : edits) {
-                QTextCursor cursor(editor->document());
-                cursor.setPosition(hit.start);
-                cursor.setPosition(hit.end, QTextCursor::KeepAnchor);
-                removed.append(ManuscriptText::selectedText(cursor));
-            }
+        WritingSearchText offsets;
+        const QString writing = offsets.reset(editor);
+        for (auto &hit : edits) {
+            hit.start = offsets.visiblePosition(hit.start);
+            hit.end = offsets.visiblePosition(hit.end);
         }
+        std::sort(edits.begin(), edits.end(), [](const auto &a, const auto &b) { return a.start < b.start; });
+        QStringList removed;
+        if (editor->copiesDeletedText())
+            for (const auto hit : edits) removed.append(writing.mid(hit.start, hit.end - hit.start));
         {
             QScopedValueRollback<bool> guard(modifying, true);
             QTextCursor group(editor->document());
             group.beginEditBlock();
             for (auto it = edits.crbegin(); it != edits.crend(); ++it)
-                editor->replaceRangeLiteral(it->start, it->end, replacement, false);
+                editor->replaceRangeLiteral(offsets.liveSourcePosition(editor, it->start, true),
+                                            offsets.liveSourcePosition(editor, it->end, false), replacement, false);
             group.endEditBlock();
         }
         editor->copyRemovedText(removed.join(u'\n'));

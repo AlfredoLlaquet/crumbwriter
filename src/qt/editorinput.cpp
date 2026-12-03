@@ -113,6 +113,7 @@ void ManuscriptEditor::trimPending(bool joinPrevious)
     QTextCursor transaction(document());
     QScopedValueRollback<bool> guard(editing_, true);
     for (auto p : pending) {
+        if (isTableBlock(p.block())) continue;
         int left = p.position(), right = left;
         while (left > 0 && horizontal(document()->characterAt(left - 1))) --left;
         while (horizontal(document()->characterAt(right))) ++right;
@@ -597,7 +598,7 @@ int ManuscriptEditor::replaceRangeLiteral(int start, int end, const QString &tex
         return start;
     auto c = at(start);
     c.setPosition(clampPosition(end), QTextCursor::KeepAnchor);
-    if (editTableSelection(c, text, Input::Replacement)) return textCursor().position();
+    if (editTableSelection(c, text, Input::Replacement, nullptr, false, copyRemoval)) return textCursor().position();
     if (!allowsWritingInput(c, text)) return c.selectionEnd();
     finishTyping();
     QScopedValueRollback<bool> guard(editing_, true);

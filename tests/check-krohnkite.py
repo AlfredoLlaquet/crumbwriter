@@ -348,6 +348,7 @@ def session(app, run):
             wait_for('closing test documents', lambda: alpha not in windows().values()
                      and peer not in windows().values())
             assert first_process.wait(timeout=8) == 0
+            check_table_typing(app, run, launch)
             check_live_resize(app, run, launch, screen)
         except BaseException:
             print(log.read_text(errors='replace')[-16000:], file=sys.stderr)
@@ -364,6 +365,36 @@ def session(app, run):
                     proc.wait(timeout=4)
                 except subprocess.TimeoutExpired:
                     proc.kill()
+
+
+def check_table_typing(app, run, launch):
+    path = run / 'Cells.txt'
+    width = 24
+    rule = '─' * (width + 2)
+    top, bottom = f'┌{rule}┬{rule}┐', f'└{rule}┴{rule}┘'
+
+    def grid(left, right):
+        return f'{top}\n│ {left:<{width}} │ {right:<{width}} │\n{bottom}\n'
+
+    path.write_text(grid('seed', 'keep'), encoding='utf-8')
+    launch(app, path)
+    writer = wait_for('generic grid manuscript', lambda: writer_windows().get('Cells.txt — Crumb Writer'))
+    key(writer, 'ctrl+f')
+    output('xdotool', 'type', '--clearmodifiers', 'seed')
+    key(writer, 'Escape')
+    key(writer, 'End')
+    output('xdotool', 'type', '--clearmodifiers', '--delay', '40', ' blue moon')
+    key(writer, 'Tab')
+    for shortcut in ('ctrl+b', 'ctrl+k'):
+        key(writer, shortcut)
+        output('xdotool', 'type', '--clearmodifiers', 'X')
+        key(writer, 'BackSpace')
+    key(writer, 'ctrl+s')
+    wait_for('saved both spaces, removed the emphasized letters and preserved their neighbor',
+             lambda: path.read_text(encoding='utf-8') == grid('seed blue moon', 'keep'))
+    key(writer, 'alt+w')
+    wait_for('closed the table manuscript', lambda: writer not in windows().values())
+    print('Physical typing, spaces, Tab, bold, italics and Backspace produced the expected Pretty Text grid.', flush=True)
 
 
 def check_live_resize(app, run, launch, screen):

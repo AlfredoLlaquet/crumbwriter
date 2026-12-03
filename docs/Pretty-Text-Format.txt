@@ -62,7 +62,7 @@ A formatted reader may draw a line across the available writing width. A plain t
 
 — Tables
 
-A table is a rectangular block of text. Its first and last lines draw the top and bottom borders. Each logical row contains at least one content line. Between two rows, a horizontal rule joins the outer edges and the internal column boundaries. The inside of each cell has one ordinary space on both sides of the available text area. Add spaces at the right to fill any unused width. A column with a text width of one therefore takes three positions between its two borders. Adjacent columns share one vertical border.
+A table is a rectangular block of text. Its first and last lines draw the top and bottom borders. Each logical row contains at least one content line. Between two rows, a horizontal rule joins the outer edges and the internal column boundaries. The inside of each cell has one padding character on both sides of the available text area. In an ordinary row both are spaces. Add spaces at the right to fill any unused width. A column with a text width of one therefore takes three positions between its two borders. Adjacent columns share one vertical border.
 
 Fine
 ┌──────┬──────┐
@@ -94,7 +94,9 @@ Double
 
 The width of a table includes the outside frame, each shared column boundary, the padding, and the text positions. Read each cell through all its physical lines before proceeding to the cell on its right. A long cell can occupy several lines while its neighbor contains only one word. All cells in that logical row extend to the same height. A line containing a title marker inside a cell belongs to the cell. It cannot start a manuscript title.
 
-A one-row, one-column table has no interior borders. Thick and mixed therefore have the same literal form at that size. On reopening a single-cell grid with a heavy border, Crumb Writer uses thick borders for any rows or columns subsequently added. In a saved cell, ordinary spaces after its final character are indistinguishable from the spaces that fill the column.
+A one-row, one-column table has no interior borders. Thick and mixed therefore have the same literal form at that size. On reopening a single-cell grid with a heavy border, Crumb Writer uses thick borders for any rows or columns subsequently added.
+
+The padding can distinguish a typed space or line break from wrapping. If the fragment ends in a typed ordinary space, the remaining fill and the right padding use nonbreaking spaces (U+00A0). Read the ordinary spaces up to the fill as cell text. In a left padding position, a nonbreaking space starts an explicit new line within the cell, and a figure space (U+2007) continues the preceding fragment verbatim. Crumb Writer uses these when ordinary padding would be ambiguous. Each padding character takes one column position. A short neighbor needs no extra stored line breaks to match the row height.
 
 A writer can edit the grid directly in a monospaced editor. A writing application may render the cells proportionally and reflow their text as the author types. If inconsistent padding or a junction can be repaired while preserving every cell's contents, the application can reconstruct the grid. A block with uncertain cell boundaries is ordinary text and its characters must survive.
 

@@ -25,6 +25,7 @@ ManuscriptEditor::EmphasisState ManuscriptEditor::emphasisState(int bits) const
     const auto cursor = textCursor();
     if (showManuscriptMarkup_)
         return {};
+    if (const auto cell = tableEmphasisState(bits)) return *cell;
     if (!cursor.hasSelection()) {
         if (cursor.positionInBlock() < emphasisStart(cursor.block()))
             return {};
@@ -295,9 +296,9 @@ void ManuscriptEditor::changeRule(bool insert)
     setTextCursor(c);
 }
 
-QString ManuscriptEditor::selectionText() const
+QString ManuscriptEditor::selectionText(const QTextCursor &cursor) const
 {
     bool inTable = false;
-    const auto text = tableSelectionText(textCursor(), &inTable);
-    return inTable ? text : ManuscriptText::selectedText(textCursor());
+    const auto text = tableSelectionText(cursor, &inTable);
+    return inTable ? text : ManuscriptText::selectedText(cursor);
 }

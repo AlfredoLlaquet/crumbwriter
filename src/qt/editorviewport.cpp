@@ -127,9 +127,7 @@ void ManuscriptEditor::paintEvent(QPaintEvent *event)
                     if (side >= 0) {
                         const auto caret = cursorRect();
                         const int start = caret.right() + 2;
-                        QFont hintFont = font();
-                        hintFont.setPointSize(qMax(1, spacing_.titles.height[side]));
-                        painter.setFont(hintFont);
+                        painter.setFont(paragraphFont(block));
                         painter.setPen(EditorColors::titleSpacingHint(paperAtCaret()));
                         painter.drawText(QRect(start, caret.top(), viewport()->width() - start, caret.height()),
                                          Qt::AlignLeft | Qt::AlignVCenter | Qt::TextSingleLine,
@@ -140,13 +138,11 @@ void ManuscriptEditor::paintEvent(QPaintEvent *event)
                 if (block == proposalBlock_ && !proposal_.isEmpty()) {
                     const auto box = tableProposalAt_.valid() ? cursorRect() : cursorRect(QTextCursor(block));
                     painter.fillRect(box, paperAtCaret());
-                    painter.setFont(font());
+                    painter.setFont(paragraphFont(block));
                     painter.setPen(palette().color(QPalette::PlaceholderText));
-                    painter.drawText(box.left(), box.top() + fontMetrics().ascent(), proposal_);
-                    if (hasFocus()) {
-                        const int x = box.left() + fontMetrics().horizontalAdvance(proposal_);
-                        painter.fillRect(QRect(x, box.top(), qMax(1, cursorWidth()), box.height()), palette().text());
-                    }
+                    painter.drawText(QRect(box.left(), box.top(), viewport()->width() - box.left(), box.height()),
+                                     Qt::AlignLeft | Qt::AlignVCenter | Qt::TextSingleLine, proposal_);
+                    if (hasFocus()) painter.fillRect(proposalCaretRect(), palette().text());
                 }
             }
         }
