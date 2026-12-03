@@ -44,6 +44,8 @@ Read this document before changing the repository. In the same change, enter the
 
 The FreeBSD 15.1 revision 4.1.3_1 uses the same logical cell and emphasis rules for typing, deletion, search, spelling, and export. Distinct padding preserves significant spaces and explicit line breaks without changing grid width. Generic mode gives the current writing line its regular height, independently of the real separator left behind it. The caret, proposed list prefix, and title-spacing hint draw with the line’s actual font. The Writing tab groups the live-save interval directly below its switch. Regression checks use exact reopened and exported text, painted glyphs, actual cursor geometry, and desktop keyboard input. [Editor](src/qt/manuscripteditor.cpp) · [Cell edits](src/qt/editortable.cpp) · [Search and spelling offsets](src/qt/searchtext.cpp) · [Physical keyboard checks](tests/check-krohnkite.py)
 
+The CMake build on ELF now compiles the editor and its consumers with the same position-independent C++ code as the make build. Previously, a binary built against Qt 6.8 could copy Qt objects into the executable and crash during startup with a newer Qt library. The same CMake binaries pass all 32 suites with Qt 6.8.2 and Qt 6.11.3. A separate deterministic check rendered and reopened 20,000 grids with variable widths, Unicode, spaces, and hard breaks and compared every cell and the regenerated grid. [CMake configuration](CMakeLists.txt) · [Grid regression tests](tests/qt/test-prettytable.cpp)
+
 On December 3, 2026, development advanced to 4.1.3. Spacing became a preference of the writer. Two people can open the same manuscript with different blank-line heights. Generic mode stores real blank lines and Crumb mode draws its paragraph gap after the last wrapped row. Title-side insertion, shared-line precedence and the red writing hint still follow the adjacent title. Old `.fmt` files play no part in opening, identifying, saving, copying or recovering a manuscript. The two mode tabs replace the file-specific controls. [Preferences](src/qt/preferences.cpp) · [Editor layout](src/qt/manuscripteditor.cpp) · [Native saves](src/qt/documentstore.cpp)
 
 Generic manuscripts gained editable text tables. The Table menu creates the padded Unicode grid immediately. The writing view edits cells through a mapping to those same source characters. Text editing, navigation, resizing, repair and interchange all share the grid model. [Table operations](src/qt/prettytable.cpp) · [Editor commands](src/qt/editortable.cpp) · [Table menu](src/qt/tablecommands.cpp) · [Formatted export](src/qt/formattables.cpp)
@@ -416,7 +418,7 @@ pkg-config, supplied by pkgconf.
 
 ### Installing the FreeBSD and Linux release packages
 
-For the published 4.0 assets, follow the versioned download links and installation commands in the README. For the 4.1.3 development build, install the FreeBSD 15.1 amd64 test package as root with `pkg install ./crumbwriter-4.1.3-FreeBSD-15-amd64.pkg`. An upgrade uses the same command with the new package filename. [Reader installation guide](README.md) · [FreeBSD package lifecycle](packaging/unix/test-install.sh)
+For the published 4.0 assets, follow the versioned download links and installation commands in the README. For the 4.1.3_1 development build, install the FreeBSD 15.1 amd64 test package as root with `pkg install ./crumbwriter-4.1.3_1-FreeBSD-15-amd64.pkg`. An upgrade uses the same command with the new package filename. [Reader installation guide](README.md) · [FreeBSD package lifecycle](packaging/unix/test-install.sh)
 
 For Linux, the next public release builds one x86_64 Flatpak. Once the release has been published, install the downloaded bundle with `flatpak install --user ./CrumbWriter-4.1.3-Linux-x86_64.flatpak` and launch it with `flatpak run org.thecrumbs.CrumbWriter`. This model replaces separate Ubuntu and Debian downloads. Preserve version-specific filenames and checksums for releases already published. [Release filenames](packaging/release/assets.py) · [Flatpak recipe](packaging/flatpak/org.thecrumbs.CrumbWriter.json)
 
@@ -1711,7 +1713,7 @@ Every link below identifies one tracked file. Paired headers and implementations
 | [LICENSE](LICENSE) | Contains the Unlicense for original project work. |
 | [NOTICE.md](NOTICE.md) | Identifies third-party components, their licenses, and where to find their notices and source. |
 | [Makefile](Makefile) | Builds, tests and installs the editor with FreeBSD make or GNU make, including the desktop files and manual. |
-| [CMakeLists.txt](CMakeLists.txt) | Defines the C core, Qt editor, native storage backend, resources, test targets and platform-specific installation layouts. |
+| [CMakeLists.txt](CMakeLists.txt) | Defines the C core, Qt editor, native storage backend, resources, position-independent Qt code on ELF, test targets and platform-specific installation layouts. |
 | [.gitignore](.gitignore) | Excludes local objects, generated Qt resources, test executables, Python caches and build output. |
 
 ### GitHub workflows

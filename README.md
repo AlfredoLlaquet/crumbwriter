@@ -49,10 +49,10 @@ Choose the Crumb Writer **4.0** download for your system. The release page also 
 | Windows 10 version 1903 or later and Windows 11, x64 | Windows Server 2025 (x64) and Windows 11 on Arm (x64 emulation) | [CrumbWriter-4.0-Windows-x64-Setup.exe](https://github.com/AlfredoLlaquet/crumbwriter/releases/download/v4.0/CrumbWriter-4.0-Windows-x64-Setup.exe) |
 | macOS 15 or later, Apple silicon and Intel | macOS 15 on both CPU architectures | [CrumbWriter-4.0-macOS-Universal.dmg](https://github.com/AlfredoLlaquet/crumbwriter/releases/download/v4.0/CrumbWriter-4.0-macOS-Universal.dmg) |
 
-**FreeBSD 15 development build.** Crumb Writer 4.1.3 was built and tested on FreeBSD 15.1 amd64. Sign in to GitHub, download the ZIP, and extract the `.pkg` file. To install or upgrade, run the following command as root in that directory. [Download the 4.1.3 package (ZIP)](https://github.com/AlfredoLlaquet/crumbwriter/actions/runs/47137286741/artifacts/15745141083) · [FreeBSD 15.1 build and tests](https://github.com/AlfredoLlaquet/crumbwriter/actions/runs/47137286741)
+**FreeBSD 15 development build.** The FreeBSD 15.1 amd64 package is revision 4.1.3_1. In the latest successful FreeBSD build for this revision, sign in to GitHub and download the `freebsd15-installer` artifact. Extract the package and run the following command as root to install it or upgrade an earlier version. [FreeBSD development builds](https://github.com/AlfredoLlaquet/crumbwriter/actions/workflows/check.yml?query=branch%3Adevelopment)
 
 ~~~sh
-pkg install ./crumbwriter-4.1.3-FreeBSD-15-amd64.pkg
+pkg install ./crumbwriter-4.1.3_1-FreeBSD-15-amd64.pkg
 ~~~
 
 ### Install and update on FreeBSD
@@ -497,7 +497,7 @@ Live saving starts enabled at **300 seconds**. In **Tools → Settings → Writi
 
 **Ctrl+Shift+B** bookmarks the current line. Choose a category and give the bookmark a name, or press **Enter** to use the next number in the last category. **Alt+B** (**Ctrl+Shift+F7** on macOS) opens your bookmarks as a searchable tree or list. Each one shows its line number and crumb title or the start of its paragraph. A category with one bookmark opens that bookmark directly. Insert a paragraph above a bookmarked line 200 and the bookmark moves to 201. Delete the bookmarked line and it points to the following line. At the end of the file it moves to the last remaining line, or line 1 in an empty document. Undo and Redo move bookmarks with the edit. To move one deliberately, place the manuscript caret at its new paragraph or crumb, open Bookmarks, select the bookmark, and choose **Move**. Its name and category stay the same. Hover over any button for an explanation.
 
-For `Harbor.txt`, bookmarks live in `Harbor.txt.bookmarks` in the same folder. Older bookmarks open at their recorded line numbers, up to the end of the document. Newer bookmarks also record clues from the surrounding text, so the editor can find a passage even after you edit it in another program. If the passage and its neighbors have disappeared, the editor uses the nearest valid line to the saved number. **Save As** carries the bookmarks, names, dictionary, and document settings to the new filename.
+For `Harbor.txt`, bookmarks live in `Harbor.txt.bookmarks` in the same folder. Older bookmarks open at their recorded line numbers, up to the end of the document. Newer bookmarks also record clues from the surrounding text, so the editor can find a passage even after you edit it in another program. If the passage and its neighbors have disappeared, the editor uses the nearest valid line to the saved number. **Save As** carries the bookmarks, the Characters and Recurring lists, and the manuscript dictionary to the new filename. Your writing and spacing preferences apply to both copies.
 
 **Compare with Startup Backup** opens a read-only view of the paragraphs that have changed since this file was opened. The backup appears on the left and your current text on the right. Use **F3** and **Shift+F3** to move through changes, **F5** to compare again after editing, or **Escape** to close the comparison.
 

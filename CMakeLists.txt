@@ -43,6 +43,11 @@ if(APPLE)
 endif()
 target_include_directories(crumbgui PUBLIC src/qt)
 target_compile_definitions(crumbgui PUBLIC QT_NO_KEYWORDS)
+if(CMAKE_EXECUTABLE_FORMAT STREQUAL "ELF")
+    # Keep Qt's exported objects in the shared library. Copies in the executable
+    # can become invalid when a system upgrades Qt to a newer minor version.
+    target_compile_options(crumbgui PUBLIC ${CMAKE_CXX_COMPILE_OPTIONS_PIC})
+endif()
 target_link_libraries(crumbgui PUBLIC crumbcore mythes_engine LibArchive::LibArchive Qt6::Widgets Qt6::Network Qt6::Xml PkgConfig::HUNSPELL)
 
 qt_add_executable(crumbwriter src/qt/main.cpp)

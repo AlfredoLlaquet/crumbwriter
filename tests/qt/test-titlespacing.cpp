@@ -21,6 +21,7 @@
 #include <QKeyEvent>
 #include <QLockFile>
 #include <QPushButton>
+#include <QPainter>
 #include <QSpinBox>
 #include <QTemporaryDir>
 #include <QThread>
@@ -245,21 +246,49 @@ void testSpacingInk(ManuscriptEditor &editor)
         const auto scale = view.devicePixelRatio();
         const QRect caret = editor.cursorRect();
         const QColor hint = EditorColors::titleSpacingHint(editor.paperAtCaret());
-        QRect ink;
-        for (int y = qMax(0, qFloor(caret.top() * scale)); y < qMin(view.height(), qCeil((caret.bottom()+1) * scale)); ++y)
-            for (int x = qCeil((caret.right()+2) * scale); x < view.width(); ++x) {
-                const QColor pixel = view.pixelColor(x, y);
-                if (qAbs(pixel.red()-hint.red()) + qAbs(pixel.green()-hint.green()) + qAbs(pixel.blue()-hint.blue()) < 55)
-                    ink |= QRect(x, y, 1, 1);
-            }
+        const int start = caret.right() + 2;
+        const QRect area(start, caret.top(), editor.viewport()->width() - start, caret.height());
+        auto inkBounds = [&](const QImage &image) {
+            QRect ink;
+            for (int y = qMax(0, qFloor(area.top() * scale)); y < qMin(image.height(), qCeil((area.bottom()+1) * scale)); ++y)
+                for (int x = qMax(0, qCeil(start * scale)); x < image.width(); ++x) {
+                    const QColor pixel = image.pixelColor(x, y);
+                    if (qAbs(pixel.red()-hint.red()) + qAbs(pixel.green()-hint.green()) + qAbs(pixel.blue()-hint.blue()) < 55)
+                        ink |= QRect(x, y, 1, 1);
+                }
+            return ink;
+        };
+        const QRect ink = inkBounds(view);
         if (ink.isEmpty()) return false;
         const int side = editor.titleSpacingSide(editor.textCursor().block());
         if (side < 0) return false;
+        const qreal fraction = editor.titleSpacing().height[side] / 100.;
         auto font = editor.font();
-        font.setPointSizeF(font.pointSizeF() * editor.titleSpacing().height[side] / 100.);
-        const auto glyphs = QFontMetricsF(font, editor.viewport()).tightBoundingRect("Leave this line blank for title spacing.");
-        CHECK(qAbs(ink.width() - glyphs.width() * scale) <= 5 * scale);
-        CHECK(qAbs(ink.height() - glyphs.height() * scale) <= 4 * scale);
+        if (font.pixelSize() > 0) font.setPixelSize(qMax(1, qRound(font.pixelSize() * fraction)));
+        else font.setPointSizeF(qMax(1., font.pointSizeF() * fraction));
+
+        // Compare the full rasterized phrase at the requested percentage.
+        // Tight font metrics include glyph bearings that can have no painted
+        // pixels at the warning color, especially at small sizes on FreeBSD.
+        QImage reference(view.size(), QImage::Format_ARGB32_Premultiplied);
+        reference.setDevicePixelRatio(scale);
+        reference.setDotsPerMeterX(qRound(editor.viewport()->logicalDpiX() / 0.0254));
+        reference.setDotsPerMeterY(qRound(editor.viewport()->logicalDpiY() / 0.0254));
+        reference.fill(editor.paperAtCaret());
+        QPainter painter(&reference);
+        painter.setFont(font);
+        painter.setPen(hint);
+        painter.drawText(area, Qt::AlignLeft | Qt::AlignVCenter | Qt::TextSingleLine,
+                         QStringLiteral("Leave this line blank for title spacing."));
+        painter.end();
+        const QRect expected = inkBounds(reference);
+        // The text rasterizer may snap advances to whole pixels on screen.
+        const qreal widthTolerance = qMax(3. * scale, expected.width() * .04);
+        if (expected.isEmpty() || qAbs(ink.width() - expected.width()) > widthTolerance ||
+            qAbs(ink.height() - expected.height()) > 2 * scale)
+            qFatal("Title-spacing hint rendered %d x %d pixels; expected %d x %d at %g%% using %s",
+                   ink.width(), ink.height(), expected.width(), expected.height(),
+                   fraction * 100., qPrintable(font.toString()));
         return true;
     };
     TitleSpacing spacing;
