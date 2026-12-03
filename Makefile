@@ -19,7 +19,7 @@ LIBS = -larchive $(QT_LIBS) $(HUNSPELL_LIBS) $(CORE_LIBS) -pthread $(LDLIBS)
 CORE_OBJECTS = src/crumb.o src/spacing.o src/storage.o src/storage-posix.o src/draft.o
 CORE_HEADERS = src/crumb.h src/spacing.h src/storage.h src/storage-platform.h src/draft.h
 MODEL_OBJECTS = src/qt/prettytext.o src/qt/prettytable.o src/qt/crumbmodel.o src/qt/dailycount.o src/qt/manuscripttext.o
-EDITOR_OBJECTS = $(RESOURCE) $(MODEL_OBJECTS) src/qt/manuscripteditor.o src/qt/editorinput.o src/qt/editortable.o src/qt/tableview.o \
+EDITOR_OBJECTS = $(RESOURCE) $(MODEL_OBJECTS) src/qt/manuscripteditor.o src/qt/editorinput.o src/qt/editortable.o src/qt/editortableview.o src/qt/tableview.o \
                  src/qt/searchtext.o src/qt/editorviewport.o src/qt/manuscriptlinks.o src/qt/committedpunctuation.o src/qt/genericlist.o src/qt/guillemetediting.o src/qt/wordselection.o src/qt/vimotion.o src/qt/viselection.o
 SEARCH_OBJECTS = $(EDITOR_OBJECTS) src/qt/searchpanel.o src/qt/searchengine.o src/qt/searchhistory.o
 BOOKMARK_OBJECTS = src/qt/bookmarks.o src/qt/bookmarkfile.o src/qt/bookmarkanchors.o src/qt/manuscripttext.o \

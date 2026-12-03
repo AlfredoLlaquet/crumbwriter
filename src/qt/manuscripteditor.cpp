@@ -25,7 +25,6 @@
 #include <array>
 #include <algorithm>
 
-namespace {
 class CrumbLayout final : public QPlainTextDocumentLayout {
 public:
     using QPlainTextDocumentLayout::QPlainTextDocumentLayout;
@@ -40,6 +39,10 @@ public:
         if (!editor || !model) return QPlainTextDocumentLayout::blockBoundingRect(block);
         const bool formatted = !editor->showManuscriptMarkup();
         const int line = block.blockNumber();
+        if (formatted) {
+            const auto part = editor->screenPart(block);
+            if (part.row) return editor->tableBlockBounds(block, part);
+        }
         const int percent = formatted ? editor->displayBlankLinePercent(block) : -1;
         auto bounds = nativeBounds(block, percent);
         if (bounds.isEmpty() || !formatted) return bounds;
@@ -51,6 +54,14 @@ public:
         if (next.isValid() && !model->isGeneric())
             bounds.setHeight(bounds.height() + qRound(editor->fontMetrics().height() * editor->writingSpacing().crumbGap / 100.0));
         return bounds;
+    }
+
+    QSizeF documentSize() const override
+    {
+        auto result = QPlainTextDocumentLayout::documentSize();
+        if (editor && model && !editor->showManuscriptMarkup())
+            result.setWidth(qMax(result.width(), qreal(editor->tableMinimumWidth_)));
+        return result;
     }
 
 private:
@@ -101,6 +112,7 @@ private:
     mutable std::array<QImage, 3> blankMetrics_;
 };
 
+namespace {
 QFont scaledFont(QFont font, qreal scale)
 {
     if (font.pixelSize() > 0)
@@ -251,13 +263,7 @@ protected:
             return;
         if (model_.isGeneric()) {
             const int line = currentBlock().blockNumber();
-            if (const auto grid = editor_->tableAt(currentBlock())) {
-                const auto available = editor_->viewport()->width() - 2 * document()->documentMargin();
-                const auto formats = tableFormatter_.formats(grid->parsed, line - grid->firstBlock, editor_->font(),
-                                                             available, editor_->viewport());
-                for (const auto& range : formats) setFormat(range.start, range.length, range.format);
-                return;
-            }
+            if (editor_->isTableBlock(currentBlock())) return;
             const auto role = model_.paragraphRole(line);
             const int side = editor_->titleSpacingSide(currentBlock());
             // Ordinary prose inherits the document font. Adding a display
@@ -363,7 +369,6 @@ private:
 
     ManuscriptEditor *editor_;
     CrumbModel &model_;
-    TableView::Formatter tableFormatter_;
     QTextCharFormat header_, title_, body_, documentTitle_;
     std::array<QTextCharFormat, 5> chapterTitles_;
     QColor warningInk_;
@@ -382,7 +387,7 @@ ManuscriptEditor::ManuscriptEditor(QWidget *parent)
     layout->setPaintDevice(viewport());
     manuscript->setDocumentLayout(layout);
     setDocument(manuscript);
-    connect(manuscript, &QTextDocument::contentsChange, this, [this](int, int, int) { tableCache_.clear(); });
+    connect(manuscript, &QTextDocument::contentsChange, this, [this](int, int, int) { tableCache_.clear(); screenRows_.clear(); tableMinimumWidth_ = 0; });
     model_ = std::make_unique<CrumbModel>(manuscript);
     layout->model = model_.get();
     layout->editor = this;
@@ -394,13 +399,14 @@ ManuscriptEditor::ManuscriptEditor(QWidget *parent)
     setTabChangesFocus(false);
     setLineWrapMode(WidgetWidth);
     setWordWrapMode(QTextOption::WrapAtWordBoundaryOrAnywhere);
-    setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    setHorizontalScrollBarPolicy(Qt::ScrollBarAsNeeded);
     setCenterOnScroll(true); // Normal editing allows the last row to reach the top.
     document()->setDocumentMargin(8);
     highlighter_ = new CrumbHighlighter(this, *model_);
     connect(this, &QPlainTextEdit::cursorPositionChanged, this, [this]{ onCursorMoved(); });
     model_->observe(this, [this](const CrumbChange& change) {
         document()->setProperty("crumbMode", !model_->isGeneric());
+        if (change.textChanged && freshParagraph_.isValid() && freshParagraph_.length() > 1) freshParagraph_ = {};
         if (change.textChanged && !editing_ && !replaying_) {
             editRun_ = EditRun::None;
             vi_->abandon();
@@ -410,6 +416,12 @@ ManuscriptEditor::ManuscriptEditor(QWidget *parent)
         refreshBand();
     });
     connect(verticalScrollBar(), &QScrollBar::sliderPressed, this, [this]{ clearAlignment(); });
+    connect(&tableBlink_, &QTimer::timeout, this, [this] {
+        if (!hasFocus() || !tableAtCaret() || showManuscriptMarkup_) { tableBlink_.stop(); return; }
+        tableCaretOn_ = !tableCaretOn_;
+        const auto caret = tableProposalAt_.valid() ? proposalCaretRect() : cursorRect();
+        viewport()->update(caret.adjusted(-2, -2, 2, 2));
+    });
     applyPaper();
 }
 
@@ -451,6 +463,9 @@ void ManuscriptEditor::loadText(const QString &text, QVector<int>* oldDividers)
 {
     QScopedValueRollback<bool> loading(loadingText_, true);
     QScopedValueRollback<bool> guard(editing_, true);
+    freshParagraph_ = {};
+    freshCell_ = {};
+    clearTableDraft();
     clearProposal();
     suspendedLists_ = {};
     typingMask_ = -1;
@@ -609,7 +624,21 @@ void ManuscriptEditor::setShowManuscriptMarkup(bool show)
     vi_->cancel();
     clearVirtual();
     clearAlignment();
+    freshParagraph_ = {};
+    clearTableDraft();
+    freshCell_ = {};
+    screenRows_.clear();
     showManuscriptMarkup_ = show;
+    if (show) {
+        for (const auto& grid : std::as_const(tableCache_)) {
+            auto block = document()->findBlockByNumber(grid.firstBlock);
+            for (int i = 0; i < grid.parsed.layout.lines.size() && block.isValid(); ++i, block = block.next()) {
+                block.clearLayout();
+                block.setLineCount(1);
+            }
+        }
+        tableMinimumWidth_ = 0;
+    }
     document()->setProperty("prettyRaw", show);
     setFont(show ? rawFont_ : writingFont_);
     highlighter_->updateTypography();
@@ -642,16 +671,11 @@ void ManuscriptEditor::setShowManuscriptMarkup(bool show)
 void ManuscriptEditor::refreshTableWidths()
 {
     if (!model_ || !highlighter_ || showManuscriptMarkup_ || !model_->isGeneric()) return;
-    for (auto block = document()->begin(); block.isValid(); block = block.next()) {
-        if (!PrettyTable::isOpening(block.text())) continue;
-        const auto grid = tableAt(block);
-        if (!grid) continue;
-        const int lines = int(grid->parsed.layout.lines.size());
-        for (int i = 0; i < lines; ++i) {
-            highlighter_->rehighlightBlock(block);
-            if (i + 1 < lines) block = block.next();
-        }
-    }
+    screenRows_.clear();
+    tableMinimumWidth_ = 0;
+    queueTableScrollUpdate();
+    document()->documentLayout()->update();
+    viewport()->update();
 }
 
 void ManuscriptEditor::finishTyping()
@@ -679,6 +703,17 @@ void ManuscriptEditor::prepareSearch()
 void ManuscriptEditor::onCursorMoved()
 {
     settleVisibleCursor();
+    if (!editing_) {
+        if (freshParagraph_ != textCursor().block()) freshParagraph_ = {};
+        if (!freshCell_.isNull() && freshCell_.position() != textCursor().position()) {
+            freshCell_ = {};
+            screenRows_.clear();
+        }
+        if (!tableDraft_.text.isEmpty()) clearTableDraft();
+    }
+    tableGoalX_ = -1;
+    tableTrailing_ = false;
+    updateTableCaret();
     if (!editing_ && !replaying_) {
         typingMask_ = -1;
         if (tablePunctuation_) tablePunctuation_->reset();
@@ -835,6 +870,7 @@ void ManuscriptEditor::replayEdit(bool forward)
     clearVirtual();
     clearAlignment();
     replayedView_ = nullptr;
+    freshParagraph_ = {};
     if (forward) QPlainTextEdit::redo();
     else QPlainTextEdit::undo();
     // Qt sets its own caret after replaying document commands. Restore the
@@ -877,6 +913,7 @@ void ManuscriptEditor::appendCrumb(const QString &genre)
             const QString prefix = smartLists_ && !showManuscriptMarkup_ ? GenericList::nextPrefix(c.block()) : QString();
             const auto members = GenericList::beforeEdit(c, QStringLiteral("\n"), !prefix.isEmpty());
             ManuscriptText::insert(c, QStringLiteral("\n"));
+            freshParagraph_ = c.block();
             if (!prefix.isEmpty()) {
                 setProposal(c.block(), prefix);
                 proposalInsertedBlock_ = true;
@@ -1092,6 +1129,7 @@ void ManuscriptEditor::changeEvent(QEvent *event)
     if (highlighter_ && event->type() == QEvent::PaletteChange)
         highlighter_->updateWarningInk();
     if (highlighter_ && (event->type() == QEvent::FontChange || event->type() == QEvent::ApplicationFontChange)) {
+        screenRows_.clear();
         highlighter_->updateTypography();
         if (model_->isGeneric())
             highlighter_->rehighlight();
@@ -1102,6 +1140,38 @@ QVariant ManuscriptEditor::inputMethodQuery(Qt::InputMethodQuery query) const
 {
     if (query == Qt::ImCursorRectangle && !showManuscriptMarkup_ && textCursor().block() == proposalBlock_ && !proposal_.isEmpty())
         return proposalCaretRect();
+    if (!showManuscriptMarkup_ && !rows_) {
+        const auto cursor = textCursor();
+        if (const auto grid = tableAt(cursor.block())) {
+            const auto& layout = grid->parsed.layout;
+            const auto pos = layout.position(cursor.blockNumber() - grid->firstBlock, cursor.positionInBlock());
+            const auto& raw = grid->parsed.table.rows[pos.row][pos.column];
+            const auto cell = PrettyText::analyze(raw, false);
+            const int v = cell.visibleOffset(pos.offset);
+            const auto anchor = at(cursor.anchor());
+            switch (query) {
+            case Qt::ImCursorRectangle: return cursorRect();
+            case Qt::ImAnchorRectangle: return cursorRect(anchor);
+            case Qt::ImSurroundingText: return cell.words;
+            case Qt::ImTextBeforeCursor: return cell.words.left(v);
+            case Qt::ImTextAfterCursor: return cell.words.mid(v);
+            case Qt::ImCursorPosition: return v;
+            case Qt::ImAnchorPosition: {
+                const auto a = layout.position(anchor.blockNumber() - grid->firstBlock, anchor.positionInBlock());
+                return a.row == pos.row && a.column == pos.column ? cell.visibleOffset(a.offset) : v;
+            }
+            case Qt::ImCurrentSelection: return selectionText(cursor);
+            case Qt::ImFont: {
+                auto selected = font();
+                const int style = typingMask_ >= 0 ? typingMask_ : cell.styleAtCaret(pos.offset);
+                if (style & PrettyText::Bold) selected.setBold(true);
+                if (style & PrettyText::Italic) selected.setItalic(true);
+                return selected;
+            }
+            default: break;
+            }
+        }
+    }
     if (query == Qt::ImFont && !showManuscriptMarkup_ && highlighter_ && model_->isGeneric()) {
         return paragraphFont(textCursor().block());
     }
@@ -1152,10 +1222,8 @@ int ManuscriptEditor::blankLinePercent(const QTextBlock& block) const
 
 int ManuscriptEditor::displayBlankLinePercent(const QTextBlock& block) const
 {
-    // A real separator keeps its configured size in the file and in exports.
-    // The empty paragraph receiving input already has its normal typing height.
-    if (block.isValid() && block.length() == 1 && block == textCursor().block()
-        && titleSpacingSide(block) < 0 && !rows_) return -1;
+    if (block.isValid() && block.length() == 1 && !rows_ && titleSpacingSide(block) < 0
+        && (block == freshParagraph_ || !block.layout()->preeditAreaText().isEmpty())) return -1;
     return blankLinePercent(block);
 }
 
@@ -1176,6 +1244,7 @@ void ManuscriptEditor::setWritingSpacing(const WritingSpacing& value)
     if (value == spacing_)
         return;
     spacing_ = value;
+    screenRows_.clear();
     if (highlighter_) highlighter_->rehighlight();
     document()->documentLayout()->update();
     viewport()->update();

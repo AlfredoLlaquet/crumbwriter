@@ -677,13 +677,18 @@ void auditTable(GuiAudit &audit, MainWindow &window)
     if (audit.wantsView("table-writing")) {
         const auto grid = editor->tableAt(editor->textCursor().block());
         if (grid) {
-            bool fits = true;
-            auto block = editor->document()->findBlockByNumber(grid->firstBlock);
-            for (int line = 0; line < grid->parsed.layout.lines.size(); ++line, block = block.next()) {
-                editor->document()->documentLayout()->blockBoundingRect(block);
-                fits &= block.layout()->lineCount() == 1;
+            const auto source = editor->manuscriptText();
+            const auto& layout = grid->parsed.layout;
+            bool readable = true;
+            for (int col = 0; col < grid->parsed.table.widths.size(); ++col) {
+                const auto point = layout.source({0, col, 0});
+                QTextCursor at(editor->document()->findBlockByNumber(grid->firstBlock + point.line));
+                at.setPosition(at.position() + point.offset);
+                const auto box = editor->cursorRect(at);
+                readable &= editor->viewport()->rect().contains(box.center())
+                    && editor->cursorForPosition(box.center()).position() == at.position();
             }
-            audit.require(fits, "Each displayed table line fits between its borders without an extra visual line");
+            audit.require(readable && editor->manuscriptText() == source, "The painted cells and their hit targets agree across the row");
         }
     }
     if (audit.wantsView("table-pretty-text")) {

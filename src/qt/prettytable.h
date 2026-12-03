@@ -36,6 +36,8 @@ struct Line {
 struct Layout {
     QStringList lines;
     QList<Line> mapping;
+    QList<int> rowStarts; // first content line of each logical row
+    int rowEnd(int row) const; // exclusive, at the following border
     Position position(int line, int offset) const;
     Source source(Position position) const;
 };

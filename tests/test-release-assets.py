@@ -24,7 +24,7 @@ class ReleaseAssets(unittest.TestCase):
         self.names = assets.installers(self.version)
 
     def test_freebsd_package_revisions(self):
-        self.assertEqual(assets.installers("4.1.3")["freebsd15"], "crumbwriter-4.1.3_1-FreeBSD-15-amd64.pkg")
+        self.assertEqual(assets.installers("4.1.3")["freebsd15"], "crumbwriter-4.1.3_2-FreeBSD-15-amd64.pkg")
         names = assets.installers("4.0")
         self.assertEqual(names["freebsd15"], "crumbwriter-4.0_3-FreeBSD-15-amd64.pkg")
         self.assertEqual(names["freebsd14"], "crumbwriter-4.0-FreeBSD-14-amd64.pkg")

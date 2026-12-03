@@ -21,7 +21,7 @@ DEBIAN_FAMILY_INSTALLERS = {
     "debian13": "crumbwriter_{version}-debian13_amd64.deb",
 }
 # FreeBSD 15 writers received development packages up to and including 4.0_2.
-FREEBSD_REVISIONS = {("4.0", "freebsd15"): 3, ("4.1.3", "freebsd15"): 1}
+FREEBSD_REVISIONS = {("4.0", "freebsd15"): 3, ("4.1.3", "freebsd15"): 2}
 
 
 def revised_version(version, revision):

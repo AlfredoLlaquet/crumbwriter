@@ -3,7 +3,8 @@
 
 #include "crumbmodel.h"
 #include "genericlist.h"
-#include "prettytable.h"
+#include "tableview.h"
+#include <QTimer>
 #include "writingspacing.h"
 #include <QMap>
 #include <QtGui/QTextBlock>
@@ -58,6 +59,11 @@ public:
     void replaceTableSource(int start, int end, const QString& source, int caretOffset);
     void writeTable(int start, int end, const PrettyTable::Table& table, PrettyTable::Position caret,
                     const QString& before = {}, const QString& after = {}, PrettyTable::Position anchor = {});
+    QRect cursorRect(const QTextCursor& cursor) const;
+    QRect cursorRect() const { return cursorRect(textCursor()); }
+    QTextCursor cursorForPosition(const QPoint& point) const;
+    void setTextCursor(const QTextCursor& cursor);
+    void ensureCursorVisible();
     void setViewFonts(const QFont& writing, const QFont& raw);
     QFont writingFont() const
     {
@@ -140,6 +146,8 @@ protected:
     QMimeData *createMimeDataFromSelection() const override;
     void focusOutEvent(QFocusEvent *event) override;
     void mousePressEvent(QMouseEvent *event) override;
+    void mouseMoveEvent(QMouseEvent *event) override;
+    void mouseReleaseEvent(QMouseEvent *event) override;
     void mouseDoubleClickEvent(QMouseEvent *event) override;
     void wheelEvent(QWheelEvent *event) override;
     void contextMenuEvent(QContextMenuEvent *event) override;
@@ -149,6 +157,32 @@ protected:
 
 private:
     friend class ViSelection;
+    friend class CrumbLayout;
+    struct ScreenPart {
+        std::shared_ptr<TableView::Row> row;
+        int first = 0, end = 0, steps = 0;
+        qreal offset = 0, height = 0;
+        bool rail = false;
+    };
+    ScreenPart screenPart(const QTextBlock& block) const;
+    qreal screenRowTop(const QTextBlock& block, const ScreenPart& part) const;
+    std::optional<QTextCursor> tableCursorAt(QPoint point, bool onCharacter = false, bool* trailing = nullptr) const;
+    void paintTables(QPainter& painter, const QRect& clip, QRegion& prose);
+    void updateTableCaret();
+    void queueTableScrollUpdate() const;
+    mutable bool tableScrollQueued_ = false;
+    mutable int tableMinimumWidth_ = 0;
+    bool tableTrailing_ = false;
+    void clearTableDraft();
+    void setTablePreedit(QInputMethodEvent* event);
+    QRectF tableBlockBounds(const QTextBlock& block, const ScreenPart& part) const;
+    mutable QHash<int, std::shared_ptr<TableView::Row>> screenRows_;
+    QTextCursor freshCell_;
+    TableView::Draft tableDraft_;
+    int draftRowStart_ = -1;
+    qreal tableGoalX_ = -1;
+    bool draggingAcrossTable_ = false, tableCaretOn_ = true;
+    QTimer tableBlink_;
     enum class Alignment { Visible, Center, Top };
     enum class Input { Typed, Paste, Erase, WholeWord, Replacement };
     enum class EditRun { None, Typing, Backspace, Delete };
@@ -246,6 +280,7 @@ private:
     bool smart_ = true;
     bool smartLists_ = true, numberHeadings_ = true;
     int typingMask_ = -1;
+    QTextBlock freshParagraph_;
     QTextBlock proposalBlock_;
     bool proposalInsertedBlock_ = false;
     QString proposal_;

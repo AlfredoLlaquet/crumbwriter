@@ -471,6 +471,7 @@ void ManuscriptEditor::typeText(const QString &text, int replaceStart, int repla
         c.insertBlock();
         if (text == u"\n") {
             if (spacing_.autoBlank) c.insertBlock();
+            freshParagraph_ = c.block();
             c.endEditBlock();
             setTextCursor(c);
             editRun_ = EditRun::None;
@@ -537,6 +538,7 @@ void ManuscriptEditor::typeText(const QString &text, int replaceStart, int repla
     }
     if (changed) editRun_ = run;
     else if (editRun_ != run) editRun_ = EditRun::None;
+    if (changed) freshParagraph_ = text == u"\n" && c.block().length() == 1 ? c.block() : QTextBlock();
     if (!showManuscriptMarkup_)
         recordEditForHash(c, text);
     c.endEditBlock();
@@ -765,7 +767,8 @@ void ManuscriptEditor::showPreedit(QInputMethodEvent *event)
     // Supply the heading or prose font across the draft, keeping the input
     // method's own candidate styling.
     QTextCharFormat writing;
-    writing.setFont(inputMethodQuery(Qt::ImFont).value<QFont>());
+    const auto block = textCursor().block();
+    writing.setFont(block.length() == 1 && titleSpacingSide(block) < 0 ? font() : paragraphFont(block));
     if (titleSpacingSide(textCursor().block()) >= 0)
         writing.setForeground(EditorColors::warning(palette().base().color()));
     auto attributes = event->attributes();
@@ -842,6 +845,28 @@ void ManuscriptEditor::inputMethodEvent(QInputMethodEvent *e)
     if (vi_->active()) {
         vi_->inputMethod(*e);
         e->accept();
+        return;
+    }
+    if (tableAtCaret()) {
+        clearTableDraft();
+        if (e->replacementStart() || e->replacementLength()) {
+            auto cursor = textCursor();
+            const auto grid = tableAt(cursor.block());
+            const auto& layout = grid->parsed.layout;
+            auto pos = layout.position(cursor.blockNumber() - grid->firstBlock, cursor.positionInBlock());
+            const auto cell = PrettyText::analyze(grid->parsed.table.rows[pos.row][pos.column], false);
+            const int first = qBound(0, cell.visibleOffset(pos.offset) + e->replacementStart(), int(cell.words.size()));
+            const int last = qBound(first, first + e->replacementLength(), int(cell.words.size()));
+            auto source = [&](int v) {
+                pos.offset = cell.caretAfter(v);
+                const auto point = layout.source(pos);
+                return document()->findBlockByNumber(grid->firstBlock + point.line).position() + point.offset;
+            };
+            cursor.setPosition(source(first));
+            cursor.setPosition(source(last), QTextCursor::KeepAnchor);
+            editTableSelection(cursor, e->commitString(), Input::Typed);
+        } else if (!e->commitString().isEmpty()) typeText(e->commitString());
+        setTablePreedit(e);
         return;
     }
     if (e->commitString().isEmpty() && !e->replacementLength()) {
@@ -1096,6 +1121,10 @@ void ManuscriptEditor::keyPressEvent(QKeyEvent *e)
 // A pointer gesture must hit an actual printed character to offer its link.
 int ManuscriptEditor::characterUnderPointer(const QPoint &point) const
 {
+    if (tableCursorAt(point)) {
+        const auto hit = tableCursorAt(point, true);
+        return hit ? hit->position() : -1;
+    }
     const auto cursor = cursorForPosition(point);
     const QRect caret = cursorRect(cursor);
     if (point.y() < caret.top() || point.y() > caret.bottom()) return -1;
@@ -1112,6 +1141,27 @@ void ManuscriptEditor::mouseDoubleClickEvent(QMouseEvent *event)
     if (!showManuscriptMarkup_ && event->button() == Qt::LeftButton && event->modifiers() == Qt::NoModifier && !rows_) {
         const int position = characterUnderPointer(event->position().toPoint());
         if (position >= 0) {
+            if (const auto target = tableCursorAt(event->position().toPoint(), true)) {
+                const auto grid = tableAt(target->block());
+                const auto& layout = grid->parsed.layout;
+                auto pos = layout.position(target->blockNumber() - grid->firstBlock, target->positionInBlock());
+                const auto cell = PrettyText::analyze(grid->parsed.table.rows[pos.row][pos.column], false);
+                QTextDocument local;
+                ManuscriptText::load(&local, cell.words);
+                QTextCursor atWord(&local);
+                atWord.setPosition(cell.visibleOffset(pos.offset));
+                const auto word = WordSelection::atCharacter(atWord);
+                auto source = [&](int v) {
+                    pos.offset = cell.caretAfter(v);
+                    const auto point = layout.source(pos);
+                    return document()->findBlockByNumber(grid->firstBlock + point.line).position() + point.offset;
+                };
+                auto selection = at(source(word.anchor()));
+                selection.setPosition(source(word.position()), QTextCursor::KeepAnchor);
+                setTextCursor(selection);
+                event->accept();
+                return;
+            }
             QPlainTextEdit::mouseDoubleClickEvent(event);
             setTextCursor(WordSelection::atCharacter(at(position)));
             return;

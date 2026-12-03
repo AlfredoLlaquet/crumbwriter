@@ -468,6 +468,7 @@ Layout Table::render() const
     auto addRail = [&](const QString &line) { result.lines.append(line); result.mapping.append(Line{}); };
     addRail(rail(widths, s.topLeft, s.topJoin, s.topRight, s.outsideHorizontal));
     for (int r = 0; r < rows.size(); ++r) {
+        result.rowStarts.append(result.lines.size());
         QList<QList<Piece>> wrapped;
         int height = 1;
         for (int c = 0; c < widths.size(); ++c) {
@@ -531,14 +532,19 @@ Position Layout::position(int line, int x) const
     return {};
 }
 
+int Layout::rowEnd(int row) const
+{
+    return rowStarts.value(row + 1, int(mapping.size())) - 1;
+}
+
 Source Layout::source(Position p) const
 {
     Source best;
-    bool seen = false;
+    if (p.row < 0 || p.row >= rowStarts.size()) return best;
     int distance = std::numeric_limits<int>::max();
-    for (int y = 0; y < mapping.size(); ++y) {
+    const int end = rowEnd(p.row);
+    for (int y = rowStarts[p.row]; y < end; ++y) {
         const Line &line = mapping[y];
-        if (seen && line.row != p.row) break;
         if (line.row != p.row || p.column < 0 || p.column >= line.cells.size()) continue;
         const Span &s = line.cells[p.column];
         const int offset = qBound(0, p.offset - s.offset, s.length);
@@ -549,7 +555,6 @@ Source Layout::source(Position p) const
             best = {y, s.begin + offset};
             distance = d;
         }
-        seen = true;
     }
     return best;
 }
@@ -773,6 +778,7 @@ std::optional<Parsed> parse(const QStringList &lines, int first)
         if (!vertical(line.front())) {
             if (fields.isEmpty() || !structural(line)) return {};
             if (i < last && line != separator) parsed.repaired = true;
+            parsed.layout.rowStarts.append(groupStart);
             decodeRow(parsed, fields, groupStart);
             fields.clear();
             groupStart = i - first + 1;

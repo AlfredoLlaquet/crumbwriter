@@ -229,6 +229,32 @@ void testWritingRow(ManuscriptEditor &editor)
         CHECK(qAbs(editor.cursorRect().height() - normal) <= 1);
         CHECK(editor.document()->lastBlock().text() == (first.startsWith("1") ? "2. a" : first.startsWith("*") ? "* a" : "a"));
     }
+    editor.loadText("First\n\nLast");
+    auto blank = editor.document()->findBlockByNumber(1);
+    editor.jumpTo(blank.position(), false);
+    const auto normal = editor.cursorRect(QTextCursor(editor.document()->firstBlock())).height();
+    const auto small = editor.cursorRect().height();
+    CHECK(small < normal && editor.inputMethodQuery(Qt::ImFont).value<QFont>().pointSizeF() < editor.font().pointSizeF());
+    QInputMethodEvent draft(QStringLiteral("a"), {});
+    QApplication::sendEvent(&editor, &draft);
+    CHECK(editor.cursorRect().height() >= normal - 1 && editor.manuscriptText() == "First\n\nLast");
+    QInputMethodEvent cancel;
+    QApplication::sendEvent(&editor, &cancel);
+    CHECK(editor.cursorRect().height() == small);
+    QKeyEvent a(QEvent::KeyPress, Qt::Key_A, Qt::NoModifier, "a");
+    QApplication::sendEvent(&editor, &a);
+    CHECK(qAbs(editor.cursorRect().height() - normal) <= 1 && editor.manuscriptText() == "First\na\nLast");
+    editor.undo();
+    CHECK(editor.cursorRect(QTextCursor(blank)).height() == small);
+    editor.jumpTo(editor.document()->lastBlock().position() + 4, false);
+    QKeyEvent enter(QEvent::KeyPress, Qt::Key_Return, Qt::NoModifier);
+    QApplication::sendEvent(&editor, &enter);
+    const auto opened = editor.textCursor().block();
+    CHECK(qAbs(editor.cursorRect().height() - normal) <= 1);
+    editor.jumpTo(blank.position(), false);
+    editor.jumpTo(opened.position(), false);
+    CHECK(editor.cursorRect().height() == small);
+
 }
 void testSpacingInk(ManuscriptEditor &editor)
 {

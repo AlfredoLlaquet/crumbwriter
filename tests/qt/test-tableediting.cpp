@@ -2,7 +2,7 @@
 #include "manuscripteditor.h"
 #include <QApplication>
 #include <QClipboard>
-#include <QFontInfo>
+#include <QScrollBar>
 #include <QInputMethodEvent>
 #include <QKeyEvent>
 #include <cstdio>
@@ -51,38 +51,6 @@ void at(ManuscriptEditor& editor, int row, int col, int offset)
 {
     const auto where = position(editor);
     require(where.row == row && where.column == col && where.offset == offset, "caret in the expected cell and offset");
-}
-void oneVisualLine(ManuscriptEditor& editor, const QTextBlock& block, const char* message)
-{
-    editor.document()->documentLayout()->blockBoundingRect(block);
-    auto* layout = block.layout();
-    if (layout->lineCount() == 1 && layout->lineAt(0).horizontalAdvance() <= layout->lineAt(0).width() + 1.) return;
-    std::fprintf(stderr, "block=%d font=%s viewport=%d margin=%.1f text=%s\n", block.blockNumber(),
-                 qPrintable(QFontInfo(editor.font()).family()), editor.viewport()->width(),
-                 editor.document()->documentMargin(), qPrintable(block.text()));
-    for (int i = 0; i < layout->lineCount(); ++i) {
-        const auto line = layout->lineAt(i);
-        std::fprintf(stderr, "visual line %d: start=%d length=%d advance=%.2f available=%.2f\n", i,
-                     line.textStart(), line.textLength(), line.horizontalAdvance(), line.width());
-    }
-    QTextLayout measured(block.text(), editor.font(), editor.viewport());
-    measured.setFormats(layout->formats());
-    auto options = layout->textOption();
-    options.setWrapMode(QTextOption::NoWrap);
-    measured.setTextOption(options);
-    measured.beginLayout();
-    auto whole = measured.createLine();
-    whole.setLineWidth(layout->lineAt(0).width());
-    measured.endLayout();
-    std::fprintf(stderr, "complete line advance=%.2f\n", whole.horizontalAdvance());
-    for (const auto& range : measured.formats()) {
-        const auto font = range.format.font();
-        const auto measuredAdvance = QFontMetricsF(font, editor.viewport()).horizontalAdvance(block.text().mid(range.start, range.length));
-        std::fprintf(stderr, "range %d+%d stretch=%d spacing=%.3f x=%.2f..%.2f measured=%.2f\n",
-                     range.start, range.length, font.stretch(), font.letterSpacing(), whole.cursorToX(range.start),
-                     whole.cursorToX(range.start + range.length), measuredAdvance);
-    }
-    require(false, message);
 }
 void select(ManuscriptEditor& editor, PrettyTable::Position a, PrettyTable::Position b)
 {
@@ -277,45 +245,114 @@ int main(int argc, char** argv)
     type(editor, QString(44, 'W'));
     place(editor, 1, 0, 0);
     type(editor, QString(44, 'i'));
+    const auto fixedSource = editor.manuscriptText();
+    int previousLines = 0;
     for (int width : {1000, 500, 300}) {
         editor.resize(width, 460);
         QApplication::processEvents();
-        const auto image = editor.grab();
-        require(!image.isNull(), "normal table is painted at each size");
-        const auto laidOut = grid(editor);
-        auto block = editor.document()->findBlockByNumber(laidOut.firstBlock);
-        for (int line = 0; line < laidOut.parsed.layout.lines.size(); ++line, block = block.next()) {
-            oneVisualLine(editor, block, "wide and narrow viewports display each physical table line once");
+        QApplication::processEvents();
+        place(editor, 0, 0, 0);
+        const auto first = editor.cursorRect();
+        place(editor, 0, 0, 1);
+        const auto second = editor.cursorRect();
+        const qreal normalAdvance = QFontMetricsF(editor.font(), editor.viewport()).horizontalAdvance(u'W');
+        require(qAbs(second.left() - first.left() - normalAdvance) < 1.5, "a printed W keeps its natural advance at every window width");
+        int count = 1, lastY = first.top();
+        for (int offset = 1; offset <= 44; ++offset) {
+            place(editor, 0, 0, offset);
+            const auto box = editor.cursorRect();
+            const auto mouse = editor.cursorForPosition(box.center());
+            require(mouse.position() == editor.textCursor().position(), "hit-testing a wrapped letter returns its exact source offset");
+            if (box.y() != lastY) ++count;
+            lastY = box.y();
         }
+        require(count > previousLines && editor.manuscriptText() == fixedSource, "narrowing the viewport adds screen lines without changing the manuscript");
+        previousLines = count;
+        place(editor, 0, 0, 1);
+        key(editor, Qt::Key_Down);
+        const auto down = editor.cursorRect();
+        require(position(editor).row == 0 && position(editor).column == 0 && down.top() > first.top() && qAbs(down.left() - second.left()) <= 1,
+                "Down follows a screen line at the same x inside the cell");
+        key(editor, Qt::Key_Up);
+        at(editor, 0, 0, 1);
         place(editor, 0, 1, 0);
-        const auto wide = editor.cursorRect();
+        const auto neighbor = editor.cursorRect();
+        const auto image = editor.viewport()->grab().toImage();
+        auto pixel = [&](int x, int y) { return image.pixelColor(qRound(x * image.devicePixelRatio()), qRound(y * image.devicePixelRatio())); };
+        const auto activeColor = editor.paperAtCaret();
+        require(pixel(neighbor.x()+3, first.center().y()) == activeColor &&
+                pixel(neighbor.x()+3, lastY + first.height()/2) == activeColor, "the current row is tinted across its full height, including the empty neighboring cell");
         place(editor, 1, 1, 0);
-        const auto thin = editor.cursorRect();
-        if (qAbs(wide.x() - thin.x()) > 6 || thin.x() > editor.viewport()->width()) {
-            std::fprintf(stderr, "width=%d second column x=%d/%d viewport=%d\n", width, wide.x(), thin.x(), editor.viewport()->width());
-            require(false, "proportional geometry keeps the second column aligned and on screen");
-        }
+        require(qAbs(editor.cursorRect().x()-neighbor.x()) <= 1, "columns stay aligned across rows of different heights");
+        require(editor.manuscriptText() == fixedSource, "navigation and resize preserve the manuscript bytes");
     }
-    // The scrollbar can narrow the viewport while the editor widget keeps the
-    // same outer size. Hidden source characters must fit the new line width.
-    editor.setViewFonts(QFont("Noto Serif", 14), editor.writingFont());
-    editor.resize(644, 330);
-    editor.setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-    auto sample = PrettyTable::Table::create(3, 3, 59, PrettyTable::Border::Mixed).value();
-    sample.rows = {{"Station", "Time", "Observation"}, {"North", "Midnight", "Lunar eclipse"},
-                   {"South", "Before dawn", "Clouds over the observatory"}};
-    editor.loadText(QStringLiteral("Before\n") + sample.render().lines.join(u'\n'));
+    const auto saved = editor.manuscriptText();
+    place(editor, 0, 0, 6);
+    QInputMethodEvent composition(QStringLiteral("wide"), {});
+    QApplication::sendEvent(&editor, &composition);
+    require(editor.manuscriptText() == saved && editor.inputMethodQuery(Qt::ImCursorRectangle).toRect() == editor.cursorRect(),
+            "a cell composition uses its visual caret and leaves the manuscript intact");
+    QInputMethodEvent committed;
+    committed.setCommitString("wide");
+    QApplication::sendEvent(&editor, &committed);
+    require(grid(editor).parsed.table.rows[0][0].mid(6,4) == "wide", "composed text commits at the logical cell offset");
+    editor.undo();
+    require(editor.manuscriptText() == saved, "undo restores the exact table after composition");
+
+    // Many physical manuscript lines can fit on just one screen line.
+    auto narrow = PrettyTable::Table::create(1, 1, 8, PrettyTable::Border::Double).value();
+    narrow.rows[0][0] = "one two six ten new red end";
+    editor.resize(900, 360);
+    editor.loadText(QStringLiteral("Before\n") + narrow.render().lines.join(u'\n') + "\nAfter");
     QApplication::processEvents();
-    editor.grab();
-    const auto outer = editor.size();
-    const int originalViewport = editor.viewport()->width();
-    editor.setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOn);
+    place(editor, 0, 0, 0);
+    const auto from = editor.cursorRect();
+    place(editor, 0, 0, narrow.rows[0][0].size());
+    require(editor.cursorRect().top() == from.top() && editor.cursorRect().x() > from.x(), "a wide screen cell joins multiple stored fragments on one line");
+    const auto raw = editor.manuscriptText();
+    editor.setShowManuscriptMarkup(true);
+    editor.setShowManuscriptMarkup(false);
+    require(editor.manuscriptText() == raw && grid(editor).parsed.layout.lines.size() > 5, "switching representations preserves every character-grid line");
+    auto tall = PrettyTable::Table::create(2, 2, 120, PrettyTable::Border::Fine).value();
+    tall.rows[0][0] = QStringLiteral("Wide words to wrap. ").repeated(75);
+    tall.rows[1][1] = "End";
+    editor.resize(300, 180);
+    editor.loadText(QStringLiteral("Before\n") + tall.render().lines.join(u'\n') + "\nAfter");
     QApplication::processEvents();
+    place(editor, 0, 0, 0);
+    for (int step = 0; step < 55; ++step) {
+        key(editor, Qt::Key_Down);
+        const auto box = editor.cursorRect();
+        if (!editor.viewport()->rect().contains(box.center()))
+            std::fprintf(stderr, "Step %d offset %d source block %d scroll %d/%d caret %d,%d height %d viewport %dx%d\n",
+                step, position(editor).offset, editor.textCursor().blockNumber(), editor.verticalScrollBar()->value(), editor.verticalScrollBar()->maximum(),
+                box.x(), box.y(), box.height(), editor.viewport()->width(), editor.viewport()->height());
+        require(editor.viewport()->rect().contains(box.center()), "a row taller than the viewport scrolls to the actual visual caret");
+        require(editor.cursorForPosition(box.center()).position() == editor.textCursor().position(),
+                "scrolling inside a tall row preserves mouse and caret correspondence");
+    }
+    const auto midRow = position(editor);
+    require(midRow.row == 0 && midRow.column == 0 && midRow.offset > 100, "Down traverses independently wrapped lines within the tall row");
+    for (int step = 0; step < 55; ++step) key(editor, Qt::Key_Up);
+    at(editor, 0, 0, 0);
+    key(editor, Qt::Key_End);
+    const auto visualEnd = editor.cursorRect();
+    require(visualEnd.left() > 25 && visualEnd.top() == editor.cursorRect(QTextCursor(editor.document()->findBlockByNumber(2))).top(),
+            "End stays at the end of the current screen line");
+    key(editor, Qt::Key_Home);
+    at(editor, 0, 0, 0);
+    place(editor, 0, 1, 0);
+    key(editor, Qt::Key_Return);
+    const int fresh = editor.cursorRect().height();
+    key(editor, Qt::Key_Left);
+    key(editor, Qt::Key_Right);
+    require(editor.cursorRect().height() < fresh, "revisiting a blank paragraph in a cell restores blank-line height");
+    auto many = PrettyTable::Table::create(1, 12, 86, PrettyTable::Border::Mixed).value();
+    many.rows[0][11] = "Wide";
+    editor.loadText(QStringLiteral("Before\n") + many.render().lines.join(u'\n') + "\nAfter");
     QApplication::processEvents();
-    editor.grab();
-    require(editor.size() == outer && editor.viewport()->width() < originalViewport,
-            "scrollbar narrows only the writing viewport");
-    for (auto block = editor.document()->firstBlock().next(); block.isValid(); block = block.next())
-        oneVisualLine(editor, block, "each physical table line, including its right border, fits the narrower viewport");
+    place(editor, 0, 11, 0);
+    QApplication::processEvents();
+    require(editor.viewport()->rect().contains(editor.cursorRect().center()), "the last narrow column can be reached at full writing size");
     std::puts("Table editing, caret movement, column lists, raw view and undo passed.");
 }

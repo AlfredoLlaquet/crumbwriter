@@ -417,6 +417,33 @@ int main(int argc, char **argv)
     check(history->findItems(PrettyText::rule(), Qt::MatchExactly).isEmpty()
           && history->findItems(QString(), Qt::MatchExactly).isEmpty(), "a divider is never a visit");
 
+    auto table = PrettyTable::Table::create(2, 2, 25, PrettyTable::Border::Fine).value();
+    table.rows = {{"One long passage with several words and a break\nSecond paragraph", "Other cell"}, {"Next row", ""}};
+    editor.loadText(QStringLiteral("Before\n") + table.render().lines.join(u'\n') + "\nAfter");
+    panel.reset();
+    auto visitCell = [&](PrettyTable::Position cell) {
+        const auto grid = editor.tableAt(editor.document()->findBlockByNumber(1)).value();
+        const auto point = grid.parsed.layout.source(cell);
+        const int position = editor.document()->findBlockByNumber(1 + point.line).position() + point.offset;
+        editor.jumpTo(position, false);
+        return position;
+    };
+    visitCell({0,0,3});
+    visitCell({0,0,45});
+    int lastCell = visitCell({0,1,4});
+    visitCell({1,0,2});
+    const QString rowPreview = "One long passage with several words and a break Second paragraph Other cell";
+    check(displayedNames(history) == QStringList{"Next row", rowPreview, "After"}, "visited table rows have one text-only entry each, across cells, wraps and paragraph breaks");
+    editor.resize(310, 460);
+    panel.focusHistory();
+    historySearch->setText("Other cell");
+    key(historySearch, Qt::Key_Return);
+    check(editor.textCursor().position() == lastCell, "a row visit restores the last cell and exact caret after rewrapping");
+    visitCell({0,0,1});
+    QKeyEvent word(QEvent::KeyPress, Qt::Key_A, Qt::NoModifier, " added words ");
+    QApplication::sendEvent(&editor, &word);
+    check(history->topLevelItemCount() == 3 && history->topLevelItem(0)->text(0).contains("added words"),
+          "inserting physical lines updates the row preview without adding history entries");
     editor.loadText("An opening sentence.\n— Only section\n\nEnd.");
     editor.jumpTo(0, false);
     check(!list->currentItem() && editor.textCursor().position() == 0,

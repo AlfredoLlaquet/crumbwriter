@@ -66,7 +66,7 @@ void ManuscriptEditor::paintCrumbBackground(QPainter &p)
     if (showManuscriptMarkup_ || activeLine_ < 0 || !activePaper_)
         return;
     auto block = firstVisibleBlock();
-    if (!block.isValid() || block.blockNumber() > activeLine_)
+    if (!block.isValid() || block.blockNumber() > activeLine_ || tableAtCaret())
         return;
     qreal y = contentOffset().y();
     while (block.isValid() && y <= viewport()->height()) {
@@ -96,11 +96,18 @@ void ManuscriptEditor::paintEvent(QPaintEvent *event)
         QPainter p(viewport());
         p.fillRect(event->rect(), palette().base());
     } else {
+        QRegion prose = event->region();
         {
             QPainter p(viewport());
+            p.setClipRegion(prose);
             paintCrumbBackground(p);
+            if (!showManuscriptMarkup_ && model_->isGeneric()) paintTables(p, event->rect(), prose);
         }
-        QPlainTextEdit::paintEvent(event);
+        if (prose == event->region()) QPlainTextEdit::paintEvent(event);
+        else for (const auto& area : prose) {
+            QPaintEvent section(area);
+            QPlainTextEdit::paintEvent(&section);
+        }
         if (!showManuscriptMarkup() && model_->isGeneric()) {
             QPainter painter(viewport());
             painter.setClipRect(event->rect());
@@ -110,11 +117,7 @@ void ManuscriptEditor::paintEvent(QPaintEvent *event)
                 if (bounds.top() > event->rect().bottom()) break;
                 if (bounds.bottom() < event->rect().top())
                     continue;
-                if (const auto grid = tableAt(block)) {
-                    const qreal left = document()->documentMargin();
-                    TableView::drawBorders(painter, grid->parsed, block.blockNumber() - grid->firstBlock, bounds,
-                                           left, viewport()->width() - 2 * left, font());
-                }
+                if (isTableBlock(block)) continue;
                 if (model_->paragraphRole(block.blockNumber()) == ParagraphRole::HorizontalRule) {
                     const int margin = qRound(document()->documentMargin());
                     const int stroke = ruleStrokeY(block, bounds.top());
@@ -187,6 +190,8 @@ void ManuscriptEditor::setVirtualRows(int rows)
     if (rows_ == rows)
         return;
     if (rows && !rows_) {
+        freshParagraph_ = {};
+        freshCell_ = {};
         finishTyping();
         trimPending();
     }
@@ -335,6 +340,21 @@ void ManuscriptEditor::resizeEvent(QResizeEvent *e)
 
 void ManuscriptEditor::mousePressEvent(QMouseEvent *e)
 {
+    if (e->button() == Qt::LeftButton && !(e->modifiers() & ~Qt::ShiftModifier) && !virtualTop_) {
+        bool trailing = false;
+        if (const auto target = tableCursorAt(e->position().toPoint(), false, &trailing)) {
+            clearVirtual();
+            setFocus(Qt::MouseFocusReason);
+            auto cursor = textCursor();
+            cursor.setPosition(target->position(), e->modifiers().testFlag(Qt::ShiftModifier) ? QTextCursor::KeepAnchor : QTextCursor::MoveAnchor);
+            setTextCursor(cursor);
+            tableTrailing_ = trailing;
+            clearAlignment();
+            draggingAcrossTable_ = true;
+            e->accept();
+            return;
+        }
+    }
     if (!showManuscriptMarkup_ && e->button() == Qt::LeftButton && e->modifiers() == Qt::NoModifier) {
         const int y = qFloor(e->position().y());
         int rows = 0;
@@ -364,4 +384,32 @@ void ManuscriptEditor::wheelEvent(QWheelEvent *e)
     clearVirtual();
     clearAlignment();
     QPlainTextEdit::wheelEvent(e);
+}
+
+void ManuscriptEditor::mouseMoveEvent(QMouseEvent* e)
+{
+    if (!showManuscriptMarkup_ && (e->buttons() & Qt::LeftButton)) {
+        const auto point = e->position().toPoint();
+        if (draggingAcrossTable_ || tableCursorAt(point)) {
+            draggingAcrossTable_ = true;
+            if (point.y() < 0 || point.y() >= viewport()->height())
+                verticalScrollBar()->triggerAction(point.y() < 0 ? QAbstractSlider::SliderSingleStepSub : QAbstractSlider::SliderSingleStepAdd);
+            auto cursor = textCursor();
+            cursor.setPosition(cursorForPosition(point).position(), QTextCursor::KeepAnchor);
+            setTextCursor(cursor);
+            e->accept();
+            return;
+        }
+    }
+    QPlainTextEdit::mouseMoveEvent(e);
+}
+
+void ManuscriptEditor::mouseReleaseEvent(QMouseEvent* e)
+{
+    if (draggingAcrossTable_ && e->button() == Qt::LeftButton) {
+        draggingAcrossTable_ = false;
+        e->accept();
+        return;
+    }
+    QPlainTextEdit::mouseReleaseEvent(e);
 }

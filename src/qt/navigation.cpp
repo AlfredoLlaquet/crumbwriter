@@ -102,6 +102,31 @@ public:
         return QTreeWidgetItem::data(column, role);
     }
     QTextCursor caret;
+    QTextCursor opening;
+    PrettyTable::Position cell;
+    QList<QStringList> previousRows;
+    int refreshDestination(ManuscriptEditor* editor)
+    {
+        if (!cell.valid()) return caret.blockNumber();
+        const auto grid = editor->tableAt(opening.block());
+        if (!grid || opening.blockNumber() != grid->firstBlock) return -1;
+        const auto& rows = grid->parsed.table.rows;
+        if (previousRows.size() != rows.size()) {
+            int prefix = 0;
+            while (prefix < qMin(previousRows.size(), rows.size()) && previousRows[prefix] == rows[prefix]) ++prefix;
+            const int delta = int(rows.size() - previousRows.size());
+            if (delta < 0 && cell.row >= prefix && cell.row < prefix - delta) return -1;
+            if (cell.row >= prefix) cell.row += delta;
+        }
+        previousRows = rows;
+        if (cell.row < 0 || cell.row >= rows.size()) return -1;
+        cell.column = qMin(cell.column, int(rows[cell.row].size()) - 1);
+        cell.offset = qMin(cell.offset, int(rows[cell.row][cell.column].size()));
+        const auto point = grid->parsed.layout.source(cell);
+        caret = QTextCursor(editor->document()->findBlockByNumber(grid->firstBlock + point.line));
+        caret.setPosition(caret.position() + point.offset);
+        return grid->firstBlock + grid->parsed.layout.rowStarts[cell.row];
+    }
     QString fullText;
 };
 
@@ -396,7 +421,11 @@ void NavigationPanel::showTodayCountDialog()
 bool NavigationPanel::isVisitLine(int row) const
 {
     const auto &model = editor_->model();
-    return row >= 0 && row < editor_->document()->blockCount() &&
+    const auto block = editor_->document()->findBlockByNumber(row);
+    if (!block.isValid()) return false;
+    if (const auto grid = editor_->tableAt(block))
+        return grid->parsed.layout.mapping[row - grid->firstBlock].row >= 0;
+    return
            (model.isGeneric() ? !model.record(row).blank && model.paragraphRole(row) != ParagraphRole::TitleMarker
                                 && model.paragraphRole(row) != ParagraphRole::HorizontalRule
                               : model.record(row).valid);
@@ -405,12 +434,23 @@ bool NavigationPanel::isVisitLine(int row) const
 void NavigationPanel::updateVisit(QTreeWidgetItem *item)
 {
     const auto &model = editor_->model();
-    const auto &record = model.record(static_cast<VisitItem *>(item)->caret.blockNumber());
-    QString full = model.isGeneric() ? record.text : record.title.isEmpty() ? tr("Untitled") : record.title;
     auto* visit = static_cast<VisitItem*>(item);
-    if (!editor_->showManuscriptMarkup()
-        && PrettyText::hasPresentation(full, model.isGeneric()))
-        full = PrettyText::analyze(full, model.isGeneric()).words;
+    QString full;
+    if (visit->cell.valid()) {
+        const auto grid = editor_->tableAt(visit->opening.block());
+        if (!grid || visit->cell.row >= grid->parsed.table.rows.size()) return;
+        QStringList words;
+        for (const auto& cell : grid->parsed.table.rows[visit->cell.row]) {
+            const auto text = PrettyText::analyze(cell, false).words.simplified();
+            if (!text.isEmpty()) words.append(text);
+        }
+        full = words.isEmpty() ? tr("Empty table row") : words.join(u' ');
+    } else {
+        const auto& record = model.record(visit->caret.blockNumber());
+        full = model.isGeneric() ? record.text : record.title.isEmpty() ? tr("Untitled") : record.title;
+        if (!editor_->showManuscriptMarkup() && PrettyText::hasPresentation(full, model.isGeneric()))
+            full = PrettyText::analyze(full, model.isGeneric()).words;
+    }
     if (visit->fullText == full) return;
     // The full tooltip is read on demand. Typing beyond the short preview
     // should not repaint a sidebar row whose displayed text is identical.
@@ -443,12 +483,14 @@ void NavigationPanel::updateCurrent()
 
 void NavigationPanel::rememberVisit(QTextCursor caret)
 {
-    const int row = caret.blockNumber();
+    const auto grid = editor_->tableAt(caret.block());
+    const auto cell = grid ? grid->parsed.layout.position(caret.blockNumber() - grid->firstBlock, caret.positionInBlock()) : PrettyTable::Position{};
+    const int row = grid ? grid->firstBlock + grid->parsed.layout.rowStarts[cell.row] : caret.blockNumber();
     // Appending at a visited paragraph's end must not move its stored visit
     // across the inserted newline. A visit in the interior follows its text.
     caret.setKeepPositionOnInsert(caret.atBlockEnd());
     auto *item = static_cast<VisitItem *>(visitedLines_.value(row));
-    if (item && item->caret.block() != caret.block()) {
+    if (item && (item->cell.valid() != cell.valid() || (!cell.valid() && item->caret.block() != caret.block()))) {
         delete visits_->takeTopLevelItem(visits_->indexOfTopLevelItem(item));
         item = nullptr;
     }
@@ -462,6 +504,11 @@ void NavigationPanel::rememberVisit(QTextCursor caret)
             visits_->takeTopLevelItem(visits_->indexOfTopLevelItem(item));
             visits_->insertTopLevelItem(0, item);
         }
+    }
+    if (grid) {
+        item->cell = cell;
+        item->opening = QTextCursor(editor_->document()->findBlockByNumber(grid->firstBlock));
+        item->previousRows = grid->parsed.table.rows;
     }
     updateVisit(item);
 }
@@ -478,7 +525,7 @@ void NavigationPanel::trackInsertedLines(int position, int added)
     // A paste ending at a paragraph's beginning has left that paragraph intact.
     const int after = last.blockNumber() + (last.position() == end ? 0 : 1);
     for (int line = qMax(0, after - newLines); line < after; ++line)
-        if (isVisitLine(line) && !visitedLines_.contains(line))
+        if (isVisitLine(line) && !editor_->isTableBlock(document->findBlockByNumber(line)) && !visitedLines_.contains(line))
             rememberVisit(QTextCursor(document->findBlockByNumber(line)));
     updateCurrent();
 }
@@ -512,7 +559,7 @@ void NavigationPanel::updateModel(const CrumbChange &change)
         visitedLines_.clear();
         for (int i = 0; i < visits_->topLevelItemCount();) {
             auto *visit = static_cast<VisitItem *>(visits_->topLevelItem(i));
-            const int row = visit->caret.blockNumber();
+            const int row = visit->refreshDestination(editor_);
             if (!isVisitLine(row) || visitedLines_.contains(row)) {
                 delete visits_->takeTopLevelItem(i);
             } else {
@@ -523,6 +570,12 @@ void NavigationPanel::updateModel(const CrumbChange &change)
         }
     } else {
         const auto refreshVisit = [this](int i) {
+            const auto block = editor_->document()->findBlockByNumber(i);
+            if (const auto grid = editor_->tableAt(block)) {
+                const int row = grid->parsed.layout.mapping[i - grid->firstBlock].row;
+                if (row < 0) return;
+                i = grid->firstBlock + grid->parsed.layout.rowStarts[row];
+            }
             auto *visit = visitedLines_.value(i);
             if (!visit) return;
             if (isVisitLine(i)) updateVisit(visit);
@@ -623,8 +676,8 @@ void NavigationPanel::toggleGenreOrder()
 
 bool NavigationPanel::openVisit()
 {
-    const auto *visit = static_cast<VisitItem *>(visits_->currentItem());
-    if (!visit || visit->caret.isNull() || !jumpTo) return false;
+    auto *visit = static_cast<VisitItem *>(visits_->currentItem());
+    if (!visit || visit->caret.isNull() || !jumpTo || visit->refreshDestination(editor_) < 0) return false;
     jumpTo(visit->caret.position(), false);
     return true;
 }

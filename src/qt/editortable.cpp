@@ -436,7 +436,13 @@ bool ManuscriptEditor::editTableSelection(const QTextCursor& cursor, const QStri
         if (onPasteRefused) onPasteRefused(error);
         return true;
     }
+    freshCell_ = {};
     writeTable(first, end, table, destination);
+    if ((kind == Input::Typed && input == u"\n") || (explicitList && !nextProposal.isEmpty())) {
+        freshCell_ = textCursor();
+        screenRows_.clear();
+        viewport()->update();
+    }
     if (!nextProposal.isEmpty()) {
         setProposal(textCursor().block(), nextProposal);
         tableProposalAt_ = destination;
@@ -571,7 +577,6 @@ bool ManuscriptEditor::moveTableCaret(int key, Qt::KeyboardModifiers modifiers)
     auto c = textCursor();
     auto grid = tableAt(c.block());
     if (!grid) return false;
-    const auto& layout = grid->parsed.layout;
     const auto& table = grid->parsed.table;
     const int cols = int(table.widths.size());
     const bool backward = key == Qt::Key_Left || key == Qt::Key_Up || key == Qt::Key_Backtab ||
@@ -593,36 +598,23 @@ bool ManuscriptEditor::moveTableCaret(int key, Qt::KeyboardModifiers modifiers)
             setTextCursor(c);
         } else if (!up && !extending) setVirtualRows(1);
     };
+    const auto screen = screenPart(c.block()).row;
+    const qreal goal = tableGoalX_ >= 0 ? tableGoalX_ : screen->caret(pos.column, pos.offset, tableTrailing_).x();
+    bool trailing = false;
     if (edge) {
-        const auto point = layout.source(pos);
-        const auto& span = layout.mapping[point.line].cells[pos.column];
-        pos.offset = span.offset + (key == Qt::Key_End ? span.length : 0);
+        trailing = key == Qt::Key_End;
+        pos.offset = screen->edge(pos.column, pos.offset, trailing, tableTrailing_);
     } else if (vertical) {
-        const auto point = layout.source(pos);
-        const auto& span = layout.mapping[point.line].cells[pos.column];
-        const int distance = pos.offset - span.offset;
         const int step = backward ? -1 : 1;
-        int target = point.line + step;
-        // A short cell does not gain additional editable lines from its taller neighbor.
-        auto useful = [&](int row) {
-            const auto& next = layout.mapping[row].cells[pos.column];
-            return next.length || next.offset < table.rows[layout.mapping[row].row][pos.column].size();
-        };
-        bool moved = false;
-        while (target >= 0 && target < layout.mapping.size()) {
-            const auto& line = layout.mapping[target];
-            if (line.row >= 0 && (line.row != pos.row || useful(target))) {
-                if (line.row != pos.row && backward)
-                    while (target > 0 && layout.mapping[target - 1].row == line.row && !useful(target)) --target;
-                const auto& dest = layout.mapping[target].cells[pos.column];
-                pos.row = line.row;
-                pos.offset = dest.offset + qMin(distance, dest.length);
-                moved = true;
-                break;
-            }
-            target += step;
+        const int offset = screen->move(pos.column, pos.offset, step, goal, tableTrailing_, trailing);
+        if (offset >= 0) pos.offset = offset;
+        else {
+            pos.row += step;
+            if (pos.row < 0 || pos.row >= table.rows.size()) { leave(backward); return true; }
+            const auto dest = document()->findBlockByNumber(grid->firstBlock + grid->parsed.layout.rowStarts[pos.row]);
+            const auto other = screenPart(dest).row;
+            pos.offset = other->enter(pos.column, backward, goal, trailing);
         }
-        if (!moved) { leave(backward); return true; }
     } else {
         const auto visible = PrettyText::analyze(text, false);
         const int offset = visible.visibleOffset(pos.offset);
@@ -639,6 +631,8 @@ bool ManuscriptEditor::moveTableCaret(int key, Qt::KeyboardModifiers modifiers)
     }
     c.setPosition(documentPosition(document(), *grid, pos), mode);
     setTextCursor(c);
+    tableTrailing_ = trailing;
+    if (vertical) tableGoalX_ = goal;
     ensureCursorVisible();
     return true;
 }
