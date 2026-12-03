@@ -22,9 +22,12 @@ public:
 protected:
     bool event(QEvent *event) override
     {
+        const auto type = event->type();
+        // QDialog handles DeferredDelete by destroying this widget.
+        if (type != QEvent::Resize && type != QEvent::LayoutRequest && type != QEvent::Show)
+            return QDialog::event(event);
         const bool handled = QDialog::event(event);
-        if (layout() && (event->type() == QEvent::Resize || event->type() == QEvent::LayoutRequest ||
-                         event->type() == QEvent::Show)) {
+        if (layout()) {
             const auto natural = layout()->totalMinimumSize();
             const int wrapped = layout()->totalHeightForWidth(qMax(width(), natural.width()));
             const QSize required(natural.width(), qMax(natural.height(), wrapped));

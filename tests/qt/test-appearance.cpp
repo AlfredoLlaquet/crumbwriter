@@ -20,6 +20,7 @@
 #include <QMessageBox>
 #include <QMouseEvent>
 #include <QPersistentModelIndex>
+#include <QPointer>
 #include <QPushButton>
 #include <QStyle>
 #include <QTemporaryDir>
@@ -404,7 +405,10 @@ int main(int argc, char **argv)
           "existing genre row recolored in place");
     until([&] { return dialog->palette().base() == light.base() && paintsLink(*link, light.link().color()); },
           "open About dialog and HTML link follow theme changes");
+    QPointer<QDialog> closingAbout(dialog);
     dialog->close();
+    QCoreApplication::sendPostedEvents(dialog, QEvent::DeferredDelete);
+    check(closingAbout.isNull(), "the About window closes and releases its layout");
 
     prefs.settings().setValue("editor/theme", "dark");
     window.applyPreferences();
