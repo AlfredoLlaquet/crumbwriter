@@ -23,7 +23,6 @@ public:
                              std::function<bool()> literalGuillemets = {});
     void setParagraphSnapshotProvider(std::function<QStringList()> provider);
     struct FormatState {
-        QByteArray spacing;
         QVector<FormatCompanion::Sidecar> companions;
         bool legacy = false;
     };

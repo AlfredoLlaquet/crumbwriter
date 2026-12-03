@@ -63,6 +63,7 @@ void ManuscriptEditor::toggleEmphasis(int bit)
 {
     if (showManuscriptMarkup_ || isReadOnly())
         return;
+    if (toggleTableEmphasis(bit)) return;
     finishTyping();
     auto caret = textCursor();
     if (!caret.hasSelection()) {
@@ -134,6 +135,7 @@ bool ManuscriptEditor::insertWithEmphasis(QTextCursor& c, const QString& text)
 void ManuscriptEditor::clearProposal()
 {
     proposalBlock_ = {};
+    tableProposalAt_ = {};
     proposalInsertedBlock_ = false;
     proposal_.clear();
     priorList_ = {};
@@ -166,7 +168,7 @@ void ManuscriptEditor::surroundNewTitle(QTextBlock block)
 void ManuscriptEditor::applyHeading(int style)
 {
     if (showManuscriptMarkup_ || isReadOnly() || !model().isGeneric() || style < -1 || style > 5
-        || (rows_ ? !style : onRule()))
+        || tableAtCaret() || (rows_ ? !style : onRule()))
         return;
     finishTyping();
     const int virtualLines = rows_;
@@ -246,7 +248,7 @@ bool ManuscriptEditor::onRule() const
 void ManuscriptEditor::changeRule(bool insert)
 {
     if (showManuscriptMarkup_ || isReadOnly() || !model().isGeneric()
-        || (insert && titleSpacingSide(textCursor().block()) >= 0))
+        || tableAtCaret() || (insert && titleSpacingSide(textCursor().block()) >= 0))
         return;
     finishTyping();
     clearProposal();
@@ -295,5 +297,7 @@ void ManuscriptEditor::changeRule(bool insert)
 
 QString ManuscriptEditor::selectionText() const
 {
-    return ManuscriptText::selectedText(textCursor());
+    bool inTable = false;
+    const auto text = tableSelectionText(textCursor(), &inTable);
+    return inTable ? text : ManuscriptText::selectedText(textCursor());
 }

@@ -51,27 +51,14 @@ ManuscriptSession::ManuscriptSession(MainWindow *host, Preferences &preferences,
     parkedPanels_->setObjectName("inactiveTabPanels");
     parkedPanels_->hide();
     options_ = new ManuscriptOptions(editor_, store_, this);
-    auto general = WritingSpacing::decode(prefs_.settings().value("editor/title-spacing").toByteArray())
-                       .value_or(WritingSpacing());
-    options_->setGeneral(general);
-    editor_->setWritingSpacing(general);
-    options_->saveGeneral = [this](const WritingSpacing& space) {
-        prefs_.settings().setValue("editor/title-spacing", space.encode());
-        if (prefs_.changed)
-            prefs_.changed();
-    };
-    TextCompanion::preparePublication = [](const QString& path, QString* error) {
+    TextCompanion::preparePublication = [](const QString& path, QString*) {
         auto* tab = MainWindow::findOpen(path);
-        if (!tab || !ManuscriptPath::same(path, tab->path()))
-            return TextCompanion::Publication::Ready;
-        if (tab->options_->pendingLegacy)
+        if (tab && ManuscriptPath::same(path, tab->path()) && tab->options_->pendingLegacy)
             return TextCompanion::Publication::Deferred;
-        return FormatCompanion::ensure(path, tab->options_->formatBytes(), error)
-            ? TextCompanion::Publication::Ready
-            : TextCompanion::Publication::Failed;
+        return TextCompanion::Publication::Ready;
     };
     store_->captureFormat = [this] {
-        DocumentStore::FormatState format { options_->formatBytes(), {}, options_->pendingLegacy };
+        DocumentStore::FormatState format { {}, options_->pendingLegacy };
         options_->appendSnapshot(format.companions);
         bookmarks_->appendSnapshot(format.companions);
         synonyms_->appendSnapshot(format.companions);
@@ -85,10 +72,6 @@ ManuscriptSession::ManuscriptSession(MainWindow *host, Preferences &preferences,
         bookmarks_->adoptSnapshot(name, format.companions);
         synonyms_->adoptSnapshot(name, format.companions);
         spelling_->adoptSnapshot(name, format.companions);
-    };
-    options_->onChanged = [this] {
-        companionChanged();
-        if (host_->active_ == this) host_->syncFormattingTools();
     };
     editor_->onViPrompt = [this](const QString &prompt) {
         setStatusMessage(prompt.isEmpty() ? store_->status() : prompt);
@@ -166,7 +149,7 @@ ManuscriptSession::ManuscriptSession(MainWindow *host, Preferences &preferences,
     };
     store_->onSaveAsNeeded = [this] { chooseFile(true); };
     store_->onReadyToClose = [this] { host_->closeReady(this); };
-    side_->jumpTo = [this](int pos) { jump(pos); };
+    side_->jumpTo = [this](int pos, bool alignTop) { jump(pos, alignTop); };
     search_->recordOrigin = [this](const QTextCursor &c) { trail_.remember(c); };
     editor_->model().observe(this, [this](const CrumbChange &change) {
         if ((change.modeChanged || change.titlesChanged) && host_->active_ == this) host_->updateModeControls();
@@ -230,11 +213,10 @@ bool ManuscriptSession::load(const QString& name, bool recovery, int interpretat
         showNotice(error);
         return false;
     }
-    const bool legacy = !recovery && (interpretation >= 2 || (!interpretation && FormatCompanion::isLegacy(name)));
+    const bool legacy = !recovery && interpretation >= 2;
     bool ok = recovery ? store_->openDraft(name, &text, &error)
                        : store_->open(name, prefs_.enabled("backup"), &text, &error, encoding);
-    // Companion detection takes precedence over import heuristics. Decode the
-    // actual source before translating a legacy title or mapping bookmarks.
+    // Decode the actual source before an explicitly requested legacy conversion.
     if (!ok && !recovery && encoding.isEmpty()) {
         QFile input(name);
         if (input.open(QIODevice::ReadOnly)) {
@@ -288,8 +270,7 @@ void ManuscriptSession::applyPreferences(const QPalette &p)
     editor_->setPaperPalette(p);
     editor_->setPaperActive(host_->isActiveWindow());
     const QFont font = prefs_.manuscriptFont();
-    options_->setGeneral(WritingSpacing::decode(prefs_.settings().value("editor/title-spacing").toByteArray())
-            .value_or(WritingSpacing()));
+    editor_->setWritingSpacing(prefs_.writingSpacing());
     editor_->setViewFonts(font, prefs_.rawFont());
     editor_->setSmartLists(prefs_.enabled("smart-lists"), prefs_.enabled("number-headings"));
     editor_->setSmartPunctuation(prefs_.enabled("smart-punctuation"));
@@ -314,7 +295,7 @@ bool ManuscriptSession::needsConfirmation() const
 bool ManuscriptSession::removeDraftConfig(QString *error)
 {
     if (configDraft_.isEmpty()) return true;
-    for (const auto* suffix : { ".config", ".characters", ".recurring", ".dictionary", ".bookmarks", ".fmt" }) {
+    for (const auto* suffix : { ".config", ".characters", ".recurring", ".dictionary", ".bookmarks" }) {
         const auto sidecar = configDraft_ + QLatin1String(suffix);
         if (QFileInfo::exists(sidecar) && !QFile::remove(sidecar)) {
             *error = tr("Could not remove the private recovery companion %1.").arg(sidecar);
@@ -411,16 +392,17 @@ void ManuscriptSession::save(bool asNew)
     if (asNew || path().isEmpty()) { chooseFile(true); return; }
     if (!options_->pendingLegacy)
         updateCompanions(CompanionAction::Flush);
-    if (options_->pendingLegacy || !oldDividers_.isEmpty() || (!path().isEmpty() && !QFileInfo::exists(path() + ".fmt")))
+    if (options_->pendingLegacy || !oldDividers_.isEmpty())
         store_->markEdited();
     store_->save();
 }
 
-void ManuscriptSession::jump(int position)
+void ManuscriptSession::jump(int position, bool alignTop)
 {
     if (position < 0) return;
     if (position != editor_->textCursor().position()) trail_.remember(editor_->textCursor());
-    editor_->jumpTo(position);
+    editor_->jumpTo(position, !alignTop);
+    if (alignTop) editor_->topCurrentCrumb();
     editor_->setFocus();
 }
 

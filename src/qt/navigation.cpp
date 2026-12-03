@@ -625,7 +625,7 @@ bool NavigationPanel::openVisit()
 {
     const auto *visit = static_cast<VisitItem *>(visits_->currentItem());
     if (!visit || visit->caret.isNull() || !jumpTo) return false;
-    jumpTo(visit->caret.position());
+    jumpTo(visit->caret.position(), false);
     return true;
 }
 
@@ -636,11 +636,11 @@ bool NavigationPanel::openGenreOrTitle(bool occurrences)
     if (editor_->model().isGeneric()) {
         const auto target = item->data(0, Qt::UserRole);
         if (!jumpTo) return false;
-        if (item->data(0, TitleOutline::endRole).toBool()) jumpTo(editor_->model().documentEndPosition());
+        if (item->data(0, TitleOutline::endRole).toBool()) jumpTo(editor_->model().documentEndPosition(), false);
         else {
             const auto block = target.value<QTextBlock>();
             if (!block.isValid()) return false;
-            jumpTo(block.position());
+            jumpTo(block.position(), true);
         }
     } else if (occurrences) {
         return genreOccurrences && genreOccurrences(item->text(0));

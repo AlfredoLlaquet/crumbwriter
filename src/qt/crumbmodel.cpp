@@ -1,6 +1,7 @@
 #include "crumbmodel.h"
 #include "dailycount.h"
 #include "genericparagraph.h"
+#include "prettytable.h"
 #include "prettytext.h"
 #include "manuscripttext.h"
 #include "manuscriptcase.h"
@@ -191,6 +192,7 @@ struct CrumbModel::Data {
     std::map<int, QString> titles;
     qint64 fileWords = 0;
     int nonblankParagraphs = 0;
+    int tableParagraphAdjustment = 0;
     int markerCount = 0;
     QTextBlock provisionalMarker;
     std::function<QDate()> localDate;
@@ -299,6 +301,68 @@ struct CrumbModel::Data {
             } else if (title != titles.end()) {
                 titles.erase(title);
                 change.titlesChanged = true;
+            }
+        }
+    }
+
+    // Literal grid strokes are part of the file, but only the words in its
+    // cells contribute to writing statistics. Count whole cells so a change
+    // in the column width cannot change the word count for a wrapped word.
+    void refreshTableCounts(const CrumbChange &change)
+    {
+        if (rows.empty() || (!generic() && !change.modeChanged)) return;
+        auto candidate = [&](int i) {
+            return rows[i].tableLine || PrettyTable::isFrameLine(rows[i].text);
+        };
+        int first = change.firstLine;
+        int end = change.lastLine + 1;
+        while (first > 0 && candidate(first - 1)) --first;
+        while (end < int(rows.size()) && candidate(end)) ++end;
+        for (int i = first; i < end; ++i) {
+            auto &row = rows[i];
+            if (!row.tableLine) continue;
+            fileWords -= row.tableWordAdjustment;
+            row.words -= row.tableWordAdjustment;
+            row.fileWords -= row.tableWordAdjustment;
+            tableParagraphAdjustment -= row.tableParagraphAdjustment;
+            row.tableWordAdjustment = row.tableParagraphAdjustment = 0;
+            row.tableLine = false;
+        }
+        if (!generic()) return;
+
+        for (int i = first; i < end;) {
+            if (!PrettyTable::isOpening(rows[i].text)) { ++i; continue; }
+            const int start = i;
+            QStringList lines;
+            do { lines.append(rows[i++].text); } while (i < end && PrettyTable::isFrameLine(rows[i].text));
+            for (int j = 0; j < lines.size(); ++j) {
+                if (!PrettyTable::isOpening(lines[j])) continue;
+                const auto parsed = PrettyTable::parse(lines, j);
+                if (!parsed) continue;
+                const auto height = parsed->layout.lines.size();
+                QVector<int> words(height), paragraphs(height);
+                for (int line = 0; line < height; ++line) {
+                    const int r = parsed->layout.mapping[line].row;
+                    if (r < 0 || (line && parsed->layout.mapping[line - 1].row == r)) continue;
+                    for (const auto &cell : parsed->table.rows[r]) {
+                        for (const QString &paragraph : cell.split(u'\n')) {
+                            if (paragraph.trimmed().isEmpty()) continue;
+                            words[line] += int(cw_crumb_words(paragraph.toUtf8().constData(), false));
+                            ++paragraphs[line];
+                        }
+                    }
+                }
+                for (int k = 0; k < height; ++k) {
+                    auto &row = rows[start + j + k];
+                    row.tableLine = true;
+                    row.tableWordAdjustment = words[k] - row.words;
+                    row.words += row.tableWordAdjustment;
+                    row.fileWords += row.tableWordAdjustment;
+                    fileWords += row.tableWordAdjustment;
+                    row.tableParagraphAdjustment = paragraphs[k] - int(!row.blank);
+                    tableParagraphAdjustment += row.tableParagraphAdjustment;
+                }
+                j += int(height) - 1;
             }
         }
     }
@@ -464,6 +528,7 @@ CrumbModel::CrumbModel(QTextDocument *document, std::function<QDate()> localDate
     }
     initial.lastLine = int(d->rows.size()) - 1;
     d->refreshTitles(initial, 0, 0);
+    d->refreshTableCounts(initial);
     d->rebuildIndices(initial);
     markOpened();
     connect(document, &QTextDocument::contentsChange, this, &CrumbModel::update);
@@ -529,11 +594,13 @@ void CrumbModel::update(int position, int removed, int added)
     if (!dailyError.isEmpty() && onDailyCountError) onDailyCountError(dailyError);
     for (int line = first; line < oldEnd; ++line) {
         d->fileWords -= d->rows[line].fileWords;
+        d->tableParagraphAdjustment -= d->rows[line].tableParagraphAdjustment;
         if (d->rows[line].role == ParagraphRole::TitleMarker) --d->markerCount;
         if (!d->rows[line].blank) --d->nonblankParagraphs;
     }
     for (const auto &record : parsed) {
         d->fileWords += record.fileWords;
+        d->tableParagraphAdjustment += record.tableParagraphAdjustment;
         if (record.role == ParagraphRole::TitleMarker) ++d->markerCount;
         if (!record.blank) ++d->nonblankParagraphs;
     }
@@ -563,6 +630,7 @@ void CrumbModel::update(int position, int removed, int added)
         (!isGeneric() || !record(d->provisionalMarker.blockNumber()).markerLevel))
         d->provisionalMarker = {};
     d->refreshTitles(change, oldEnd, delta);
+    d->refreshTableCounts(change);
     d->daily.setTotalWords(d->fileWords);
     notify(change);
 }
@@ -596,7 +664,7 @@ QVector<CrumbGenre> CrumbModel::genres() const
 
 int CrumbModel::crumbCount() const { return int(d->recognized.size()); }
 bool CrumbModel::isGeneric() const { return d->generic(); }
-int CrumbModel::paragraphCount() const { return d->nonblankParagraphs - d->markerCount; }
+int CrumbModel::paragraphCount() const { return d->nonblankParagraphs - d->markerCount + d->tableParagraphAdjustment; }
 ParagraphRole CrumbModel::paragraphRole(int line) const
 {
     return isGeneric() ? record(line).role : ParagraphRole::Body;

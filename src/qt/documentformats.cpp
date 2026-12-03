@@ -1,4 +1,5 @@
 #include "documentformats.h"
+#include "formattables.h"
 #include <QTextBoundaryFinder>
 #include "manuscripteditor.h"
 
@@ -35,11 +36,21 @@ QByteArray convert(const QByteArray &input, const QByteArray &from, const QByteA
     return bytes;
 }
 
-QString fixedWidth(QString text, int width)
+QString fixedWidth(const QString &text, int width, bool generic)
 {
-    text.replace(QRegularExpression(R"(\. (?! ))"), QStringLiteral(".  "));
+    static const QRegularExpression afterPeriod(QStringLiteral(R"(\. (?! ))"));
     QStringList output;
-    for (const auto& paragraph : text.split(u'\n')) {
+    const auto lines = text.split(u'\n');
+    for (int i = 0; i < lines.size(); ++i) {
+        QString paragraph = lines[i];
+        if (generic && PrettyTable::isOpening(paragraph)) {
+            if (const auto grid = PrettyTable::parse(lines, i)) {
+                output.append(grid->layout.lines);
+                i += int(grid->layout.lines.size()) - 1;
+                continue;
+            }
+        }
+        paragraph.replace(afterPeriod, QStringLiteral(".  "));
         int start = 0, column = 0, lastSpace = -1;
         QTextBoundaryFinder glyphs(QTextBoundaryFinder::Grapheme, paragraph);
         int pos = 0;
@@ -221,7 +232,7 @@ QString importFile(const QString &path, Format format, const TextOptions &option
     } else if (format == Format::Markdown) {
         const auto markdown = decode(bytes, options.encoding, error);
         if (!error->isEmpty()) return {};
-        document.setMarkdown(markdown);
+        return fromMarkdown(markdown);
     } else {
         const auto text = decode(bytes, options.encoding, error);
         return importText(text, options.fixed || format == Format::FixedText);
@@ -237,7 +248,7 @@ bool exportFile(const QString &path, Format format, const TextOptions &options, 
     bool ok = true;
     if (format == Format::Text || format == Format::FixedText) {
         QString text = editor->manuscriptText();
-        if (format == Format::FixedText) text = fixedWidth(text, qMax(1, options.columns));
+        if (format == Format::FixedText) text = fixedWidth(text, qMax(1, options.columns), editor->model().isGeneric());
         const auto bytes = convert(text.toUtf8(), "UTF-8", options.encoding.toLatin1(), error);
         ok = error->isEmpty() && target.write(bytes) == bytes.size();
     } else {
@@ -246,6 +257,11 @@ bool exportFile(const QString &path, Format format, const TextOptions &options, 
         case Format::Html: {
             const auto html = toHtml(*doc);
             ok = target.write(html) == html.size();
+            break;
+        }
+        case Format::Markdown: {
+            const auto bytes = tableMarkdown(*doc).toUtf8();
+            ok = target.write(bytes) == bytes.size();
             break;
         }
         case Format::Docx: ok = writeDocx(&target, *doc, error); break;

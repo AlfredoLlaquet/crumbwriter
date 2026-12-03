@@ -858,7 +858,6 @@ void testManuscriptLinks(const QTemporaryDir &tmp)
 void testWritingTools(const QTemporaryDir &tmp)
 {
     const auto path = tmp.filePath("Writing.txt");
-    write(path + ".fmt", WritingSpacing().encode());
     write(path, QStringLiteral("A Book//Crumb 1: T: red—blue / fox.\nCrumb 2: U: end\n").toUtf8());
     write(path + ".characters", "\"Fox, Captain\", Red Fox\n");
     write(path + ".recurring", "red, scarlet\n");
@@ -1051,7 +1050,7 @@ void testGenericWindow(const QTemporaryDir &tmp)
     prefs.settings().setValue("editor/save-delay", 1);
     MainWindow window(prefs);
     window.setAttribute(Qt::WA_DeleteOnClose, false);
-    CHECK(window.loadDocument(path));
+    CHECK(window.openDocumentInTab(path, false, 2));
     window.activateManuscript(false);
     auto *ed = window.editor();
     CHECK(until([&] { return ed->hasFocus(); }));
@@ -1181,7 +1180,7 @@ void testMenuAccess(const QTemporaryDir &tmp)
     auto *toolbar = window.findChild<QToolBar *>("manuscriptToolbar");
     CHECK(toolbar);
     auto *bar = window.findChild<QMenuBar *>("manuscriptMenuBar");
-    CHECK(bar && bar->actions().size() == 8);
+    CHECK(bar && bar->actions().size() == 9);
     auto *fileMenu = bar->actions().front()->menu();
     CHECK(fileMenu && fileMenu->title().contains("File"));
     const auto path = tmp.filePath("menu-manuscript.txt");

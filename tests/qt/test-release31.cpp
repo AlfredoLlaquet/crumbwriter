@@ -190,18 +190,18 @@ void editing()
         ed.openAtEnd();
         key(&ed, Qt::Key_Return, {}, "\n");
         type(&ed, marker + " two");
-        check(ed.manuscriptText() == marker + " one\n" + marker + " two", ed.manuscriptText());
+        check(ed.manuscriptText() == marker + " one\n\n" + marker + " two", ed.manuscriptText());
         key(&ed, Qt::Key_Return, {}, "\n");
         QApplication::clipboard()->setText(marker + " three\n" + marker + " four");
         ed.paste();
-        check(ed.manuscriptText().endsWith(marker + " two\n" + marker + " three\n" + marker + " four"), ed.manuscriptText());
+        check(ed.manuscriptText().endsWith(marker + " two\n\n" + marker + " three\n" + marker + " four"), ed.manuscriptText());
     }
     ed.loadText("1. one");
     ed.openAtEnd();
     key(&ed, Qt::Key_Return, {}, "\n");
     QApplication::clipboard()->setText("8. eight\n9. nine");
     ed.paste();
-    check(ed.manuscriptText() == "1. one\n8. eight\n9. nine", ed.manuscriptText());
+    check(ed.manuscriptText() == "1. one\n\n8. eight\n9. nine", ed.manuscriptText());
 }
 
 void formats(const QDir &tmp)

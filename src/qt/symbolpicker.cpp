@@ -41,13 +41,13 @@ QSize symbolCellSize(const QListView *grid)
     const QFontMetrics metrics = grid->fontMetrics();
     const int height = std::max(48, qRound(metrics.height() * 1.4));
     const int padding = 2 * (grid->style()->pixelMetric(QStyle::PM_FocusFrameHMargin, nullptr, grid) + 2);
-    // Samples contain one symbol, or a space between two width markers.
-    // Some fallback fonts return distant ink coordinates for an empty glyph.
+    // Measure representative wide samples once. Measuring thousands of emoji
+    // individually would perform font fallback for the entire catalog on open.
     const int maxSampleWidth = 4 * metrics.height();
     int width = height;
-    const auto &catalog = SymbolCatalog::instance();
-    for (int row : catalog.search({})) {
-        const auto sample = catalog.at(row).sample();
+    const QStringList wideSamples{QStringLiteral("⟷"), QStringLiteral("⟺"), QStringLiteral("│ │"),
+                                  QStringLiteral("🔵"), QStringLiteral("👩‍💻"), QStringLiteral("🏳️‍🌈")};
+    for (const QString &sample : wideSamples) {
         const int advance = std::clamp(metrics.horizontalAdvance(sample), 0, maxSampleWidth);
         const auto ink = metrics.tightBoundingRect(sample);
         int sampleWidth = advance;
@@ -128,7 +128,7 @@ SymbolPicker::SymbolPicker(ManuscriptEditor *editor, QSettings &settings, QWidge
     theme_->setObjectName("symbolTheme");
     theme_->addItems({tr("All symbols"), tr("Favorites"), tr("Recently used")});
     theme_->addItems(SymbolCatalog::instance().themes());
-    theme_->setMaxVisibleItems(theme_->count());
+    theme_->setMaxVisibleItems(16);
     theme_->setToolTip(tr("Choose a theme (Alt+T or Ctrl+T)"));
     form->addRow(tr("Theme"), theme_);
     layout->addLayout(form);
@@ -156,6 +156,7 @@ SymbolPicker::SymbolPicker(ManuscriptEditor *editor, QSettings &settings, QWidge
     auto *metadata = new QVBoxLayout;
     name_ = plainLabel(this);
     name_->setObjectName("symbolName");
+    name_->setWordWrap(true);
     auto nameFont = name_->font();
     nameFont.setBold(true);
     name_->setFont(nameFont);
@@ -274,8 +275,11 @@ void SymbolPicker::updatePreview()
     if (entry->name.compare(entry->officialName, Qt::CaseInsensitive) != 0)
         details.append(entry->officialName);
     details.append(entry->theme);
+    const auto points = entry->text.toUcs4();
     if (entry->showSpacing) details.append(tr("Width shown between two bars"));
-    else if (manuscriptFont_.isValid() && !manuscriptFont_.supportsCharacter(entry->text.toUcs4().first()))
+    else if (points.size() > 1)
+        details.append(tr("These characters form one emoji with a supported emoji font"));
+    else if (manuscriptFont_.isValid() && !manuscriptFont_.supportsCharacter(points.first()))
         details.append(tr("The manuscript font needs a fallback for this symbol"));
     details_->setText(details.join(QStringLiteral(" · ")));
 }

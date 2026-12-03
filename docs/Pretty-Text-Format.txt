@@ -1,10 +1,10 @@
 ━ Technical Specifications of the Pretty Text Format
 
-Pretty Text is a UTF-8 manuscript format for prose. The same file can be read in a plain text editor with word wrap or displayed with proportional type, styled headings, bold, italics, and dividers. This document is itself written in Pretty Text.
+Pretty Text is a UTF-8 manuscript format for prose. The same file can be read in a plain text editor with word wrap or displayed with proportional type, styled headings, bold, italics, dividers, and editable tables. This document is itself written in Pretty Text.
 
 — What the format defines
 
-The format has six parts. They are UTF-8 encoding, continuous-line paragraphs, heading markers, bold markers, italic markers, and divider markers. The main body of this specification defines how to read and write them. Appendix A describes optional behavior for prose editors.
+The format defines UTF-8 encoding, continuous-line prose paragraphs, heading markers, bold and italic markers, dividers, and tables written with box-drawing characters. The main body of this specification defines how to read and write them. Appendix A describes optional behavior for prose editors.
 
 A reader can interpret the file from its text alone. A numbered item, a bullet, a curly quotation mark, and an ellipsis are ordinary characters. The file records the author's words and punctuation. It carries no instructions to create a list, recalculate a number, or substitute punctuation.
 
@@ -23,7 +23,7 @@ The porter whispered «‹This way.›»
 
 Encode the file as valid UTF-8. Writers should use LF for a line ending and omit the byte-order mark. Readers must accept LF and CRLF and may also accept a lone CR as a line ending. Treat a UTF-8 byte-order mark at the start of a file as an encoding signature. A different encoding needs conversion before it can be read as Pretty Text. RFC 3629 defines UTF-8. https://www.rfc-editor.org/rfc/rfc3629
 
-Each paragraph occupies one physical line, however long it is. Word wrap is a display choice. It never inserts a stored line break. Two adjacent nonempty lines are two separate paragraphs, including when neither has a blank line around it. Preserve the number and order of stored blank lines, including leading and trailing blank paragraphs. A final line terminator is optional. For example, one paragraph followed by a single LF is one paragraph. A second LF records an empty paragraph after it.
+Each prose paragraph occupies one physical line, however long it is. A table uses a group of consecutive physical lines for its borders and cells. Word wrap is a display choice. It never inserts a stored line break. Two adjacent nonempty lines are two separate paragraphs, including when neither has a blank line around it. Preserve the number and order of stored blank lines, including leading and trailing blank paragraphs. A final line terminator is optional. For example, one paragraph followed by a single LF is one paragraph. A second LF records an empty paragraph after it.
 
 Interpret structural characters by their Unicode code points. A dash that looks similar in a particular typeface is still a different character. Read the entire physical line when identifying a heading or divider. A change of window width cannot change its meaning.
 
@@ -60,9 +60,47 @@ A divider occupies a whole physical line containing exactly 25 consecutive two-e
 
 A formatted reader may draw a line across the available writing width. A plain text reader shows the 25 characters themselves. 24 or 26 characters, a leading or trailing space, and two adjacent em dashes in place of a two-em dash all fail the test. Two consecutive valid divider lines represent two dividers. For compatibility, Crumb Writer converts a whole line of exactly 40 two-em dashes from version 4.0 to the 25-character form. It preserves longer runs and runs embedded in prose.
 
+— Tables
+
+A table is a rectangular block of text. Its first and last lines draw the top and bottom borders. Each logical row contains at least one content line. Between two rows, a horizontal rule joins the outer edges and the internal column boundaries. The inside of each cell has one ordinary space on both sides of the available text area. Add spaces at the right to fill any unused width. A column with a text width of one therefore takes three positions between its two borders. Adjacent columns share one vertical border.
+
+Fine
+┌──────┬──────┐
+│ Name │ Port │
+├──────┼──────┤
+│ Ada  │ Vigo │
+└──────┴──────┘
+
+Thick
+┏━━━━━━┳━━━━━━┓
+┃ Name ┃ Port ┃
+┣━━━━━━╋━━━━━━┫
+┃ Ada  ┃ Vigo ┃
+┗━━━━━━┻━━━━━━┛
+
+Mixed
+┏━━━━━━┯━━━━━━┓
+┃ Name │ Port ┃
+┠──────┼──────┨
+┃ Ada  │ Vigo ┃
+┗━━━━━━┷━━━━━━┛
+
+Double
+╔══════╦══════╗
+║ Name ║ Port ║
+╠══════╬══════╣
+║ Ada  ║ Vigo ║
+╚══════╩══════╝
+
+The width of a table includes the outside frame, each shared column boundary, the padding, and the text positions. Read each cell through all its physical lines before proceeding to the cell on its right. A long cell can occupy several lines while its neighbor contains only one word. All cells in that logical row extend to the same height. A line containing a title marker inside a cell belongs to the cell. It cannot start a manuscript title.
+
+A writer can edit the grid directly in a monospaced editor. A writing application may render the cells proportionally and reflow their text as the author types. If inconsistent padding or a junction can be repaired while preserving every cell's contents, the application can reconstruct the grid. A block with uncertain cell boundaries is ordinary text and its characters must survive.
+
+In a word processor or HTML document, a recognized table can be exported as a table with editable cells, preserving the border style and relative column widths. PDF draws the table on the page. A Markdown fenced code block preserves every physical line of the grid. Plain text, including fixed-column export, carries the complete grid at its own width.
+
 — Reading a manuscript
 
-Read each physical line in order. First recognize an exact divider, then a complete heading prefix, then any inline emphasis in the remaining wording. Ordinary paragraphs can contain the same inline emphasis as headings. Preserve the other text as it stands. Pretty Text defines no special meaning for tables, numbering fields, bullets, braces, or hard-wrapped columns.
+Read each physical line in order. Recognize complete tables as blocks. Outside a table, first recognize an exact divider, then a complete heading prefix, then any inline emphasis in the remaining wording. Ordinary paragraphs can contain the same inline emphasis as headings. Preserve the other text as it stands. Numbering fields, bullets, and braces are ordinary characters. Only the four table grids above give hard-wrapped columns structural meaning.
 
 The following heading contains a literal number. Its three en dashes establish Title 3. Its digits and periods are part of the title and will still say 3.1. when a reader opens the file tomorrow.
 
@@ -84,7 +122,7 @@ Crumb Writer reserves « and » for bold and ‹ and › for italics. Use quotat
 
 – – Spaces in prose
 
-In the normal writing view, keep committed prose free of tabs, repeated ordinary spaces, and spaces at the end of a paragraph. When a tab is entered as text, substitute one ordinary space. Collapse an internal run to one space and remove trailing spaces when the writer finishes the paragraph. Retain deliberate blank paragraphs and the required separator in an empty heading. An editor can leave a temporary gap while someone is composing or inserting a word. Cleanup should preserve the caret and the writer’s next keystroke. Existing whitespace in an opened file remains readable and does not invalidate the format.
+In the normal writing view, keep committed prose free of tabs, repeated ordinary spaces, and spaces at the end of a paragraph. When a tab is entered as text, substitute one ordinary space. Collapse an internal run to one space and remove trailing spaces when the writer finishes the paragraph. Retain deliberate blank paragraphs and the required separator in an empty heading. An editor can leave a temporary gap while someone is composing or inserting a word. Cleanup should preserve the caret and the writer’s next keystroke. Padding inside a Pretty Text table is structural and is retained. Existing whitespace in an opened file remains readable and does not invalidate the format.
 
 – – Smart punctuation
 
@@ -92,21 +130,21 @@ In the normal writing view, offer to turn familiar keystrokes into typographic p
 
 – – Smart lists
 
-An editor can continue a bullet, advance a numbered item, or suggest a number for a heading. With smart lists enabled, inserting or deleting an item updates later members of the same sequence. A deliberately entered starting value opens a separate sequence. Inserting an item before an existing 1 preserves that original start. For example, inserting before 1, 2, 3 produces 1, 1, 2, 3. Inserting between 2 and 3 in the original sequence instead produces 1, 2, 3, 4.
+An editor can continue a bullet, advance a numbered item, or suggest a number for a heading. With smart lists enabled, inserting or deleting an item updates later members of the same sequence. Empty paragraphs, including automatically inserted blanks, can separate items in a single list. A list inside a table can continue within one cell or vertically down the same column. A deliberately entered starting value opens a separate sequence. Inserting an item before an existing 1 preserves that original start. For example, inserting before 1, 2, 3 produces 1, 1, 2, 3. Inserting between 2 and 3 in the original sequence instead produces 1, 2, 3, 4.
 
 An editor can offer 3.2. for a Title 3 after a Title 3 numbered 3.1. A Title 3 under a Title 2 numbered 2. can begin at 2.1. The next Title 2 can then begin at 3. Show a suggestion on an empty heading. On a populated heading, insert the number before the existing words. If a parent number changes, update the inherited portion of its children’s numbers. Authors should be able to decline a suggestion, enter a different starting value, and undo a renumbering together with the edit that caused it.
 
 Store the visible bullets, digits, letters, periods, and spaces as ordinary UTF-8 text. A program that simply opens, copies, or displays the manuscript should reproduce them as written. Crumb Writer Help’s Smart lists topic gives commands and worked examples.
 
-– – Blank lines and visual margins around titles
+– – Paragraphs and title spacing
 
-In Crumb Writer’s normal writing view, changing a regular paragraph into a title immediately gives the line and caret the title size, even before the first word. Each enabled insertion option adds one independently editable line on its side. If the preceding line is blank and immediately follows another title, the existing blank supplies the line before the new title. A populated line in that position receives its configured height but does not suppress insertion. The defaults enable both sides at 10 pt before and 6 pt after. Changing title levels keeps the surrounding lines. Returning the title to Regular Text keeps them too. Converting that regular paragraph to a title again applies the same insertion rules.
+In the formatted Generic view, Auto blank line after paragraph is initially on. Pressing Enter after text or a title inserts two line breaks, with one blank line between the paragraphs. A blank elsewhere in the prose uses the Blank line height preference. Its initial value is 60% of the regular text height.
 
-The configured line size applies to the immediately adjacent regular paragraph on an enabled side, whether empty or populated. Text and caret use that size. The writer can enter it, type, or delete it normally. If two titles share a single regular paragraph, use the lower title’s before size if enabled, otherwise the upper title’s after size if enabled. With two or more intervening paragraphs, each title affects only its own immediate neighbor. Adjacent titles retain their own sizes. The ordinary text size applies wherever neither side supplies a size. Divider insertion is unavailable on any line assigned a before or after title height.
+Applying a title style to a regular paragraph gives the line and caret the title size, even before the first word. Each enabled insertion option adds one editable blank on its side. A blank immediately after a preceding title can also serve as the blank before a new title. A populated line receives its configured height but does not suppress insertion. Changing the title level, or returning a title to Regular Text, keeps the surrounding lines.
 
-With insertion after enabled, Enter at the end of a title moves to the start of the regular paragraph immediately below it. When there is no such paragraph, Enter inserts one. With insertion after disabled, Enter splits the paragraph as usual.
+The before and after options have independent switches and heights. Both switches start on and both heights start at 60% of regular text height. A regular line immediately beside a title on an enabled side uses that size whether empty or populated. A single shared line uses the lower title’s enabled before height first, then the upper title’s enabled after height. With two or more intervening lines, each title affects only its own immediate neighbor. Adjacent titles retain their own sizes.
 
-Additional visual margins are a separate preference. Crumb Writer’s factory margin heights are 10 pt before a title and 6 pt after it. Both margin switches start off, so the initial extra visual margin is zero on either side. Each of the four switches and each of the four heights is independently adjustable. A blank line and a visual margin can contribute space on the same side. Only actual blank lines travel in the UTF-8 manuscript.
+Crumb mode uses a visual gap after a crumb, initially 25% of regular text height. These proportions belong to the writer’s application settings. The manuscript stores every inserted blank line. All manuscripts use the same preferences.
 
 – – Editing Pretty Text directly
 
@@ -114,13 +152,11 @@ When an editor offers direct source editing, it should behave like an ordinary p
 
 In this view a tab stays a tab, repeated and trailing spaces survive, and straight quotes, two hyphens, and three periods remain as typed. Enter inserts a line break. Typing or pasting a marked title preserves the surrounding lines. Disable smart punctuation, smart lists, whitespace cleanup, automatic title spacing, and formatting commands. Keep ordinary text editing, search, undo, and saving available. Returning to the formatted view changes the presentation and preserves the literal edits.
 
-– – Crumb Writer companion files and earlier manuscripts
+– – Application settings and earlier manuscripts
 
-Crumb Writer stores the current manuscript’s eight spacing values in a separate companion such as Harbor.txt.fmt. It compares all eight with General, including heights whose switches are off. A manuscript retains its saved values if General later changes. The companion is an application convention. The UTF-8 manuscript alone contains everything needed to read Pretty Text.
+Crumb Writer opens a Pretty Text file as written. To translate a manuscript using the earlier title and italics conventions, the writer can request that conversion explicitly when opening it. Spacing preferences are global. The manuscript contains the complete table, headings, and actual blank lines needed by a Pretty Text reader.
 
-Crumb Writer also recognizes Alfredo Llaquet-Alsina’s inline-footnotes, for example ‹{the pilot’s note}›. It displays the guillemets, braces, and wording as written. This is an authoring convention of that editor. A general Pretty Text implementation does not need a footnote feature.
-
-Crumb Writer also uses this companion when opening earlier manuscripts. A matching .fmt identifies current text, even if its spacing values cannot be read. A recognized earlier companion beside the exact filename, without a matching .fmt, identifies a manuscript for legacy conversion. A text file with no companions opens as written. Crumb Writer translates the titles and italics recognized by the earlier editor, preserves intentional blanks and source punctuation, and records the conversion on save. Crumb Writer Help’s Opening an earlier manuscript topic explains the choices when opening and saving.
+Crumb Writer also recognizes Alfredo Llaquet-Alsina’s inline-footnotes, for example ‹{the pilot’s note}›. It displays the guillemets, braces, and wording as written.
 
 — Publication
 

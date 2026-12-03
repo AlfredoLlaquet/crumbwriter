@@ -42,7 +42,7 @@ struct Request {
     bool backup = false;
     bool automatic = false;
     std::shared_ptr<const CwTargetStamp> stamp = {};
-    DocumentStore::FormatState format = {};
+    std::optional<DocumentStore::FormatState> format = {};
 };
 
 struct Result {
@@ -118,7 +118,7 @@ public:
             const bool copying = request.operation == Operation::SaveAs
                 && !ManuscriptPath::same(source, request.destination);
             const QString target = copying ? request.destination : source;
-            const bool named = request.operation != Operation::Draft && !target.isEmpty() && !request.format.spacing.isEmpty();
+            const bool named = request.operation != Operation::Draft && !target.isEmpty() && request.format.has_value();
             // An error before the C writer runs must leave the session attached
             // to its source, including its original startup backup and draft.
             result.path = source;
@@ -127,18 +127,17 @@ public:
             std::unique_ptr<QLockFile> lock;
             bool transaction = false;
             if (named) {
-                lock = std::make_unique<QLockFile>(target + ".fmt-write.lock");
+                lock = std::make_unique<QLockFile>(target + ".companions-write.lock");
                 if (!lock->tryLock(0)) {
                     result.error = QObject::tr("Another save is writing %1.").arg(target);
                     return result;
                 }
                 if (!FormatCompanion::finish(target, &result.error)) return result;
-                const QFileInfo format(target + ".fmt");
-                transaction = copying || request.format.legacy || (!format.exists() && !format.isSymLink());
+                transaction = copying || request.format->legacy;
                 if (transaction) {
-                    if (!FormatCompanion::canCarry(source, request.format.companions, copying, &result.error)
-                        || !FormatCompanion::stage(target, utf8, request.format.spacing,
-                            request.format.companions, copying, &result.error)) return result;
+                    if (!FormatCompanion::canCarry(source, request.format->companions, copying, &result.error)
+                        || !FormatCompanion::stage(target, utf8,
+                            request.format->companions, copying, &result.error)) return result;
                 }
             }
             // Adopt a Save As destination only after all of its files are recoverable.
@@ -169,7 +168,7 @@ public:
                 if (result.ok)
                     result.ok = FormatCompanion::finish(target, &result.error);
                 else
-                    QFile::remove(target + ".fmt-pending"); // The guarded writer refused publication.
+                    QFile::remove(target + ".companions-pending"); // The guarded writer refused publication.
             }
             result.companionsPublished = result.ok && transaction;
             if (result.ok && copy) {
@@ -428,7 +427,7 @@ public:
         const QString publishedPath = result.recovered || (result.ok && request.operation == Operation::Draft)
                                     ? result.draft : result.ok ? result.path : QString();
         if (result.companionsPublished && owner->onFormatPublished)
-            owner->onFormatPublished(name, request.format);
+            owner->onFormatPublished(name, *request.format);
         if (oldName != name && owner->onPathChanged)
             owner->onPathChanged(oldName, name);
         if (!publishedPath.isEmpty() && owner->onPublished)

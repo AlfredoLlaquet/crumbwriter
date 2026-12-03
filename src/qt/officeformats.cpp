@@ -1,4 +1,6 @@
 #include "documentformats.h"
+#include "formattables.h"
+#include "officetables.h"
 #include "prettytext.h"
 #include <QXmlStreamReader>
 #include <QBuffer>
@@ -10,6 +12,7 @@
 #include <QRegularExpression>
 #include <QTextBlock>
 #include <QTextCursor>
+#include <QTextTable>
 #include <QXmlStreamWriter>
 #include <archive.h>
 #include <archive_entry.h>
@@ -155,16 +158,10 @@ bool writeParts(QIODevice *output, const Parts &parts, QString *error)
     return ok;
 }
 
-QString local(const QDomElement &e) { return e.tagName().section(u':', -1); }
-QString attr(const QDomElement &e, const QString &key)
-{
-    const auto attributes = e.attributes();
-    for (int i = 0; i < attributes.size(); ++i) {
-        const auto entry = attributes.item(i);
-        if (entry.nodeName().section(u':', -1) == key) return entry.nodeValue();
-    }
-    return {};
-}
+using OfficeXml::attr;
+using OfficeXml::child;
+using OfficeXml::local;
+
 int wordHeadingLevel(const QDomElement &outline)
 {
     bool ok;
@@ -172,12 +169,6 @@ int wordHeadingLevel(const QDomElement &outline)
     return ok && level >= 0 && level < 9 ? level + 1 : 0;
 }
 
-QDomElement child(const QDomElement &parent, const QString &name)
-{
-    for (auto e = parent.firstChildElement(); !e.isNull(); e = e.nextSiblingElement())
-        if (local(e) == name) return e;
-    return {};
-}
 void visit(const QDomElement &node, const std::function<void(const QDomElement &)> &fn)
 {
     if (node.isNull()) return;
@@ -193,6 +184,7 @@ QDomDocument parse(const QByteArray &data, QString *error)
 }
 
 struct OfficeStyles {
+    OfficeTables::OdtStyles tableStyles;
     QHash<QString, int> heading;
     QSet<QString> italics, boldStyles, bulletLists, ruleStyles;
     QHash<QString, QString> listDefinitions;
@@ -232,7 +224,8 @@ bool enabledWordProperty(const QDomElement& element)
     return value != "0" && value != "false" && value != "off";
 }
 
-void wordText(const QDomElement& p, QTextCursor& cursor, const OfficeStyles& styles, bool italic = false, bool bold = false)
+void wordText(const QDomElement& p, QTextCursor& cursor, const OfficeStyles& styles, bool italic = false,
+              bool bold = false, bool inCell = false)
 {
     const auto tag = local(p);
     if (tag == "del" || tag == "pPr" || tag == "drawing" || tag == "instrText") return;
@@ -248,13 +241,16 @@ void wordText(const QDomElement& p, QTextCursor& cursor, const OfficeStyles& sty
     fmt.setFontItalic(italic);
     fmt.setFontWeight(bold ? QFont::Bold : QFont::Normal);
     if (tag == "t") { cursor.insertText(p.text(), fmt); return; }
-    if (tag == "tab" || tag == "br") { cursor.insertText(tag == "tab" ? "\t" : " ", fmt); return; }
+    if (tag == "tab" || tag == "br" || tag == "cr") {
+        cursor.insertText(QString(tag == "tab" ? u'\t' : inCell ? u'\u2028' : u' '), fmt);
+        return;
+    }
     for (auto e = p.firstChildElement(); !e.isNull(); e = e.nextSiblingElement())
-        wordText(e, cursor, styles, italic, bold);
+        wordText(e, cursor, styles, italic, bold, inCell);
 }
 
 void odtText(const QDomElement& parent, QTextCursor& cursor, const OfficeStyles& styles, bool italic = false,
-    bool bold = false)
+    bool bold = false, bool inCell = false)
 {
     if (local(parent) == "span")
         applyCharacterStyle(attr(parent, "style-name"), styles, italic, bold);
@@ -266,16 +262,34 @@ void odtText(const QDomElement& parent, QTextCursor& cursor, const OfficeStyles&
         const auto e = n.toElement();
         const auto tag = local(e);
         if (tag == "s") cursor.insertText(QString(qBound(1, attr(e,"c").toInt(), 65536), u' '), fmt);
-        else if (tag == "tab" || tag == "line-break") cursor.insertText(tag == "tab" ? "\t" : " ", fmt);
+        else if (tag == "tab" || tag == "line-break") cursor.insertText(QString(tag == "tab" ? u'\t' : inCell ? u'\u2028' : u' '), fmt);
         else if (tag != "annotation" && tag != "note" && tag != "frame")
-            odtText(e, cursor, styles, italic, bold);
+            odtText(e, cursor, styles, italic, bold, inCell);
     }
 }
 
 void paragraphs(const QDomElement &node, bool odt, OfficeStyles &styles, QTextCursor &cursor, bool &first,
-                const QString &odtPrefix = {})
+                const QString &odtPrefix = {}, bool inCell = false)
 {
     const auto tag = local(node);
+    if (!inCell && tag == (odt ? "table" : "tbl")) {
+        const auto readCell = [&](const QDomElement &cell) {
+            QTextDocument doc;
+            QTextCursor text(&doc);
+            bool start = true;
+            paragraphs(cell, odt, styles, text, start, {}, true);
+            return joinCellParagraphs(fromRichText(doc).replace(QChar::LineSeparator, u'\n').split(u'\n'));
+        };
+        if (const auto table = OfficeTables::read(node, odt, styles.tableStyles, readCell)) {
+            const auto grid = table->render();
+            for (const auto &line : grid.lines) {
+                if (!first) cursor.insertBlock(QTextBlockFormat(), QTextCharFormat());
+                first = false;
+                cursor.insertText(line, QTextCharFormat());
+            }
+            return;
+        }
+    }
     if (tag == "list" && odt) {
         int number = 0;
         const QString style = attr(node, "style-name");
@@ -284,7 +298,7 @@ void paragraphs(const QDomElement &node, bool odt, OfficeStyles &styles, QTextCu
             const QString prefix = styles.bulletLists.contains(style) ? QStringLiteral("* ") : QString::number(++number) + ". ";
             bool firstChild = true;
             for (auto p = item.firstChildElement(); !p.isNull(); p = p.nextSiblingElement()) {
-                paragraphs(p, odt, styles, cursor, first, firstChild ? prefix : QString());
+                paragraphs(p, odt, styles, cursor, first, firstChild ? prefix : QString(), inCell);
                 firstChild = false;
             }
         }
@@ -293,7 +307,7 @@ void paragraphs(const QDomElement &node, bool odt, OfficeStyles &styles, QTextCu
     if (tag != "p" && !(odt && tag == "h")) {
         if (tag == "del" || tag == "annotation" || tag == "note") return;
         for (auto e = node.firstChildElement(); !e.isNull(); e = e.nextSiblingElement())
-            paragraphs(e, odt, styles, cursor, first);
+            paragraphs(e, odt, styles, cursor, first, {}, inCell);
         return;
     }
     if (!first) cursor.insertBlock();
@@ -333,10 +347,15 @@ void paragraphs(const QDomElement &node, bool odt, OfficeStyles &styles, QTextCu
             }
         }
     }
+    if (inCell) {
+        fmt.setHeadingLevel(0);
+        fmt.clearProperty(MainTitleProperty);
+        border = false;
+    }
     cursor.setBlockFormat(fmt);
     if (!prefix.isEmpty()) cursor.insertText(prefix, QTextCharFormat());
-    if (odt) odtText(node, cursor, styles);
-    else wordText(node, cursor, styles);
+    if (odt) odtText(node, cursor, styles, false, false, inCell);
+    else wordText(node, cursor, styles, false, false, inCell);
     if (border && cursor.block().text().trimmed().isEmpty()) {
         fmt.setProperty(QTextFormat::BlockTrailingHorizontalRulerWidth,
             QVariant::fromValue(QTextLength(QTextLength::PercentageLength, 100)));
@@ -367,6 +386,9 @@ QString fromOffice(const QString &path, bool odt, QString *error)
         if (tag == "style") {
             if (odt) {
                 const QString name = attr(e, "name");
+                const auto family = attr(e, "family");
+                if (family == "table-column" || family == "table-cell")
+                    styles.tableStyles.insert(name, e);
                 const auto properties = child(e, "text-properties");
                 const auto weight = attr(properties, "font-weight");
                 const auto slant = attr(properties, "font-style");
@@ -418,7 +440,7 @@ bool writeDocx(QIODevice *target, const QTextDocument &document, QString *error)
     xml.writeStartElement("w:document");
     xml.writeNamespace(wordNs, "w");
     xml.writeStartElement("w:body");
-    for (auto block = document.begin(); block.isValid(); block = block.next()) {
+    auto writeParagraph = [&](const QTextBlock &block) {
         xml.writeStartElement("w:p");
         const auto paragraph = block.blockFormat();
         const int level = paragraph.headingLevel();
@@ -482,6 +504,13 @@ bool writeDocx(QIODevice *target, const QTextDocument &document, QString *error)
             xml.writeEndElement();
         }
         xml.writeEndElement();
+    };
+    for (const auto &element : documentElements(document)) {
+        if (element.table) {
+            auto table = prettyTable(*element.table);
+            if (!table) { *error = QObject::tr("The table is too large to export."); return false; }
+            OfficeTables::writeWord(xml, *element.table, *table, writeParagraph);
+        } else writeParagraph(element.paragraph);
     }
     xml.writeEndDocument();
     QByteArray styleBytes;
@@ -542,7 +571,7 @@ bool writeOdt(QIODevice *output, const QTextDocument &doc, QString *error)
     xml.writeStartDocument();
     xml.writeStartElement("office:document-content");
     const QString ns = "urn:oasis:names:tc:opendocument:xmlns:";
-    for (const auto *prefix : {"office", "style", "text"})
+    for (const auto *prefix : {"office", "style", "text", "table"})
         xml.writeNamespace(ns + prefix + ":1.0", prefix);
     xml.writeNamespace(ns + "xsl-fo-compatible:1.0", "fo");
     xml.writeAttribute("office:version", "1.2");
@@ -553,6 +582,15 @@ bool writeOdt(QIODevice *output, const QTextDocument &doc, QString *error)
     xml.writeAttribute("svg:font-family", doc.defaultFont().family());
     xml.writeEndElement();
     xml.writeStartElement("office:automatic-styles");
+    const auto elements = documentElements(doc);
+    QList<PrettyTable::Table> tables;
+    for (const auto &element : elements) {
+        if (!element.table) continue;
+        auto table = prettyTable(*element.table);
+        if (!table) { *error = QObject::tr("The table is too large to export."); return false; }
+        tables.append(std::move(*table));
+        OfficeTables::writeOdtStyles(xml, tables.last(), tables.size());
+    }
     auto paragraphKey = [](const QTextBlock &block) {
         return qMakePair(block.blockFormatIndex(), block.charFormatIndex());
     };
@@ -616,7 +654,7 @@ bool writeOdt(QIODevice *output, const QTextDocument &doc, QString *error)
     xml.writeEndElement();
     xml.writeStartElement("office:body");
     xml.writeStartElement("office:text");
-    for (auto block = doc.begin(); block.isValid(); block = block.next()) {
+    auto writeParagraph = [&](const QTextBlock &block) {
         const int level = block.blockFormat().headingLevel();
         xml.writeStartElement(level ? "text:h" : "text:p");
         xml.writeAttribute("text:style-name", paragraphStyles.value(paragraphKey(block)));
@@ -651,6 +689,13 @@ bool writeOdt(QIODevice *output, const QTextDocument &doc, QString *error)
             if (record) xml.writeEndElement();
         }
         xml.writeEndElement();
+    };
+    int tableIndex = 0;
+    for (const auto &element : elements) {
+        if (element.table) {
+            OfficeTables::writeOdt(xml, *element.table, tables[tableIndex], tableIndex + 1, writeParagraph);
+            ++tableIndex;
+        } else writeParagraph(element.paragraph);
     }
     xml.writeEndDocument();
     const QByteArray manifest = R"(<manifest:manifest xmlns:manifest="urn:oasis:names:tc:opendocument:xmlns:manifest:1.0" manifest:version="1.2"><manifest:file-entry manifest:full-path="/" manifest:media-type="application/vnd.oasis.opendocument.text"/><manifest:file-entry manifest:full-path="content.xml" manifest:media-type="text/xml"/></manifest:manifest>)";

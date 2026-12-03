@@ -240,6 +240,7 @@ struct Listed {
     Counter kind = Counter::None;
     int at = 0, parent = -1, previous = -1, start = -1, rank = 0;
     bool inherited = false;
+    bool blank = false;
     QString value() const { return marker.counter; }
     QString successor() const
     {
@@ -284,20 +285,45 @@ bool identifiedByNeighbors(const Item &item, const Item &previous, const Item &f
     return bareSuccessor(previous, item) || bareSuccessor(item, following);
 }
 
+QTextBlock nonblank(QTextBlock block, bool forward = false)
+{
+    while (block.isValid() && block.text().trimmed().isEmpty())
+        block = forward ? block.next() : block.previous();
+    return block;
+}
+
 bool inBodyRun(const QTextBlock &block)
 {
     const auto item = itemAt(block);
     if (item.counter.isEmpty()) return false;
     if (couldBeItem(item) && (item.bullet || item.counter.front().isDigit() || !item.closing.isEmpty())) return true;
-    return identifiedByNeighbors(item, itemAt(block.previous()), itemAt(block.next()));
+    return identifiedByNeighbors(item, itemAt(nonblank(block.previous())), itemAt(nonblank(block.next(), true)));
+}
+
+QTextBlock bodyRunBoundary(QTextBlock block, bool forward = false)
+{
+    while (true) {
+        const auto next = nonblank(forward ? block.next() : block.previous(), forward);
+        if (!next.isValid() || !inBodyRun(next)) return block;
+        block = next;
+    }
 }
 
 QVector<Listed> classify(const QStringList &lines, int editing = -1)
 {
     QVector<Listed> result(lines.size());
     QVector<int> titles(6, -1), levels;
+    int lastNonblank = -1;
     for (int i = 0; i < lines.size(); ++i) {
         auto &v = result[i];
+        if (lines[i].trimmed().isEmpty()) { v.blank = true; continue; }
+        const int precedingLine = lastNonblank;
+        lastNonblank = i;
+        auto followingItem = [&] {
+            int k = i + 1;
+            while (k < lines.size() && lines[k].trimmed().isEmpty()) ++k;
+            return k < lines.size() ? readItem(lines[k]) : Item{};
+        };
         const QString &line = lines[i];
         const int heading = PrettyText::heading(line);
         if (heading) {
@@ -321,7 +347,7 @@ QVector<Listed> classify(const QStringList &lines, int editing = -1)
                 v.marker = readItem(line + u'x');
             if (!couldBeItem(v.marker)) {
                 if (v.marker.counter.isEmpty() || !identifiedByNeighbors(v.marker,
-                        i ? result[i - 1].marker : Item{}, i + 1 < lines.size() ? readItem(lines[i + 1]) : Item{})) {
+                        precedingLine >= 0 ? result[precedingLine].marker : Item{}, followingItem())) {
                     levels.clear(); continue;
                 }
             }
@@ -345,8 +371,8 @@ QVector<Listed> classify(const QStringList &lines, int editing = -1)
                 && !(prev && prev->successor() == label)) {
                 // A bare I at the start of prose cannot create a list. A bare
                 // predecessor can nevertheless disambiguate its successor.
-                const bool preceding = i > 0 && !result[i - 1].rank && bareSuccessor(result[i - 1].marker, v.marker);
-                const auto following = i + 1 < lines.size() ? readItem(lines[i + 1]) : Item{};
+                const bool preceding = precedingLine >= 0 && !result[precedingLine].rank && bareSuccessor(result[precedingLine].marker, v.marker);
+                const auto following = followingItem();
                 if (!preceding && !bareSuccessor(v.marker, following)) {
                     levels.clear(); v.kind = Counter::None; continue;
                 }
@@ -416,7 +442,7 @@ bool mayAffectLabels(const QTextCursor &c, const QString &replacement)
     const auto a = readItem(line), b = readItem(next);
     if (a.counter == b.counter && sameEnclosure(a, b)) return false;
     return couldBeItem(a) || couldBeItem(b) || inBodyRun(first) ||
-           identifiedByNeighbors(b, itemAt(first.previous()), itemAt(first.next()));
+           identifiedByNeighbors(b, itemAt(nonblank(first.previous())), itemAt(nonblank(first.next(), true)));
 }
 
 int affectedHeadingRank(const QTextCursor &cursor, const QString &replacement, int style)
@@ -489,14 +515,17 @@ QString baseline(const Listed &item)
 }
 }
 
-QString GenericList::nextPrefix(const QTextBlock &block, bool explicitRequest)
+QString GenericList::nextPrefix(const QTextBlock &itemBlock, bool explicitRequest)
 {
+    const auto block = nonblank(itemBlock);
     if (!block.isValid()) return {};
     QStringList adjacent;
-    if (block.previous().isValid()) adjacent << block.previous().text();
+    const auto previous = nonblank(block.previous());
+    if (previous.isValid()) adjacent << previous.text();
     const int pos = int(adjacent.size());
     adjacent << block.text();
-    if (block.next().isValid()) adjacent << block.next().text();
+    const auto nextBlock = nonblank(block.next(), true);
+    if (nextBlock.isValid()) adjacent << nextBlock.text();
     auto item = classify(adjacent)[pos];
     if (item.rank) return {};
     if (item.kind == Counter::Bullet) return item.marker.prefix(item.value());
@@ -526,8 +555,8 @@ GenericList::Membership GenericList::beforeEdit(const QTextCursor &cursor, const
     } else {
         // A selected separator can connect the runs on either side. Read those
         // adjacent body items and stop immediately at the first non-list block.
-        while (first.previous().isValid() && inBodyRun(first.previous())) first = first.previous();
-        while (last.next().isValid() && inBodyRun(last.next())) last = last.next();
+        first = bodyRunBoundary(first);
+        last = bodyRunBoundary(last, true);
     }
     Membership old;
     old.before = first.previous();
@@ -546,8 +575,7 @@ int GenericList::prefixLength(const QTextBlock &block)
 
 QString GenericList::prefixBefore(const QTextBlock &block)
 {
-    auto first = block;
-    while (first.previous().isValid() && inBodyRun(first.previous())) first = first.previous();
+    const auto first = bodyRunBoundary(block);
     const auto lines = textBetween(block.document(), first.previous(), block.next());
     const auto items = classify(lines);
     const auto &item = items.last();
@@ -618,8 +646,8 @@ QPair<int, int> branchLimits(const QVector<Listed> &items, int caret)
     if (caret < 0 || caret >= items.size()) return {0, int(items.size())};
     if (!items[caret].rank && items[caret].kind != Counter::None) {
         int begin = caret, end = caret + 1;
-        while (begin > 0 && !items[begin - 1].rank && items[begin - 1].kind != Counter::None) --begin;
-        while (end < items.size() && !items[end].rank && items[end].kind != Counter::None) ++end;
+        while (begin > 0 && !items[begin - 1].rank && (items[begin - 1].blank || items[begin - 1].kind != Counter::None)) --begin;
+        while (end < items.size() && !items[end].rank && (items[end].blank || items[end].kind != Counter::None)) ++end;
         return {begin, end};
     }
     int begin = caret;
@@ -697,7 +725,7 @@ bool GenericList::cutContinuesList(const QTextCursor &selection, bool headings)
         return false;
     QTextBlock first = block, last = block;
     if (style) boundHeadingScope(first, last, qMax(1, style));
-    else while (first.previous().isValid() && inBodyRun(first.previous())) first = first.previous();
+    else first = bodyRunBoundary(block);
     const auto lines = textBetween(block.document(), first.previous(), block.next());
     const auto items = classify(lines);
     const auto &v = items.last();

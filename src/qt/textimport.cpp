@@ -1,4 +1,5 @@
 #include "documentformats.h"
+#include "prettytable.h"
 #include "prettytext.h"
 #include "crumb.h"
 #include <QMap>
@@ -78,8 +79,17 @@ QVector<LineKind> classify(const QStringList& lines)
 {
     QVector<LineKind> kinds;
     kinds.reserve(lines.size());
-    for (const auto& line : lines)
+    for (int i = 0; i < lines.size(); ++i) {
+        const auto &line = lines[i];
+        if (PrettyTable::isOpening(line)) {
+            if (const auto grid = PrettyTable::parse(lines, i)) {
+                kinds.append(QVector<LineKind>(grid->layout.lines.size(), LineKind{false}));
+                i += int(grid->layout.lines.size()) - 1;
+                continue;
+            }
+        }
         kinds.append(LineKind{!line.trimmed().isEmpty() && !structural(line) && !divider(line)});
+    }
     for (int i = 0; i + 1 < lines.size(); ++i) {
         if (kinds[i].prose && !PrettyText::isRule(lines[i + 1]) && divider(lines[i + 1])) {
             kinds[i].titleStyle = underlinedStyle(lines[i], lines[i + 1]);

@@ -40,7 +40,7 @@ public:
     void toggleGenreOrder();
     void setShuffle(bool enabled);
     void showTodayCountDialog();
-    std::function<void(int)> jumpTo;
+    std::function<void(int, bool alignTop)> jumpTo;
     std::function<bool(const QString &)> genreOccurrences;
 protected:
     void changeEvent(QEvent *event) override;

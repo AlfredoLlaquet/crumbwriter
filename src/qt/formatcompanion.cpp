@@ -1,6 +1,7 @@
 #include "formatcompanion.h"
 #include "prettytext.h"
-#include "writingspacing.h"
+#include <QJsonDocument>
+#include <QJsonObject>
 #include "genericparagraph.h"
 #include "guillemetmarkup.h"
 #include "crumb.h"
@@ -36,15 +37,6 @@ QByteArray digest(QByteArray text)
     text.replace('\r', '\n');
     return QCryptographicHash::hash(text, QCryptographicHash::Sha256).toHex();
 }
-}
-bool FormatCompanion::isLegacy(const QString& path)
-{
-    if (path.isEmpty() || QFileInfo::exists(path + ".fmt") || QFileInfo(path + ".fmt").isSymLink())
-        return false;
-    for (const auto* suffix : { ".characters", ".recurring", ".config", ".dictionary", ".bookmarks" })
-        if (QFileInfo::exists(path + suffix) || QFileInfo(path + suffix).isSymLink())
-            return true;
-    return false;
 }
 QString FormatCompanion::convert(const QString& source, bool literal, QVector<int>* sourceLines, QVector<Position>* positions, LegacyTitles titles)
 {
@@ -132,7 +124,7 @@ bool FormatCompanion::write(const QString& path, const QByteArray& data, QString
     return true;
 }
 namespace {
-const QStringList allowedSuffixes { ".fmt", ".bookmarks", ".config", ".characters", ".recurring", ".dictionary" };
+const QStringList allowedSuffixes { ".bookmarks", ".config", ".characters", ".recurring", ".dictionary" };
 
 bool readOptional(const QString& path, std::optional<QByteArray>& bytes, QString* error)
 {
@@ -154,24 +146,13 @@ QJsonValue fingerprint(const std::optional<QByteArray>& bytes)
 }
 }
 
-bool FormatCompanion::ensure(const QString& path, const QByteArray& spacing, QString* error)
-{
-    const QFileInfo fmt(path + ".fmt");
-    if (fmt.exists() || fmt.isSymLink()) return true;
-    QLockFile lock(path + ".fmt-write.lock");
-    if (!lock.tryLock(0)) return fail(error, QObject::tr("Another save is completing %1.").arg(path));
-    if (!finish(path, error)) return false;
-    const QFileInfo current(fmt.filePath());
-    return current.exists() || current.isSymLink() || write(current.filePath(), spacing, error);
-}
-
 bool FormatCompanion::canCarry(const QString& source, const QVector<Sidecar>& captured, bool copying, QString* error)
 {
     if (source.isEmpty()) return true;
     for (const auto& suffix : allowedSuffixes) {
         // An ordinary migration leaves non-positional lists beside the original.
         // Save As must also carry these lists, including intentionally empty files.
-        if (suffix == ".fmt" || (!copying && suffix != ".bookmarks")) continue;
+        if (!copying && suffix != ".bookmarks") continue;
         const QFileInfo file(source + suffix);
         if (!file.exists() && !file.isSymLink()) continue;
         const auto known = std::find_if(captured.begin(), captured.end(),
@@ -182,14 +163,14 @@ bool FormatCompanion::canCarry(const QString& source, const QVector<Sidecar>& ca
     return true;
 }
 
-bool FormatCompanion::stage(const QString& path, const QByteArray& text, const QByteArray& spacing,
+bool FormatCompanion::stage(const QString& path, const QByteArray& text,
     const QVector<Sidecar>& companions, bool copying, QString* error)
 {
     std::optional<QByteArray> original;
     if (!readOptional(path, original, error)) return false;
     QJsonObject changes;
     for (const auto& entry : companions) {
-        if (!allowedSuffixes.contains(entry.suffix) || entry.suffix == ".fmt")
+        if (!allowedSuffixes.contains(entry.suffix))
             return fail(error, QObject::tr("Unknown companion %1.").arg(entry.suffix));
         if (!copying && entry.opened == entry.value) continue;
         const QString file = path + entry.suffix;
@@ -200,49 +181,19 @@ bool FormatCompanion::stage(const QString& path, const QByteArray& text, const Q
             return fail(error, QObject::tr("%1 changed or belongs to the destination manuscript. Choose another filename or reload.").arg(file));
         changes.insert(entry.suffix, QJsonObject{{"before", fingerprint(disk)}, {"data", QString::fromLatin1(entry.value.toBase64())}});
     }
-    // A damaged .fmt on the source still marks a Pretty Text file. Preserve it.
-    // Save As writes the active manuscript's display settings at the destination.
-    const QFileInfo fmt(path + ".fmt");
-    if (copying || (!fmt.exists() && !fmt.isSymLink())) {
-        std::optional<QByteArray> oldFormat;
-        if (!readOptional(fmt.filePath(), oldFormat, error)) return false;
-        if (oldFormat != spacing)
-            changes.insert(".fmt", QJsonObject{{"before", fingerprint(oldFormat)}, {"data", QString::fromLatin1(spacing.toBase64())}});
-    }
     QJsonObject record{{"version", 1}, {"before", original ? QJsonValue(QString::fromLatin1(digest(*original))) : QJsonValue(QJsonValue::Null)},
         {"after", QString::fromLatin1(digest(text))}, {"companions", changes}};
-    return write(path + ".fmt-pending", QJsonDocument(record).toJson(), error);
+    return write(path + ".companions-pending", QJsonDocument(record).toJson(), error);
 }
 
 bool FormatCompanion::finish(const QString& path, QString* error)
 {
-    const QString journal = path + ".fmt-pending";
+    const QString journal = path + ".companions-pending";
     if (!QFileInfo::exists(journal)) return true;
     QByteArray bytes;
     std::optional<QByteArray> manuscript;
     if (!readFile(journal, bytes, error) || !readOptional(path, manuscript, error)) return false;
     auto record = QJsonDocument::fromJson(bytes).object();
-    if (!record.contains("version") && record.value("spacing").isObject()) {
-        const auto spacing = QJsonDocument(record.value("spacing").toObject()).toJson();
-        if (!WritingSpacing::decode(spacing))
-            return fail(error, QObject::tr("Invalid title spacing in the conversion record for %1.").arg(path));
-        QJsonObject changes;
-        for (const auto& pair : {qMakePair(QStringLiteral("bookmarks"), QStringLiteral("originalBookmarks")),
-                                 qMakePair(QStringLiteral("config"), QStringLiteral("originalConfig"))}) {
-            const auto payload = record.value(pair.first).toString();
-            if (payload.isEmpty()) continue;
-            const auto original = QByteArray::fromBase64Encoding(record.value(pair.second).toString().toLatin1(), QByteArray::AbortOnBase64DecodingErrors);
-            if (!original) return fail(error, QObject::tr("Invalid companion backup in the conversion record for %1.").arg(path));
-            const auto suffix = u'.' + pair.first;
-            const bool missing = original.decoded.isEmpty() && !QFileInfo::exists(path + suffix);
-            changes.insert(suffix, QJsonObject{{"before", missing ? QJsonValue(QJsonValue::Null) : fingerprint(original.decoded)}, {"data", payload}});
-        }
-        const QFileInfo marker(path + ".fmt");
-        if (!marker.exists() && !marker.isSymLink())
-            changes.insert(".fmt", QJsonObject{{"before", QJsonValue(QJsonValue::Null)}, {"data", QString::fromLatin1(spacing.toBase64())}});
-        record.insert("version", 1);
-        record.insert("companions", changes);
-    }
     if (record.value("version").toInt() != 1 || !record.value("companions").isObject()
         || record.value("after").toString().size() != 64 || !record.contains("before"))
         return fail(error, QObject::tr("Invalid conversion record for %1. Its files were preserved.").arg(path));
@@ -259,8 +210,7 @@ bool FormatCompanion::finish(const QString& path, QString* error)
             const auto previous = change.value("before");
             auto data = QByteArray::fromBase64Encoding(change.value("data").toString().toLatin1(), QByteArray::AbortOnBase64DecodingErrors);
             if (!allowedSuffixes.contains(it.key()) || !change.value("data").isString() || !data
-                || !(previous.isNull() || previous.toString().size() == 64)
-                || (it.key() == ".fmt" && !WritingSpacing::decode(data.decoded)))
+                || !(previous.isNull() || previous.toString().size() == 64))
                 return fail(error, QObject::tr("Invalid companion in the conversion record for %1.").arg(path));
             const QString file = path + it.key();
             auto lock = std::make_unique<QLockFile>(file + ".lock");
@@ -282,8 +232,8 @@ bool FormatCompanion::finish(const QString& path, QString* error)
 
 bool FormatCompanion::recover(const QString& path, QString* error)
 {
-    if (path.isEmpty() || !QFileInfo::exists(path + ".fmt-pending")) return true;
-    QLockFile lock(path + ".fmt-write.lock");
+    if (path.isEmpty() || !QFileInfo::exists(path + ".companions-pending")) return true;
+    QLockFile lock(path + ".companions-write.lock");
     if (!lock.tryLock(0)) return fail(error, QObject::tr("Another save is completing %1.").arg(path));
     return finish(path, error);
 }

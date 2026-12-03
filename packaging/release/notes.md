@@ -5,14 +5,14 @@
 - [FreeBSD 15.x package for amd64](https://github.com/@REPOSITORY@/releases/download/@TAG@/@freebsd15@)
 - [FreeBSD 14.x package for amd64](https://github.com/@REPOSITORY@/releases/download/@TAG@/@freebsd14@)
 - [OpenBSD 8.0 package for amd64](https://github.com/@REPOSITORY@/releases/download/@TAG@/@openbsd@)
-- [Ubuntu 24.04 LTS package for amd64](https://github.com/@REPOSITORY@/releases/download/@TAG@/@ubuntu24.04@)
-- [Ubuntu 26.04 LTS package for amd64](https://github.com/@REPOSITORY@/releases/download/@TAG@/@ubuntu26.04@)
-- [Debian 13 package for amd64](https://github.com/@REPOSITORY@/releases/download/@TAG@/@debian13@)
+- [Linux Flatpak for x86_64](https://github.com/@REPOSITORY@/releases/download/@TAG@/@flatpak@)
 - [Windows x64 installer](https://github.com/@REPOSITORY@/releases/download/@TAG@/@windows@)
 - [macOS disk image for Apple silicon and Intel](https://github.com/@REPOSITORY@/releases/download/@TAG@/@macos@)
 - [Installation, platform requirements, and first-launch instructions](https://github.com/@REPOSITORY@/blob/@TAG@/README.md)
 
-American English spelling and thesaurus lookups work offline. On FreeBSD, Ubuntu and Debian, the package manager installs the required dictionaries. The OpenBSD, Windows and macOS downloads include them. Companion source archives contain the third-party libraries and dictionaries distributed with the Windows and macOS installers. Source archives ending in numbered parts can be joined in numeric order before extraction.
+American English spelling and thesaurus lookups work offline. The FreeBSD package manager installs the required dictionaries. OpenBSD, Linux, Windows and macOS downloads include them. Companion source archives provide the sources used to build the Linux Flatpak and the third-party libraries and dictionaries distributed with the Windows and macOS installers. Source archives ending in numbered parts can be joined in numeric order before extraction.
+
+On Linux, install Flatpak using your distribution’s software manager. Install or update Crumb Writer with `flatpak install --user ./@flatpak@`, then open it from the applications menu or run `flatpak run org.thecrumbs.CrumbWriter`. The first installation can download the shared KDE runtime from Flathub.
 
 ## Verify a download
 
@@ -22,9 +22,7 @@ GitHub signs a build record for the exact installer. With the GitHub CLI, run th
 gh attestation verify @freebsd15@ --repo @REPOSITORY@
 gh attestation verify @freebsd14@ --repo @REPOSITORY@
 gh attestation verify @openbsd@ --repo @REPOSITORY@
-gh attestation verify @ubuntu24.04@ --repo @REPOSITORY@
-gh attestation verify @ubuntu26.04@ --repo @REPOSITORY@
-gh attestation verify @debian13@ --repo @REPOSITORY@
+gh attestation verify @flatpak@ --repo @REPOSITORY@
 gh attestation verify @windows@ --repo @REPOSITORY@
 gh attestation verify @macos@ --repo @REPOSITORY@
 ```

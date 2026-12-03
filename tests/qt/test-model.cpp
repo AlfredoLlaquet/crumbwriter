@@ -1,4 +1,5 @@
 #include "crumbmodel.h"
+#include "prettytable.h"
 #include "manuscripttext.h"
 
 #include <QtCore/QCryptographicHash>
@@ -678,6 +679,34 @@ static void immutableParagraphSnapshots()
     CHECK(model.snapshotParagraphs().join(u'\n') == ManuscriptText::documentText(&document));
 }
 
+static void tableStatistics()
+{
+    auto table = PrettyTable::Table::create(2, 2, 33, PrettyTable::Border::Double).value();
+    table.rows[0] = {"extraordinary", "two words"};
+    table.rows[1] = {"another\nparagraph", ""};
+    auto manuscript = [&] { return "Introduction\n" + table.render().lines.join(u'\n') + "\nFin"; };
+    QTextDocument doc;
+    doc.setPlainText(manuscript());
+    CrumbModel model(&doc);
+    CHECK(model.totalWords() == 7 && model.paragraphCount() == 6);
+    CHECK(model.record(1).tableLine && model.record(1).words == 0);
+    CHECK(table.setWidth(13));
+    replace(doc, 0, doc.characterCount()-1, manuscript());
+    CHECK(model.totalWords() == 7 && model.paragraphCount() == 6);
+    table.rows[1][1] = "one more";
+    replace(doc, 0, doc.characterCount()-1, manuscript());
+    CHECK(model.totalWords() == 9 && model.paragraphCount() == 7);
+    const int top = doc.findBlockByNumber(1).position();
+    replace(doc, top, 1, "X");
+    CHECK(!model.record(2).tableLine && model.totalWords() > 9);
+    doc.undo();
+    CHECK(model.record(2).tableLine && model.totalWords() == 9);
+    replace(doc, 0, 0, "Book// Crumb 1: : ");
+    CHECK(!model.isGeneric() && !model.record(1).tableLine);
+    doc.undo();
+    CHECK(model.isGeneric() && model.record(1).tableLine && model.totalWords() == 9);
+}
+
 int main(int argc, char **argv)
 {
     QTemporaryDir temp;
@@ -688,6 +717,7 @@ int main(int argc, char **argv)
 #endif
     QApplication app(argc, argv);
     std::setlocale(LC_CTYPE, "");
+    tableStatistics();
     immutableParagraphSnapshots();
     fieldsAndWords();
     numbersAndDailyCount();

@@ -18,8 +18,8 @@ LIBS = -larchive $(QT_LIBS) $(HUNSPELL_LIBS) $(CORE_LIBS) -pthread $(LDLIBS)
 
 CORE_OBJECTS = src/crumb.o src/spacing.o src/storage.o src/storage-posix.o src/draft.o
 CORE_HEADERS = src/crumb.h src/spacing.h src/storage.h src/storage-platform.h src/draft.h
-MODEL_OBJECTS = src/qt/prettytext.o src/qt/crumbmodel.o src/qt/dailycount.o src/qt/manuscripttext.o
-EDITOR_OBJECTS = $(RESOURCE) $(MODEL_OBJECTS) src/qt/manuscripteditor.o src/qt/editorinput.o \
+MODEL_OBJECTS = src/qt/prettytext.o src/qt/prettytable.o src/qt/crumbmodel.o src/qt/dailycount.o src/qt/manuscripttext.o
+EDITOR_OBJECTS = $(RESOURCE) $(MODEL_OBJECTS) src/qt/manuscripteditor.o src/qt/editorinput.o src/qt/editortable.o src/qt/tableview.o \
                  src/qt/editorviewport.o src/qt/manuscriptlinks.o src/qt/committedpunctuation.o src/qt/genericlist.o src/qt/guillemetediting.o src/qt/wordselection.o src/qt/vimotion.o src/qt/viselection.o
 SEARCH_OBJECTS = $(EDITOR_OBJECTS) src/qt/searchpanel.o src/qt/searchengine.o src/qt/searchhistory.o
 BOOKMARK_OBJECTS = src/qt/bookmarks.o src/qt/bookmarkfile.o src/qt/bookmarkanchors.o src/qt/manuscripttext.o \
@@ -38,7 +38,8 @@ QT_TESTS = tests/qt/test-model tests/qt/test-documentstore tests/qt/test-bookmar
            tests/qt/test-editor tests/qt/test-search tests/qt/test-navigation tests/qt/test-synonyms tests/qt/test-spelling \
            tests/qt/test-window tests/qt/test-vi tests/qt/test-resize tests/qt/test-symbols \
            tests/qt/test-synonymwriting tests/qt/test-appearance tests/qt/test-layout tests/qt/test-wordtools tests/qt/test-manuscriptoptions tests/qt/test-release31 tests/qt/test-prettytext \
-           tests/qt/test-prettyediting tests/qt/test-smartlists tests/qt/test-titlespacing tests/qt/test-titleworkflow tests/qt/test-interchange tests/qt/test-writingcommands
+           tests/qt/test-prettyediting tests/qt/test-smartlists tests/qt/test-titlespacing tests/qt/test-titleworkflow tests/qt/test-interchange tests/qt/test-writingcommands \
+           tests/qt/test-prettytable tests/qt/test-tableediting tests/qt/test-tablecommands tests/qt/test-tableexports tests/qt/test-officetables
 
 all: crumbwriter
 
@@ -68,6 +69,13 @@ tests/test-storage: tests/test-storage.c src/storage.o src/storage-posix.o src/s
 	$(CC) $(C_FLAGS) $(LDFLAGS) -o $@ tests/test-storage.c src/storage.o src/storage-posix.o src/spacing.o $(CORE_LIBS) $(LDLIBS)
 
 TEST_LINK = $(CXX) $(CXX_FLAGS) $(LDFLAGS) -o $@ $@.cpp
+tests/qt/test-prettytable: tests/qt/test-prettytable.cpp src/qt/prettytable.o
+	$(TEST_LINK) src/qt/prettytable.o $(LIBS)
+tests/qt/test-tableediting: tests/qt/test-tableediting.cpp $(EDITOR_OBJECTS) $(CORE_OBJECTS)
+	$(TEST_LINK) $(EDITOR_OBJECTS) $(CORE_OBJECTS) $(LIBS)
+tests/qt/test-tablecommands: tests/qt/test-tablecommands.cpp $(APP_OBJECTS)
+	$(TEST_LINK) $(APP_OBJECTS) $(LIBS)
+
 tests/qt/test-model: tests/qt/test-model.cpp $(MODEL_OBJECTS) $(CORE_OBJECTS)
 	$(TEST_LINK) $(MODEL_OBJECTS) $(CORE_OBJECTS) $(LIBS)
 
@@ -119,8 +127,10 @@ tests/qt/test-prettytext: tests/qt/test-prettytext.cpp $(APP_OBJECTS)
 tests/qt/test-titlespacing: tests/qt/test-titlespacing.cpp
 tests/qt/test-titleworkflow: tests/qt/test-titleworkflow.cpp
 tests/qt/test-interchange: tests/qt/test-interchange.cpp
+tests/qt/test-tableexports: tests/qt/test-tableexports.cpp
+tests/qt/test-officetables: tests/qt/test-officetables.cpp
 tests/qt/test-writingcommands: tests/qt/test-writingcommands.cpp
-tests/qt/test-titlespacing tests/qt/test-titleworkflow tests/qt/test-interchange tests/qt/test-writingcommands: $(APP_OBJECTS)
+tests/qt/test-titlespacing tests/qt/test-titleworkflow tests/qt/test-interchange tests/qt/test-writingcommands tests/qt/test-tableexports tests/qt/test-officetables: $(APP_OBJECTS)
 	$(TEST_LINK) $(APP_OBJECTS) $(LIBS)
 
 tests/qt/test-release31: tests/qt/test-release31.cpp $(APP_OBJECTS)

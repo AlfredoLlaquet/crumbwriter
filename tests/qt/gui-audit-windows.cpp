@@ -225,15 +225,15 @@ void auditSettings(GuiAudit &audit, MainWindow &window)
     dismiss(picker);
     audit.require(color->isVisible(), "The underline color field remains available after canceling the chooser");
     tabs->setCurrentIndex(2);
-    audit.require(tabs->count() == 4 && tabs->tabText(2).remove('&') == QStringLiteral("Title spacing")
+    audit.require(tabs->count() == 4 && tabs->tabText(2).remove('&') == QStringLiteral("Generic mode")
                   && settings->findChild<QDialogButtonBox *>()->button(QDialogButtonBox::Apply)->isVisible(),
-                  "Title spacing and its Apply button appear on the third tab");
-    audit.capture("settings-title-spacing", settings);
+                  "Generic mode and its Apply button appear on the third tab");
+    audit.capture("settings-generic-mode", settings);
     tabs->setCurrentIndex(3);
-    audit.require(tabs->tabText(3).remove('&') == QStringLiteral("Paragraph spacing") &&
+    audit.require(tabs->tabText(3).remove('&') == QStringLiteral("Crumb mode") &&
                   settings->findChild<QDialogButtonBox *>()->button(QDialogButtonBox::Apply)->isVisible(),
-                  "Paragraph spacing has its own tab and Apply button");
-    audit.capture("settings-paragraph-spacing", settings);
+                  "Crumb mode has its own tab and Apply button");
+    audit.capture("settings-crumb-mode", settings);
     dismiss(settings);
 }
 
@@ -250,6 +250,8 @@ void auditInformation(GuiAudit &audit, MainWindow &window)
     auto *about = visible<QDialog>(window, "aboutDialog");
     auto *badge = visible<QPushButton>(*about, "bsdFirstBadge");
     auto *summary = visible<QLabel>(*about, "aboutLicenseSummary");
+    about->resize(1, 1);
+    settle();
     audit.require(badge->height() >= badge->iconSize().height() + 8
                   && badge->geometry().bottom() < summary->geometry().top(), "BSD first artwork fits above the text");
     audit.require(summary->height() >= summary->heightForWidth(summary->width())
@@ -530,6 +532,14 @@ void auditSymbols(GuiAudit &audit, MainWindow &window)
     const bool fits = picker->width() <= picker->screen()->availableGeometry().width();
     audit.require(fits, QString("Insert Symbol fits on the desktop (dialog width %1)").arg(picker->width()));
     if (fits) audit.capture("symbols", picker);
+    if (audit.wantsView("symbols-emoji")) {
+        visible<QLineEdit>(*picker, "symbolSearch")->setText("colored dot");
+        const auto blue = grid->model()->match(grid->model()->index(0, 0), Qt::UserRole,
+                                               QStringLiteral("🔵"), 1, Qt::MatchExactly);
+        audit.require(!blue.isEmpty(), "Colored dot search includes the blue circle");
+        if (!blue.isEmpty()) grid->setCurrentIndex(blue.first());
+        audit.capture("symbols-emoji", picker);
+    }
     dismiss(picker);
 }
 
@@ -596,7 +606,7 @@ void auditReloadWarnings(GuiAudit &audit, MainWindow &window)
         throw std::runtime_error("Could not write the legacy manuscript and its character list");
     seed.close();
     characters.close();
-    if (!window.openDocumentInTab(copy)) throw std::runtime_error("Could not open the reload fixture");
+    if (!window.openDocumentInTab(copy, false, 2)) throw std::runtime_error("Could not import the legacy reload fixture");
     auto *editor = window.editor();
     editorFocus(window);
     editor->insertLiteral(" tonight");
@@ -652,6 +662,59 @@ void auditReloadWarnings(GuiAudit &audit, MainWindow &window)
     if (!window.openDocumentInTab(original)) throw std::runtime_error("Could not reopen the original manuscript");
 }
 
+void auditTable(GuiAudit &audit, MainWindow &window)
+{
+    const QStringList views{"table-menu", "table-insert", "table-width", "table-column-width",
+                            "table-writing", "table-pretty-text"};
+    if (std::none_of(views.cbegin(), views.cend(), [&](const QString &id) { return audit.wantsView(id); })) return;
+    auto *editor = window.editor();
+    const auto text = editor->manuscriptText();
+    editor->jumpTo(text.indexOf("Lunar eclipse"), true);
+    auto *menu = topMenu(window, "Table");
+    audit.require(menu->isEnabled() && editor->tableAtCaret(), "The Generic table is editable");
+    if (audit.wantsView("table-menu")) inspectMenu(audit, menu, &window, "table-menu");
+    audit.capture("table-writing", editor->viewport());
+    if (audit.wantsView("table-writing")) {
+        const auto grid = editor->tableAt(editor->textCursor().block());
+        if (grid) {
+            bool fits = true;
+            auto block = editor->document()->findBlockByNumber(grid->firstBlock);
+            for (int line = 0; line < grid->parsed.layout.lines.size(); ++line, block = block.next()) {
+                editor->document()->documentLayout()->blockBoundingRect(block);
+                fits &= block.layout()->lineCount() == 1;
+            }
+            audit.require(fits, "Each displayed table line fits between its borders without an extra visual line");
+        }
+    }
+    if (audit.wantsView("table-pretty-text")) {
+        editor->setShowManuscriptMarkup(true);
+        audit.capture("table-pretty-text", editor->viewport());
+        editor->setShowManuscriptMarkup(false);
+    }
+
+    // Sample the real, blocking Insert and width dialogs inside their event loops.
+    auto inspectDialog = [&](const QString &id, const QString &command) {
+        if (!audit.wantsView(id)) return;
+        bool captured = false;
+        QTimer capture;
+        capture.setSingleShot(true);
+        QObject::connect(&capture, &QTimer::timeout, [&] {
+            if (auto *dialog = qobject_cast<QDialog *>(QApplication::activeModalWidget())) {
+                audit.capture(id, dialog);
+                captured = true;
+                dialog->reject();
+            }
+        });
+        capture.start(100);
+        action(menu, command)->trigger();
+        audit.require(captured, "Open the table dialog: " + command);
+    };
+    inspectDialog("table-insert", "Insert Table…");
+    inspectDialog("table-width", "Change Table Width…");
+    inspectDialog("table-column-width", "Change Column Width…");
+    audit.require(editor->manuscriptText() == text, "Canceling table dialogs preserves the manuscript");
+}
+
 void auditGeneric(GuiAudit &audit, MainWindow &window)
 {
     const QString crumbFile = window.path();
@@ -662,6 +725,11 @@ void auditGeneric(GuiAudit &audit, MainWindow &window)
                       "Ada Finch adjusted the focus.\n– – – At the eyepiece\n"
                       "– – – – The first star\n– – – – – Vega\nShe wrote «Vega» in the log.") < 0)
         throw std::runtime_error("Could not write the generic manuscript fixture");
+    auto table = PrettyTable::Table::create(3, 3, 59, PrettyTable::Border::Mixed).value();
+    table.rows = {{"Station", "Time", "Observation"}, {"North", "Midnight", "Lunar eclipse"},
+                  {"South", "Before dawn", "Clouds over the observatory"}};
+    file.write("\n\n");
+    file.write(table.render().lines.join(u'\n').toUtf8());
     file.close();
     audit.require(!window.openDocumentInTab(temp.filePath("Missing.txt")),
                   "An unreadable manuscript raises a notice");
@@ -682,6 +750,7 @@ void auditGeneric(GuiAudit &audit, MainWindow &window)
         window.editor()->jumpTo(window.editor()->document()->findBlockByNumber(1).position(), false);
         audit.capture("title-spacing-hint", window.editor()->viewport());
     }
+    auditTable(audit, window);
     key(window.editor(), Qt::Key_I, Qt::ControlModifier | Qt::ShiftModifier);
     auto *stats = visible<QDialog>(window, "statisticsDialog");
     audit.capture("generic-statistics", stats);
@@ -716,7 +785,7 @@ void auditUnsaved(GuiAudit &audit, MainWindow &window)
 void auditDesktopSearches(GuiAudit &audit, MainWindow &window)
 {
     for (const QString &id : {QStringLiteral("bookmarks-list"), QStringLiteral("symbols")}) {
-        if (!audit.wantsView(id)) continue;
+        if (!audit.wantsView(id) && !(id == "symbols" && audit.wantsView("symbols-emoji"))) continue;
         try {
             editorFocus(window);
             if (id == "bookmarks-list") {
@@ -763,7 +832,7 @@ void auditWindows(GuiAudit &audit, MainWindow &window)
         auditNavigationHint(audit, window, "historySearch", "history-hint");
         auditNavigationHint(audit, window, "genresSearch", "genres-hint");
     });
-    inspect({"settings-writing", "settings-terms", "settings-title-spacing", "settings-paragraph-spacing", "underline-color"}, [&] { auditSettings(audit, window); });
+    inspect({"settings-writing", "settings-terms", "settings-generic-mode", "settings-crumb-mode", "underline-color"}, [&] { auditSettings(audit, window); });
     inspect({"keyboard-shortcuts", "about", "license", "full-crumb-title", "statistics", "arrange-panels"},
             [&] { auditInformation(audit, window); });
     inspect({"bookmark-add", "bookmarks-tree", "bookmark-rename-category", "bookmarks-list", "bookmark-edit",
@@ -776,12 +845,13 @@ void auditWindows(GuiAudit &audit, MainWindow &window)
     }
     inspect({"spelling", "dictionary", "editor-context-menu", "spelling-menu"}, [&] { auditSpelling(audit, window); });
     inspect({"offline-thesaurus", "today-count", "startup-backup"}, [&] { auditWritingAids(audit, window); });
-    inspect({"symbols"}, [&] { auditSymbols(audit, window); });
+    inspect({"symbols", "symbols-emoji"}, [&] { auditSymbols(audit, window); });
     inspect({"name-completion"}, [&] { auditNameCompletion(audit, window); });
     inspect({"file-open", "file-save-as"}, [&] { auditFiles(audit, window); });
     inspect({"characters-reload", "recurring-reload", "dictionary-reload", "bookmark-reload"},
             [&] { auditReloadWarnings(audit, window); });
-    inspect({"generic-manuscript", "generic-statistics", "manuscript-notice", "title-spacing-hint", "titles-hint"},
+    inspect({"generic-manuscript", "generic-statistics", "manuscript-notice", "title-spacing-hint", "titles-hint",
+             "table-menu", "table-insert", "table-width", "table-column-width", "table-writing", "table-pretty-text"},
             [&] { auditGeneric(audit, window); });
     inspect({"unsaved-changes"}, [&] { auditUnsaved(audit, window); });
 }

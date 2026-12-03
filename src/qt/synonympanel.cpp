@@ -202,13 +202,13 @@ public:
         QTimer::singleShot(0, list_, [this, target = QPersistentModelIndex(index)] {
             if (!target.isValid() || target != list_->currentIndex()) return;
             list_->doItemsLayout();
-            list_->scrollTo(target, QAbstractItemView::PositionAtCenter);
+            list_->scrollTo(target, QAbstractItemView::PositionAtTop);
             auto *bar = list_->verticalScrollBar();
-            const int position = bar->value() + list_->visualRect(target).center().y() - list_->viewport()->rect().center().y();
-            // The first, last, or only entry can also be centered. Keep a short list's scrollbar hidden.
-            if (position < bar->minimum() || position > bar->maximum()) {
+            const int position = bar->value() + list_->visualRect(target).top();
+            // Let the last entry reach the first visible row without reserving any space above it.
+            if (position > bar->maximum()) {
                 const QSignalBlocker guard(bar);
-                bar->setRange(qMin(position, bar->minimum()), qMax(position, bar->maximum()));
+                bar->setMaximum(position);
             }
             bar->setValue(position);
         });

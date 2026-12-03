@@ -85,96 +85,79 @@ void key(QWidget *widget, int key, Qt::KeyboardModifiers modifiers = {}, const Q
 void testSettingsTabs(const QTemporaryDir &directory)
 {
     const auto first = directory.filePath("First.txt"), second = directory.filePath("Second.txt");
-    const WritingSpacing factory;
-    auto other = factory;
-    other.titles.height[TitleSpacing::MarginBefore] = 38;
     write(first, "First manuscript.");
-    write(first + ".fmt", factory.encode());
     write(second, "Second manuscript.");
-    write(second + ".fmt", other.encode());
-    Preferences prefs(directory.filePath("tabs.ini"));
+    const auto obsolete = QByteArray("obsolete spacing");
+    write(first + ".fmt", obsolete);
+    const auto settingsFile = directory.filePath("tabs.ini");
+    Preferences prefs(settingsFile);
     MainWindow window(prefs);
     prefs.changed = [&window] { window.applyPreferences(); };
-    check(window.openDocumentInTab(first), "open first spacing manuscript");
+    check(window.openDocumentInTab(first), "open first manuscript with an obsolete sidecar");
+    auto *firstEditor = window.editor();
+    const WritingSpacing defaults;
+    check(firstEditor->writingSpacing() == defaults, "the manuscript uses application defaults");
     window.show();
-    key(window.editor(), Qt::Key_Comma, Qt::ControlModifier);
+    key(firstEditor, Qt::Key_Comma, Qt::ControlModifier);
     auto *dialog = window.findChild<QDialog *>("preferencesDialog");
     check(dialog && dialog->isVisible(), "the Settings shortcut opens the settings window");
     auto *tabs = dialog->findChild<QTabWidget *>();
     check(tabs->count() == 4 && tabs->tabText(0).remove('&') == "Writing" &&
-          tabs->tabText(1).remove('&') == "Terms" && tabs->tabText(2).remove('&') == "Title spacing" &&
-          tabs->tabText(3).remove('&') == "Paragraph spacing", "Writing, Terms, Title spacing and Paragraph spacing are in order");
-    for (auto *button : tabs->widget(0)->findChildren<QPushButton *>())
-        check(!button->text().contains("Title spacing"), "Writing has no additional title-spacing window");
+          tabs->tabText(1).remove('&') == "Terms" && tabs->tabText(2).remove('&') == "Generic mode" &&
+          tabs->tabText(3).remove('&') == "Crumb mode", "the mode tabs follow Writing and Terms");
     auto *buttons = dialog->findChild<QDialogButtonBox *>();
     check(buttons->button(QDialogButtonBox::Close)->isVisible() &&
           !buttons->button(QDialogButtonBox::Apply)->isVisible(), "Writing keeps its immediate settings");
+    auto *generic = tabs->widget(2), *crumb = tabs->widget(3);
+    check(generic->findChildren<QSpinBox *>().size() == 3 && crumb->findChildren<QSpinBox *>().size() == 1,
+          "Generic has three blank-line heights and Crumb has one paragraph gap");
+    auto *before = generic->findChild<QSpinBox *>("beforeTitlePercent");
+    auto *after = generic->findChild<QSpinBox *>("afterTitlePercent");
+    auto *blank = generic->findChild<QSpinBox *>("blankLinePercent");
+    auto *gap = crumb->findChild<QSpinBox *>("crumbGapPercent");
+    check(before && after && blank && gap && before->value() == 60 && after->value() == 60 &&
+          blank->value() == 60 && gap->value() == 25, "all percentage fields have their factory values");
+    for (auto *field : {before, after, blank, gap})
+        check(field->suffix() == "%" && !field->accessibleName().isEmpty(), "each height identifies its unit");
     tabs->setCurrentIndex(2);
-    auto *pages = qobject_cast<QStackedWidget *>(tabs->currentWidget());
-    auto fields = [&] { return pages->currentWidget()->findChildren<QGroupBox *>(); };
-    auto *general = fields().first(), *local = fields().last();
-    check(general->title() == "General" && local->title() == "Current manuscript" && !local->isChecked(),
-          "the global and file-specific controls are embedded on the third tab");
-    auto heights = [](QGroupBox *group) { return group->findChildren<QSpinBox *>(); };
-    const auto checks = general->findChildren<QCheckBox *>();
-    for (int i = 0; i < 4; ++i) {
-        check(checks[i]->isChecked() == factory.titles.enabled[i] && heights(general)[i]->value() == factory.titles.height[i],
-              "all eight factory values are unchanged");
-        check(!heights(local)[i]->isEnabled() && !heights(general)[i]->accessibleName().isEmpty(),
-              "local heights start disabled and each general height has an accessible name");
-    }
-    auto *apply = buttons->button(QDialogButtonBox::Apply);
-    check(apply->isVisible() && buttons->button(QDialogButtonBox::Cancel)->isVisible() &&
-          !buttons->button(QDialogButtonBox::Close)->isVisible(), "spacing offers Apply, OK and Cancel");
-    local->setChecked(true);
-    heights(local)[TitleSpacing::BlankAfter]->setValue(4);
-    check(window.openDocumentInTab(second), "switch manuscripts with a pending spacing edit");
-    local = fields().last();
-    check(local->isChecked() && heights(local)[TitleSpacing::MarginBefore]->value() == 38,
-          "the page follows the second manuscript and shows its saved settings");
-    heights(local)[TitleSpacing::BlankBefore]->setValue(27);
-    apply->click();
-    other.titles.height[TitleSpacing::BlankBefore] = 27;
-    check(read(second + ".fmt") == other.encode() && read(first + ".fmt") == factory.encode(),
-          "Apply changes only the active manuscript companion");
-    check(window.openDocumentInTab(first) && heights(fields().last())[TitleSpacing::BlankAfter]->value() == 4,
-          "returning to the first manuscript retains its unapplied edit");
+    auto *automatic = generic->findChild<QCheckBox *>("autoBlankAfterParagraph");
+    check(automatic && automatic->isChecked(), "Generic Enter defaults to one intervening real blank");
+    check(generic->findChildren<QGroupBox *>().isEmpty() && crumb->findChildren<QGroupBox *>().isEmpty(),
+          "mode settings have no local manuscript controls");
+    before->setValue(35);
+    after->setValue(70);
+    blank->setValue(45);
+    automatic->setChecked(false);
+    tabs->setCurrentIndex(3);
+    gap->setValue(10);
+    check(firstEditor->writingSpacing() == defaults, "Apply stages the mode settings");
+    check(window.openDocumentInTab(second), "open a second manuscript with a pending settings edit");
+    auto *secondEditor = window.editor();
+    buttons->button(QDialogButtonBox::Apply)->click();
+    WritingSpacing expected;
+    expected.titles.height = {35, 70};
+    expected.blankHeight = 45;
+    expected.autoBlank = false;
+    expected.crumbGap = 10;
+    check(prefs.writingSpacing() == expected && firstEditor->writingSpacing() == expected &&
+          secondEditor->writingSpacing() == expected && Preferences(settingsFile).writingSpacing() == expected,
+          "Apply updates both open files and persists the app preferences");
+    check(read(first + ".fmt") == obsolete && !QFile::exists(second + ".fmt"),
+          "app preferences leave file companions alone");
+    gap->setValue(19);
     buttons->button(QDialogButtonBox::Cancel)->click();
     QApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+    check(prefs.writingSpacing() == expected, "Cancel keeps the applied settings");
     command(window, "Settings…")->trigger();
     dialog = window.findChild<QDialog *>("preferencesDialog");
     tabs = dialog->findChild<QTabWidget *>();
-    tabs->setCurrentIndex(2);
-    pages = qobject_cast<QStackedWidget *>(tabs->currentWidget());
-    general = fields().first();
-    local = fields().last();
-    buttons = dialog->findChild<QDialogButtonBox *>();
-    apply = buttons->button(QDialogButtonBox::Apply);
-    check(!local->isChecked() && heights(local)[TitleSpacing::BlankAfter]->value() == factory.titles.height[TitleSpacing::BlankAfter],
-          "Cancel discards the unapplied draft when Settings reopens");
-    heights(general)[TitleSpacing::BlankBefore]->setValue(22);
-    apply->click();
-    check(local->isChecked() && read(first + ".fmt") == factory.encode() &&
-          WritingSpacing::decode(prefs.settings().value("editor/title-spacing").toByteArray())->titles.height[TitleSpacing::BlankBefore] == 22,
-          "changing General preserves the file values and distinguishes the manuscript");
-    general->findChild<QPushButton *>()->click();
-    apply->click();
-    check(!local->isChecked(), "restoring General to the matching values clears Current manuscript");
-    check(window.openDocumentInTab(second), "revisit second manuscript for restoring its factory values");
-    fields().last()->findChild<QPushButton *>()->click();
-    apply->click();
-    check(!fields().last()->isChecked() && read(second + ".fmt") == factory.encode(),
-          "the manuscript Restore defaults applies all eight factory values to its own file");
-    write(second + ".fmt", "external edit");
-    fields().last()->setChecked(true);
-    heights(fields().last())[TitleSpacing::BlankBefore]->setValue(19);
-    heights(fields().first())[TitleSpacing::BlankBefore]->setValue(18);
-    buttons->button(QDialogButtonBox::Ok)->click();
-    check(dialog->isVisible() && read(second + ".fmt") == "external edit" &&
-          !pages->currentWidget()->findChild<QLabel *>()->text().isEmpty() &&
-          WritingSpacing::decode(prefs.settings().value("editor/title-spacing").toByteArray()) == factory,
-          "a conflicting file leaves Settings open, shows the error and preserves General and the external edit");
-    dialog->reject();
+    for (int page : {2, 3}) {
+        tabs->setCurrentIndex(page);
+        tabs->currentWidget()->findChild<QPushButton *>()->click();
+    }
+    dialog->findChild<QDialogButtonBox *>()->button(QDialogButtonBox::Ok)->click();
+    check(prefs.writingSpacing() == defaults && firstEditor->writingSpacing() == defaults &&
+          secondEditor->writingSpacing() == defaults, "both mode pages restore the factory settings");
 }
 
 void testEmphasisControls(const QTemporaryDir &directory)

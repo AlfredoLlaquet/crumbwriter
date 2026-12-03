@@ -88,10 +88,10 @@ void styleAndSpacingMatrix(ManuscriptEditor &editor)
     font.setPointSize(14);
     editor.setViewFonts(font, QFont("monospace", 12));
     // Give each configurable size a distinct value to catch swapped before/after fields.
-    for (int mask = 0; mask < 16; ++mask) {
+    for (int mask = 0; mask < 4; ++mask) {
         TitleSpacing spacing;
-        for (int side = 0; side < 4; ++side) spacing.enabled[side] = (mask & (1 << side)) != 0;
-        spacing.height = {10, 4, 13, 9};
+        for (int side = 0; side < 2; ++side) spacing.enabled[side] = (mask & (1 << side)) != 0;
+        spacing.height = {75, 35};
         editor.setTitleSpacing(spacing);
         const int before = spacing.enabled[TitleSpacing::BlankBefore] ? 1 : 0;
         const int after = spacing.enabled[TitleSpacing::BlankAfter] ? 1 : 0;
@@ -143,7 +143,7 @@ void sharedTitleLine(ManuscriptEditor &editor)
 {
     for (bool before : {false, true}) for (bool after : {false, true}) {
         TitleSpacing spacing;
-        spacing.enabled = {before, after, false, false};
+        spacing.enabled = {before, after};
         editor.setTitleSpacing(spacing);
         for (const auto& between : QStringList{"", "intervening prose", "\n"}) {
             const QString original = "━ Upper\n" + between + "\nLower";
@@ -166,8 +166,8 @@ void neighboringTitles(ManuscriptEditor &editor)
 {
     for (int sides = 0; sides < 4; ++sides) {
         TitleSpacing setting;
-        setting.enabled = {bool(sides & 1), bool(sides & 2), false, false};
-        setting.height = {10, 4, 10, 4};
+        setting.enabled = {bool(sides & 1), bool(sides & 2)};
+        setting.height = {70, 30};
         editor.setTitleSpacing(setting);
         for (int count : {0, 1, 2, 3, 5}) {
             for (bool fill : {false, true}) {
@@ -188,7 +188,7 @@ void neighboringTitles(ManuscriptEditor &editor)
                     const auto caret = caretOn(editor, row);
                     if (expected >= 0) {
                         auto f = editor.writingFont();
-                        f.setPointSize(setting.height[expected]);
+                        f.setPointSizeF(f.pointSizeF() * setting.height[expected] / 100.);
                         CHECK(qAbs(caret.height() - QFontMetricsF(f, &editor).height()) <= 2);
                     }
                     if (row) CHECK(caret.top() > caretOn(editor, row - 1).bottom());
@@ -208,7 +208,7 @@ void writingInWindow(MainWindow &window)
     auto *combo = window.findChild<QComboBox *>("lineStyle");
     CHECK(combo && combo->isEnabled());
     TitleSpacing spacing;
-    spacing.height[TitleSpacing::BlankAfter] = 4;
+    spacing.height[TitleSpacing::BlankAfter] = 30;
     editor.setTitleSpacing(spacing);
     editor.setFocus();
     combo->showPopup();
@@ -324,13 +324,12 @@ void saveAndRestore(Preferences &prefs, const QTemporaryDir &directory)
             key(editor, Qt::Key_S, {}, Qt::ControlModifier);
             QElapsedTimer wait;
             wait.start();
-            while ((read(path) != expected.toUtf8() || !QFile::exists(path + ".fmt") ||
-                    QFile::exists(path + ".fmt-pending")) && wait.elapsed() < 10000) {
+            while ((read(path) != expected.toUtf8() || QFile::exists(path + ".companions-pending")) && wait.elapsed() < 10000) {
                 QApplication::processEvents();
                 QThread::msleep(3);
             }
             CHECK(read(path) == expected.toUtf8());
-            CHECK(QFile::exists(path + ".fmt") && !QFile::exists(path + ".fmt-pending"));
+            CHECK(!QFile::exists(path + ".fmt") && !QFile::exists(path + ".companions-pending"));
             lastCaret = editor->textCursor().position();
         }
         CHECK(window.tabCount() == 2 && window.path() == last);
@@ -364,6 +363,7 @@ int main(int argc, char **argv)
     qputenv("XDG_STATE_HOME", directory.path().toUtf8());
     Preferences prefs(directory.filePath("prefs.ini"));
     prefs.settings().setValue("editor/live-save", false);
+    prefs.settings().setValue("editor/auto-blank-after-paragraph", false);
     auto font = prefs.manuscriptFont();
     font.setPointSize(14);
     prefs.setWritingFont(font);
@@ -382,6 +382,6 @@ int main(int argc, char **argv)
     sharedTitleLine(editor);
     neighboringTitles(editor);
     saveAndRestore(prefs, directory);
-    std::puts("Title workflows passed (192 style and spacing cases, 40 neighboring-title cases, window input and file round trips).");
+    std::puts("Title workflows passed (48 style and spacing cases, 40 neighboring-title cases, window input and file round trips).");
     return 0;
 }

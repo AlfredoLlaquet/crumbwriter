@@ -127,7 +127,11 @@ int main(int argc, char **argv)
     window.show();
     window.activateWindow();
     app.processEvents();
-    panel.jumpTo = [&](int position) { editor.jumpTo(position, false); editor.setFocus(); };
+    panel.jumpTo = [&](int position, bool alignTop) {
+        editor.jumpTo(position, !alignTop);
+        if (alignTop) editor.topCurrentCrumb();
+        editor.setFocus();
+    };
     editor.loadText("A Book//Crumb 1: Dream #12: a\nCrumb 2: Scene #2: b\nCrumb 3: Haiku #3: c\n"
                     "Crumb 4: Portrait #2: d");
     auto *list = panel.findChild<QTreeWidget *>("genreList");
@@ -394,6 +398,14 @@ int main(int argc, char **argv)
     key(genreSearch, Qt::Key_Return);
     check(editor.textCursor().positionInBlock() == 2 && receivesFocus(&editor),
           "the main title lands at its first visible character");
+
+    editor.loadText(QStringLiteral("A paragraph.\n").repeated(75) + QStringLiteral("— Final section\nThe end."));
+    panel.focusGenres();
+    genreSearch->setText("Final section");
+    key(genreSearch, Qt::Key_Return);
+    check(editor.textCursor().blockNumber() == 75 &&
+          editor.cursorForPosition(QPoint(2, 1)).blockNumber() == 75,
+          "choosing a title near the end puts it at the top of the writing view");
 
     editor.loadText("━ The «Moon»\n\n— The «sound» of snow\n\nA final «line».");
     check(list->findItems("The Moon", Qt::MatchExactly).size() == 1 &&

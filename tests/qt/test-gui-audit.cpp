@@ -867,7 +867,7 @@ int main(int argc, char **argv)
         themes = {parser.value("theme")};
     } else {
         const QRegularExpression requested(QRegularExpression::wildcardToRegularExpression(parser.value("view")));
-        const QStringList desktopViews{"main", "panel-searches", "bookmarks-list", "symbols",
+        const QStringList desktopViews{"main", "panel-searches", "bookmarks-list", "symbols", "symbols-emoji",
                                        "macos-menu-bar", "native-title-bar"};
         if (std::none_of(desktopViews.cbegin(), desktopViews.cend(), [&](const QString &id) {
                 return requested.match(id).hasMatch();

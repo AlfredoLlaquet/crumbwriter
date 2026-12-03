@@ -45,7 +45,7 @@ void key(QWidget *target, Qt::Key code, Qt::KeyboardModifiers mods = {}, const Q
 void catalogSearch()
 {
     const auto &catalog = SymbolCatalog::instance();
-    check(catalog.themes().size() >= 12 && catalog.search({}).size() >= 500, "curated resource is present");
+    check(catalog.themes().size() >= 30 && catalog.search({}).size() >= 12000, "curated and Unicode catalogs are present");
     auto first = [&](const QString &query) {
         auto rows = catalog.search(query);
         return rows.isEmpty() ? QString() : catalog.at(rows.first()).text;
@@ -57,10 +57,19 @@ void catalogSearch()
     check(first("0x2014") == QStringLiteral("—") && first("2014") == QStringLiteral("—") &&
           first(QStringLiteral("—")) == QStringLiteral("—"), "hexadecimal formats and pasted symbol");
     check(first("fávorite star") == QStringLiteral("★"), "accent-insensitive mixed keyword query");
+    check(first("red dot") == QStringLiteral("🔴") && first("blue dot") == QStringLiteral("🔵") &&
+          first("grinning face") == QStringLiteral("😀"), "ordinary color and emoji names");
+    check(first("woman technologist") == QStringLiteral("👩‍💻") &&
+          first("U+1F469 U+200D U+1F4BB") == QStringLiteral("👩‍💻") &&
+          first(QStringLiteral("🇪🇸")) == QStringLiteral("🇪🇸"), "emoji sequences are searchable by name, code or glyph");
+    const auto accent = catalog.search("U+0301");
+    check(!accent.isEmpty() && catalog.at(accent.first()).sample() == QStringLiteral("◌́") &&
+          catalog.at(accent.first()).text == QStringLiteral("́"), "display guides are separate from combining accents");
     const QString nbsp(QChar(0x00a0));
     check(catalog.search(nbsp).size() == 1 && first(nbsp) == nbsp, "pasted invisible symbol");
     check(!catalog.search("U+26").isEmpty() && catalog.search("U+D800").isEmpty() &&
-          catalog.search("U+FEFF").isEmpty() && catalog.search("U+0416").isEmpty(),
+          catalog.search("U+FEFF").isEmpty() && catalog.search("U+0416").isEmpty() &&
+          catalog.search("U+05D0").isEmpty() && catalog.search("U+4E00").isEmpty(),
           "hex prefix searches stay within the curated catalog");
     const QStringList oldGuillemets{"U+00AB", "U+00BB", "U+2039", "U+203A"};
     check(catalog.search({}, {}, &oldGuillemets).isEmpty(), "old favorites and recents cannot restore a guillemet");
@@ -194,6 +203,21 @@ void picker(QSettings &settings)
     check(nextGrid->model()->rowCount() == 1, "favorites persist across windows");
     key(nextGrid, Qt::Key_D, Qt::ControlModifier);
     check(nextGrid->model()->rowCount() == 0, "keyboard removes a favorite");
+    nextTheme->setCurrentIndex(0);
+    auto *nextSearch = next.findChild<QLineEdit *>("symbolSearch");
+    nextSearch->setText("woman technologist");
+    key(nextSearch, Qt::Key_D, Qt::ControlModifier);
+    editor.jumpTo(editor.manuscriptText().size(), false);
+    key(nextSearch, Qt::Key_Return);
+    check(editor.manuscriptText() == QStringLiteral("One goose👩‍💻"), "joined emoji inserted with its original code points");
+    editor.undo();
+    check(editor.manuscriptText() == "One goose", "an emoji sequence undoes in one edit");
+    next.openPicker();
+    nextTheme->setCurrentIndex(nextTheme->findText("Favorites"));
+    check(nextGrid->model()->rowCount() == 1 && nextGrid->currentIndex().data(Qt::UserRole) == QStringLiteral("👩‍💻"),
+          "the favorite identifies the whole emoji sequence");
+    nextTheme->setCurrentIndex(nextTheme->findText("Recently used"));
+    check(nextGrid->currentIndex().data(Qt::UserRole) == QStringLiteral("👩‍💻"), "recent list preserves emoji sequences");
 }
 }
 

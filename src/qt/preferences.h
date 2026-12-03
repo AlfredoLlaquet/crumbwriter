@@ -1,6 +1,7 @@
 #ifndef CRUMBWRITER_PREFERENCES_H
 #define CRUMBWRITER_PREFERENCES_H
 
+#include "writingspacing.h"
 #include <QFont>
 #include <QPalette>
 #include <QPointer>
@@ -8,9 +9,7 @@
 #include <functional>
 
 class QDialog;
-class QStackedWidget;
 class QWidget;
-class ManuscriptOptions;
 struct SynonymWritingSettings;
 
 class Preferences {
@@ -25,8 +24,8 @@ public:
     SynonymWritingSettings synonymSettings() const;
     QString lastDocument() const;
     void remember(const QString &path);
-    void show(QWidget *parent, ManuscriptOptions *manuscript);
-    void selectManuscript(QWidget *parent, ManuscriptOptions *manuscript);
+    void show(QWidget *parent);
+    WritingSpacing writingSpacing() const;
     void setWritingFont(const QFont &font);
     std::function<void()> changed;
 private:
@@ -34,8 +33,6 @@ private:
     QWidget *synonymPage(QWidget *parent);
     QSettings settings_;
     QPointer<QDialog> dialog_;
-    QPointer<QStackedWidget> titlePages_, paragraphPages_;
-    QPointer<ManuscriptOptions> currentManuscript_;
 };
 
 void showShortcutHelp(QWidget *parent);

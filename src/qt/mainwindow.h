@@ -10,6 +10,7 @@
 #include <functional>
 
 class QAction;
+class QActionGroup;
 class ManuscriptEditor;
 class ManuscriptSession;
 class Preferences;
@@ -67,6 +68,10 @@ protected:
 private:
     void buildToolbar(QVBoxLayout *layout);
     void buildMenu();
+    enum class TableCommand;
+    void buildTableMenu();
+    void updateTableMenu(bool generic, bool insideTable);
+    void runTableCommand(TableCommand command);
     void buildFormattingTools(QToolBar *bar);
     void syncFormattingTools();
     void applyLineStyle(int style);
@@ -126,6 +131,8 @@ private:
     QWidget *noticeBar_ = nullptr;
     QMenuBar *menuBar_ = nullptr;
     QMenu *fileMenu_ = nullptr;
+    QMenu *tableMenu_ = nullptr;
+    QActionGroup *tableCommands_ = nullptr;
     QFontComboBox *fontFamily_ = nullptr;
     QAction *writingFontControls_ = nullptr;
     QSpinBox *fontSize_ = nullptr;

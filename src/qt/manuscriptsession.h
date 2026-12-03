@@ -44,7 +44,7 @@ private:
     void setStatusMessage(const QString &message);
     void showNotice(const QString &message);
     void showNavigationStatus(const QString &message);
-    void jump(int position);
+    void jump(int position, bool alignTop = false);
     void goBack(bool forward);
     void appendCrumb();
     void numberingWarning(bool backward);

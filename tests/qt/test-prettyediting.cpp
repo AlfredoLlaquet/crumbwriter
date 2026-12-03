@@ -70,13 +70,13 @@ void syntaxAndEmphasis(ManuscriptEditor& editor)
     editor.loadText("— «abcd»");
     editor.jumpTo(5, false);
     key(editor, Qt::Key_Return, "\n");
-    source(editor, "— «ab»\n«cd»", "splitting formatted paragraphs balances each pair");
+    source(editor, "— «ab»\n\n«cd»", "splitting formatted paragraphs balances each pair");
     editor.undo();
     source(editor, "— «abcd»", "undo restores the heading and emphasis exactly");
     editor.loadText("— Title");
     editor.jumpTo(2, false);
     key(editor, Qt::Key_Return, "\n");
-    source(editor, "\n— Title", "splitting at the beginning preserves the heading on its text");
+    source(editor, "\n\n— Title", "splitting at the beginning preserves the heading on its text");
     editor.loadText("Plain\n— ‹North›\nSouth");
     editor.selectRange(0, int(editor.manuscriptText().size()), false);
     key(editor, Qt::Key_B, {}, Qt::ControlModifier);
@@ -265,7 +265,7 @@ void deferredSpaces(ManuscriptEditor& editor)
     editor.jumpTo(7, false);
     ime(editor, "  end  ");
     key(editor, Qt::Key_Return, "\n");
-    source(editor, "— Title end\n\nraw  words", "finishing a paragraph removes only its pending spaces and preserves neighboring source");
+    source(editor, "— Title end\n\n\nraw  words", "finishing a paragraph removes only its pending spaces and preserves neighboring source");
 }
 
 void rules(ManuscriptEditor& editor)

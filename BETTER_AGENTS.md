@@ -2,12 +2,12 @@ In this file, the agents must maintain the change history, record the decisions 
 
 # Crumb Writer
 
-Version 4.1.2. Created and directed by Alfredo Llaquet-Alsina. Implemented by ChatGPT.
+Version 4.1.3. Created and directed by Alfredo Llaquet-Alsina. Implemented by ChatGPT.
 
 ## Contents
 
 - [Decisions and maintenance directives](#decisions-and-maintenance-directives) · [Change history](#change-history) · [Complete repository file map](#repository-file-map)
-- [Version 4 development guide](#version-4-development-guide) · [Version 3.3 implementation guide](#version-33-implementation-guide) · [Software project working rules](#software-project-working-rules) · [Source and maintenance notes](#source-map-and-maintenance-notes)
+- [Version 4 development guide](#version-4-development-guide) · [Pretty Text tables](#pretty-text-tables) · [Version 3.3 implementation guide](#version-33-implementation-guide) · [Software project working rules](#software-project-working-rules) · [Source and maintenance notes](#source-map-and-maintenance-notes)
 - [Build, update and launch](#build-update-and-launch) · [Mode and manuscript structure](#mode-and-manuscript-structure) · [Word counts](#word-counts-statistics-and-daily-totals)
 - [Appearance and editing](#appearance-and-editing) · [Navigation and window keys](#navigation-and-window-keys) · [Symbols](#insert-symbol) · [Window layouts](#window-and-panel-layouts) · [Live movement selections](#live-movement-selections)
 - [Search and replacement](#search-and-replacement) · [Characters and Recurring](#characters-and-recurring) · [Word tools and links](#word-tools-web-addresses-and-status) · [American English spelling](#american-english-spelling)
@@ -40,6 +40,14 @@ Read this document before changing the repository. In the same change, enter the
 | Published installers are versioned with matching source and notices. | Take the version from the application header. Check installer names against the README and release notes. Stage the final tracked files before regenerating the OpenBSD distfile checksum. Verify a release on its intended source revision. | [Version](src/qt/buildinfo.h), [asset names](packaging/release/assets.py), [release checks](tests/test-release-assets.py), [port distfile builder](packaging/openbsd/dist.py), [release workflow](.github/workflows/release.yml) |
 
 ## Change history
+
+On December 3, 2026, development advanced to 4.1.3. Spacing became a preference of the writer. Two people can open the same manuscript with different blank-line heights. Generic mode stores real blank lines and Crumb mode draws its paragraph gap after the last wrapped row. Title-side insertion, shared-line precedence and the red writing hint still follow the adjacent title. Old `.fmt` files play no part in opening, identifying, saving, copying or recovering a manuscript. The two mode tabs replace the file-specific controls. [Preferences](src/qt/preferences.cpp) · [Editor layout](src/qt/manuscripteditor.cpp) · [Native saves](src/qt/documentstore.cpp)
+
+Generic manuscripts gained editable text tables. The Table menu creates the padded Unicode grid immediately. The writing view edits cells through a mapping to those same source characters. Text editing, navigation, resizing, repair and interchange all share the grid model. [Table operations](src/qt/prettytable.cpp) · [Editor commands](src/qt/editortable.cpp) · [Table menu](src/qt/tablecommands.cpp) · [Formatted export](src/qt/formattables.cpp)
+
+The About window now sets its minimum from its text and controls. Adding a Character or Recurring term selects it at the top of the visible list while preserving typing focus. Selecting a title puts its first wrapped line at the beginning of the writing area. The symbol picker now includes Unicode 18.0 emoji, colored dots, signs, punctuation and Latin characters. The next public Linux release uses one x86_64 Flatpak based on KDE 6.11. The OpenBSD port continues to identify its published source archive. [Navigation](src/qt/navigation.cpp) · [Term lists](src/qt/synonympanel.cpp) · [About](src/qt/aboutdialog.cpp) · [Catalog generator](data/update-symbols.py) · [Flatpak](packaging/flatpak/org.thecrumbs.CrumbWriter.json)
+
+The 4.1.3 spacing, settings, editing, smart list, title and interchange checks passed on Qt 6.8.2 with both the offscreen and X11 platforms. Tests cover two simultaneously open manuscripts, ordinary and title Enter, list numbering across several blanks, native caret geometry during composition and font sizes in HTML, DOCX and ODT. The About, symbol and navigation work also passed dedicated X11 interface checks. [Settings tests](tests/qt/test-manuscriptoptions.cpp) · [Smart lists](tests/qt/test-smartlists.cpp) · [Office formats](tests/qt/test-interchange.cpp) · [Desktop audit](tests/qt/gui-audit-windows.cpp)
 
 On December 2, 2026, development advanced to 4.1.2. The normal writing view explains refused clipboard pastes in the manuscript notice. Name the symbol, say whether it marks bold text, italic text, a title or a divider, and direct the writer to View → Show pretty text. The four guillemets are absent from the bundled symbol data, including searches through older favorites and recent selections. [Paste handling](src/qt/editorinput.cpp) · [Catalog](data/symbols.tsv)
 
@@ -104,7 +112,7 @@ The migration check compared the rendered guide with all 36 original headings an
 
 Crumb Writer 4 is the inaugural Pretty Text edition. The [README](README.md) describes the current controls. The [technical specification](docs/Pretty-Text-Format.txt) defines the UTF-8 source format. The version 3.3 guide and its operational examples below document the earlier edition and explain the files that the migration must read.
 
-Development is version `4.1.2`. The published 4.0 FreeBSD 15 package uses `4.0_3` so it upgrades all development builds through `4.0_2`. FreeBSD 14 uses `4.0`.
+Development is version `4.1.3`. The published 4.0 FreeBSD 15 package uses `4.0_3` so it upgrades all development builds through `4.0_2`. FreeBSD 14 uses `4.0`.
 
 The previous FreeBSD revision `4.0_1` had SHA-256 `ec79b27e3dab41553a61fbd438d4b1f82626be7c9e3a6cc9447e220f8df0e973`. FreeBSD 15.0 ran it with Qt 6.9.3 and 15.1 ran the same bytes with Qt 6.11.2. That upgrade preserved an existing manuscript and its companion files byte for byte. When changing bookmark conversion, run the standalone `make tests/qt/test-bookmarks` target as well as the CMake tests. Its link list must include the format companion, the Pretty Text parser and the C manuscript parser.
 
@@ -112,29 +120,39 @@ The previous FreeBSD revision `4.0_1` had SHA-256 `ec79b27e3dab41553a61fbd438d4b
 | --- | --- |
 | The manuscript must be readable in a word-wrapped plain text editor. | Keep each heading on its own single line with its exact prefix. Support any number of Main Titles at any position, all five numbered levels, nested emphasis, and whole-line dividers. Use the same parser in the writing view, navigation, search and rich export. |
 | Writers may edit the literal source. | Show pretty text uses one monospaced font, native wrapping and literal selection, clipboard and search. A raw edit preserves tabs, spaces, punctuation and blank lines. A view change must preserve undo history. |
-| Blank paragraphs and visual title margins have different meanings. | Keep the four enabled flags and four point heights in General and in the named manuscript’s `.fmt`. Defaults are 10 pt before and 6 pt after for both kinds. Only physical blanks start enabled. Check the file-specific values even when an effect is off. |
+| Spacing belongs to the writer. | Store the settings once per account in application preferences. Three Generic blank-line font heights default to 60% of the regular writing font. Crumb mode has one visual paragraph gap at 25% of regular text height. In Generic mode the default Enter inserts two actual breaks, including when splitting a title. The option can be disabled. |
 | A title is a real paragraph as soon as its style is chosen. | Save the complete prefix and separator even with zero words. The delimiter distinguishes an empty Title 1 from a literal lone em dash. A Regular Text → title change inserts a real paragraph on each enabled side in the same edit. Reuse an empty preceding paragraph only when it immediately follows another title. Changing title levels or reverting to Regular Text preserves existing lines. Review [source recognition](src/qt/prettytext.h), [editor layout and caret](src/qt/manuscripteditor.cpp), [keyboard input](src/qt/editorinput.cpp), and the [format reference](docs/Pretty-Text-Format.txt). |
-| Spacing follows adjacency and each side’s enable flag, independently of content. | Determine the regular paragraph’s size and red writing color from its neighboring titles. Paint a light-red hint on the active empty spacing line as a viewport overlay at the configured height. Suppress it during composition and in raw view. On a shared line try the lower title’s enabled before size, then the upper title’s enabled after size. Apply visual margins to titles only. End-of-title Enter enters the existing regular line when insertion after is on, or creates one if needed. Give editable paragraphs the same font size in formatted exports from either view, including the paragraph mark in DOCX and the paragraph style in ODT. Keep raw editing literal. Exercise [document interchange](tests/qt/test-interchange.cpp), [title spacing](tests/qt/test-titlespacing.cpp) and the [full title workflow](tests/qt/test-titleworkflow.cpp). |
-| Writers can reach formatting and term operations at their normal points of use. | Keep **Writing**, **Terms**, **Title spacing**, and **Paragraph spacing** in order in [Settings](src/qt/preferences.cpp). Keep independent B and I checkboxes before Style in the [toolbar](src/qt/formattingtoolbar.cpp). A selected rule has the paragraph selection color for four pixels on each side. In either [term panel](src/qt/synonympanel.cpp), right-click must target the clicked entry with one gesture. Pair the direct-add character and recurring commands and Ctrl+Shift+C/R in [window actions](src/qt/windowcommands.cpp). |
+| Title-side spacing follows adjacency and each side’s enable flag. | On a shared regular line use the lower title’s enabled before height, then the upper title’s enabled after height. Apply the corresponding size and red writing color when the line contains words. Paint the red hint only on an active empty title-side line outside composition and literal editing. Keep tables at their own metrics. With automatic blank lines off, Enter at the end of a title can move into its existing after line. Give the same percentages to the DOCX paragraph mark, ODT paragraph style and HTML paragraph in both views. [Title spacing](tests/qt/test-titlespacing.cpp) · [Title workflows](tests/qt/test-titleworkflow.cpp) · [Interchange](tests/qt/test-interchange.cpp) |
+| Writers can reach formatting and term operations at their normal points of use. | Keep Writing, Terms, Generic mode and Crumb mode in this order. Writing arranges its checkboxes in two columns. Smart lists and Number titles in smart lists share the Generic page. Apply and OK save the mode settings across open documents. Ctrl+Shift+C/R selects the inserted term or existing alias and scrolls it into view at the top while keeping typing focus. Title jumps align the first wrapped line at the top. [Settings](src/qt/preferences.cpp) · [Term panels](src/qt/synonympanel.cpp) · [Navigation](src/qt/navigation.cpp) |
 | Automatic operations need feedback while they run, even when they finish quickly. | Show the filename in the existing status footer for open, import and export. Report the tab number and total during session restoration and the scope on explicit list recalculation. Restore the prior status afterward. Review [main window](src/qt/mainwindow.cpp), [tabs](src/qt/manuscripttabs.cpp), [session restoration](src/qt/workspacestate.cpp), and [commands](src/qt/windowcommands.cpp). |
 | GitHub readers and Help readers should find the same material offline. | Preserve README heading anchors, including nested technical topics. Run the independent [documentation structure and release-download checks](tests/test-release-assets.py) and [Qt Help navigation checks](tests/qt/test-release31.cpp). |
-| Existing manuscripts must survive migration. | Inspect the exact filename and its companions before creating files. Convert recognized legacy headings and emphasis in memory. Remap bookmark positions. An ordinary save publishes a recoverable conversion and Save As preserves the original. Keep damaged current-format companions available for repair. |
-| Numbering and punctuation are editing aids. | Suggestions stay out of saved text until accepted. Recalculate affected items and inherited numbering, preserve explicit restarts and unrelated branches, and group edits with their undo action. Raw editing bypasses automation. |
+| The writer can explicitly open a manuscript from an earlier edition. | Normal Open reads Pretty Text. File → Open As handles explicit legacy translation, converting headings and emphasis in memory and mapping bookmark positions. An ordinary save publishes a recoverable conversion. Save As preserves the original and carries its authored companion data. |
+| Numbering and punctuation are editing aids. | Suggestions stay outside the source until accepted. Preserve explicit restarts and inherited numbering while skipping any number of intervening blank lines. Group the original edit and any renumbering in one undo step. Inside a table use the logical paragraphs in the active column, including the other lines of the current cell. |
 | Typing remains responsive while saving. | Begin the timer on the first unsaved edit and capture consistent revisions for the background worker. Defaults are 300 seconds and deletion copying off. Verify key-to-paint latency on a manuscript of at least 25,000 paragraphs. |
 | A public FreeBSD package must upgrade the development packages already installed. | Set release revisions in [assets.py](packaging/release/assets.py). The [native builder](packaging/unix/build.py) records the same revision in the filename and the package manifest. The [install test](packaging/unix/test-install.sh) installs an earlier package, upgrades it, checks the installed version and personal files, and removes the editor. For FreeBSD 15, the version 4.0 upgrade goes from 4.0_2 to 4.0_3. |
 | An OpenBSD port identifies a specific published distfile. | Keep DISTNAME, SITES, distinfo, and PLIST together for that source archive. Generate the 4.0 checksum from the release checkout and preserve it when changing the README after publication. The port installs BETTER_AGENTS.md, Pretty-Text-Format.txt, and unicode-LICENSE.txt. |
 
+### Pretty Text tables
+
+The **Table** menu is available in Generic mode. Insert Table asks for row and column counts, border style and total width in character positions, initially 120. Fine, thick and double use matching strokes throughout. Mixed uses a thick outside frame with fine internal rules. Reserve one space on each side of the writable text. For C columns, the total width equals the sum of their text widths plus 3C + 1. A one-character column therefore has three positions inside the rails. Divide the initial available width evenly, distributing leftover positions deterministically. Each row grows to its tallest wrapped cell. Measure grapheme clusters in display positions so combining marks and wide emoji keep the rails aligned. [Grid model and parser](src/qt/prettytable.cpp) · [Format reference](docs/Pretty-Text-Format.txt)
+
+Add or Delete Row and Add or Delete Column operate on the active cell. Change Table Width adjusts the columns to fit. Change Column Width takes a text width and distributes the remaining room among the other columns. A one-column table adjusts its total width to fit that column. If a column or wide character cannot fit, report the reason and preserve the source. Delete Table removes the grid. Change Table to Normal Text keeps each row’s contents in reading order. Both operations support Undo. Recover a damaged grid when the parser can account for the original cells and their contents. An ambiguous set of lines remains ordinary source text. [Table menu](src/qt/tablecommands.cpp) · [Parser tests](tests/qt/test-prettytable.cpp) · [Menu tests](tests/qt/test-tablecommands.cpp)
+
+In the writing view, Tab and Shift+Tab traverse cells in reading order. Arrows move through the text and continue into the adjoining cell at its boundary. Enter creates paragraphs inside a cell. Title styles and dividers are unavailable there. Smart lists read the active column independently of its neighbors. The editor draws the border at the width allowed by the viewport. The width commands edit the manuscript’s character grid. Pretty Text view gives direct access to every border, space and line break. [Editing and movement](src/qt/editortable.cpp) · [Border painting](src/qt/tableview.cpp) · [Editor tests](tests/qt/test-tableediting.cpp)
+
+Export native tables in Word, OpenDocument and HTML, draw the cells on PDF pages and place the grid in a fenced block for Markdown. Plain and fixed-width text exports preserve the literal grid, including padding. Recognize tables before fixed-column detection or prose reflow. [Document conversion](src/qt/documentformats.cpp) · [Formatted tables](src/qt/formattables.cpp) · [Office tables](src/qt/officetables.cpp) · [Export tests](tests/qt/test-tableexports.cpp)
+
 ### Reproducing the version 4 checks
 
-Run `make check` with a Qt display and the supported English dictionaries installed. The dedicated `tests/qt/test-prettytext` executable uses actual editor keystrokes, temporary manuscript and companion files, and offline format conversions. It exercises all six title styles, both emphasis nesting orders, stacked rules, automatic list restarts and inherited numbering, literal source saves, settings equality, bookmark relocation, interrupted conversion and DOCX, ODT and HTML round trips. Run from the repository root so the test can compare the embedded format reference to the distributed file.
+Run `make check` with a Qt display and the supported English dictionaries installed. The dedicated `tests/qt/test-prettytext` executable uses actual editor keystrokes, temporary manuscript and companion files, and offline format conversions. It exercises all six title styles, both emphasis nesting orders, stacked rules, automatic list restarts and inherited numbering, literal source saves, bookmark relocation, interrupted conversion and DOCX, ODT and HTML round trips. Run from the repository root so the test can compare the embedded format reference to the distributed file.
 
-For title changes, exercise a fresh tab, existing prose, top and bottom of the file, all six heading styles, and long wrapped text. Cross all four before/after insertion choices with the margin switches. Read the actual saved UTF-8 bytes after editing, undo, redo, switching views, and reopening. Test one shared line with just the upper side enabled, just the lower side enabled, both enabled, and neither. Repeat with text in that line. Independently check term actions from both lists, with focus elsewhere, hidden panels, and synonyms. Check both formatting checkboxes together and apart, selected rules, and the offline Help links through the normal controls.
+For title changes, exercise a fresh tab, existing prose, top and bottom of the file, all six heading styles, and long wrapped text. Cross all four before/after insertion choices with empty and populated titles. Verify the 48 style cases and 40 neighboring-title cases. Check both choices for automatic blank lines. Read the actual saved UTF-8 bytes after editing, undo, redo, switching views, and reopening. Test one shared line with just the upper side enabled, just the lower side enabled, both enabled, and neither. Repeat with text in that line. Independently check term actions from both lists, with focus elsewhere, hidden panels, and synonyms. Check both formatting checkboxes together and apart, selected rules, and the offline Help links through the normal controls.
 
 The [source parser](src/qt/prettytext.cpp) reads one paragraph at a time and maps visible characters to offsets in the original Qt string. Formatted search, clipboard, and emphasis commands need those mappings. A divider occupies a physical paragraph. The writing view can paint one stroke for it while the raw view selects any of its 25 characters. Keep ordinary cursor movement, raw IME commits, and the two-step formatting shortcuts covered by editor tests.
 
-The [list engine](src/qt/genericlist.cpp) records membership before a structural edit, when the difference between a restart and an impending gap is still known. It reconciles edited body items and numbered descendants with the surviving text. Raw edits and ordinary file opening bypass that process. The [spacing settings](src/qt/writingspacing.h) store the four title rows in the matching `.fmt` companion. Their keys are `blankBefore`, `blankAfter`, `marginBefore`, and `marginAfter`, each with an `enabled` flag and an integer `points` height. The companion also stores `paragraphSpacing` with integer `crumb` and `generic` percentages. File equality compares both percentages and even the inactive title heights.
+The [list engine](src/qt/genericlist.cpp) records membership before a structural edit, when the difference between a restart and an impending gap is still known. Follow a list across blank lines until ordinary text or another list changes the scope. Settings are applied by the [preferences dialog](src/qt/preferences.cpp) to every open [manuscript session](src/qt/manuscriptsession.cpp). Check inactive tabs, closing and reopening Settings and starting a second instance with the same preference store. [Settings regression](tests/qt/test-manuscriptoptions.cpp)
 
-On the GUI thread the [manuscript model](src/qt/crumbmodel.cpp) captures a revision-stable list of implicitly shared Qt strings, one per source paragraph. The [native save worker](src/qt/documentstore.cpp) joins and validates the snapshot, encodes UTF-8, and writes it while the writer continues typing. The [format companion](src/qt/formatcompanion.cpp) coordinates publication of native and converted text with its sidecars. During an operation that involves several files, the adjacent `.fmt-pending` journal records the old and new manuscript fingerprints and the required companion changes. Opening checks a pending transaction before using `.fmt` for identification. A failed conversion or a changed on-disk companion must remain recoverable.
+The [manuscript model](src/qt/crumbmodel.cpp) captures a revision-stable list of one shared Qt string per physical paragraph. The [native worker](src/qt/documentstore.cpp) joins and validates the snapshot, encodes UTF-8 and writes it while the writer continues typing. For Save As and explicit legacy conversion, the [companion transaction](src/qt/formatcompanion.cpp) records old and new manuscript fingerprints and the authored sidecar changes in `.companions-pending`. An interrupted write resumes under the same `.companions-write.lock`. Check for conflicts before updating bookmarks, names or dictionary data, and retain the original files after a failed conversion or copy.
 
 The [offline Help browser](src/qt/helpwindow.cpp) builds its topics from the bundled README. Its home and table of contents open the exact format reference directly inside the program. Find and Copy in the format viewer operate on the literal source characters. Test it with `test-release31` and compare the bytes in the Qt resource and in the installed document. For the FreeBSD package, check the project, MyThes, BSD first, and Unicode notices under `/usr/local/share/doc/crumbwriter` and verify the word data supplied by its package dependencies.
 
@@ -157,13 +175,13 @@ All 3,600 keys arrived with their expected caret positions. The largest end-of-p
 | [docs/Pretty-Text-Format.txt](docs/Pretty-Text-Format.txt) | The normative format and editor recommendations, distributed verbatim in offline Help and installed documentation. |
 | [data/hidden-syntax.ttf](data/hidden-syntax.ttf) | Original zero-advance font used for hidden source characters in the formatted editor. |
 | [src/qt/prettytext.h](src/qt/prettytext.h) and [prettytext.cpp](src/qt/prettytext.cpp) | Heading and divider recognition, emphasis parsing, visible characters and mappings back to the source. |
-| [src/qt/writingspacing.h](src/qt/writingspacing.h) | Factory values, validation and serialization for title and paragraph spacing, including title-only files. |
-| [src/qt/formatcompanion.h](src/qt/formatcompanion.h) and [formatcompanion.cpp](src/qt/formatcompanion.cpp) | Exact-file recognition, older-format translation, bookmark mapping and conversion recovery. |
+| [src/qt/writingspacing.h](src/qt/writingspacing.h) | Defines the application-wide Generic title and ordinary blank percentages, automatic blank-line setting, and Crumb paragraph gap. |
+| [src/qt/formatcompanion.h](src/qt/formatcompanion.h) and [formatcompanion.cpp](src/qt/formatcompanion.cpp) | Converts earlier formats on explicit request, maps bookmarks and recovers interrupted manuscript and companion transactions. |
 | [src/qt/textimport.cpp](src/qt/textimport.cpp) | Encoding and fixed-width detection, logical paragraphs, and underlined headings for text import. |
 | [tests/qt/test-prettytext.cpp](tests/qt/test-prettytext.cpp) | Editor, persistence, migration, import, export and format-reference regression cases for version 4. |
 | [tests/qt/test-prettyediting.cpp](tests/qt/test-prettyediting.cpp) | Exercises formatted and literal editing, including forward Delete with both keyboard event payloads, paragraph joins, selection, undo, emphasis, dividers, and hidden characters. |
 | [tests/qt/test-smartlists.cpp](tests/qt/test-smartlists.cpp) | Exercises the editor’s body lists and numbered headings through edits that split, join, restart, or move items. |
-| [tests/qt/test-titlespacing.cpp](tests/qt/test-titlespacing.cpp) | Checks physical title blanks, their red text and transient hint, visual margins, file settings, and safe changes between native manuscript formats. |
+| [tests/qt/test-titlespacing.cpp](tests/qt/test-titlespacing.cpp) | Checks physical title blanks, red hints, percentage-based font metrics and Crumb paragraph gaps, plus safe explicit conversion and Save As. |
 | [tests/qt/test-titleworkflow.cpp](tests/qt/test-titleworkflow.cpp) | Drives formatting from the window and editor, including title creation, visible line and caret sizes, adjacent titles, and persistence across edits. |
 | [tests/qt/test-interchange.cpp](tests/qt/test-interchange.cpp) | Checks encoding detection, fixed-column reflow, structure recognition, and fidelity of imported and exported text. |
 | [tests/qt/test-writingcommands.cpp](tests/qt/test-writingcommands.cpp) | Exercises window actions, raw formatting controls, searching and replacing visible text, character and dictionary additions, and per-manuscript genre order. |
@@ -391,25 +409,9 @@ pkg-config, supplied by pkgconf.
 
 ### Installing the FreeBSD and Linux release packages
 
-Use the package for the target OS, release series and architecture. Every
-installer carries its version. The README links directly to the exact assets
-under releases/download/v3.3/. Release checks exercise FreeBSD 15.1, 14.4,
-and 14.5 (the latter two share one binary), Ubuntu 24.04 and 26.04, and
-Debian 13. The install commands below assume a local download for amd64.
+For the published 4.0 assets, follow the versioned download links and installation commands in the README. For the 4.1.3 development build, install the FreeBSD 15.1 amd64 test package as root with `pkg install ./crumbwriter-4.1.3-FreeBSD-15-amd64.pkg`. An upgrade uses the same command with the new package filename. [Reader installation guide](README.md) · [FreeBSD package lifecycle](packaging/unix/test-install.sh)
 
-```text
-FreeBSD 15.x   pkg install ./crumbwriter-3.3-FreeBSD-15-amd64.pkg
-FreeBSD 14.x   pkg install ./crumbwriter-3.3-FreeBSD-14-amd64.pkg
-Ubuntu 24.04   sudo apt install ./crumbwriter_3.3-ubuntu24.04_amd64.deb
-Ubuntu 26.04   sudo apt install ./crumbwriter_3.3-ubuntu26.04_amd64.deb
-Debian 13      sudo apt install ./crumbwriter_3.3-debian13_amd64.deb
-```
-
-On FreeBSD run pkg as root. For an update, close the editor, download the
-new asset and repeat the install command with its filename. apt remove
-crumbwriter or pkg delete crumbwriter removes the editor. Documents, backups
-and companions remain in their original folders. See README.md for source
-installation, expected compatibility, and the system launcher.
+For Linux, the next public release builds one x86_64 Flatpak. Once the release has been published, install the downloaded bundle with `flatpak install --user ./CrumbWriter-4.1.3-Linux-x86_64.flatpak` and launch it with `flatpak run org.thecrumbs.CrumbWriter`. This model replaces separate Ubuntu and Debian downloads. Preserve version-specific filenames and checksums for releases already published. [Release filenames](packaging/release/assets.py) · [Flatpak recipe](packaging/flatpak/org.thecrumbs.CrumbWriter.json)
 
 ### First installation on Windows and macOS
 
@@ -439,12 +441,12 @@ Personal manuscripts and their companion files live outside the app.
 
 ### Verify a download
 
-Every public installer has a signed GitHub build record (an artifact
+Use the filenames from the corresponding published release. Every public installer has a signed GitHub build record (an artifact
 attestation). In its download directory, a signed-in GitHub CLI can identify
 the workflow and source revision that produced this exact file.
 
 ```text
-gh attestation verify crumbwriter_3.3-ubuntu24.04_amd64.deb --repo AlfredoLlaquet/crumbwriter
+gh attestation verify CrumbWriter-4.1.3-Linux-x86_64.flatpak --repo AlfredoLlaquet/crumbwriter
 gh attestation verify crumbwriter-3.3-FreeBSD-15-amd64.pkg --repo AlfredoLlaquet/crumbwriter
 gh attestation verify CrumbWriter-3.3-Windows-x64-Setup.exe --repo AlfredoLlaquet/crumbwriter
 gh attestation verify CrumbWriter-3.3-macOS-Universal.dmg --repo AlfredoLlaquet/crumbwriter
@@ -456,7 +458,7 @@ the output of the corresponding command with SHA256SUMS on the same release.
 ```text
 Get-FileHash .\CrumbWriter-3.3-Windows-x64-Setup.exe -Algorithm SHA256
 shasum -a 256 CrumbWriter-3.3-macOS-Universal.dmg
-sha256sum crumbwriter_3.3-ubuntu24.04_amd64.deb
+sha256sum CrumbWriter-4.1.3-Linux-x86_64.flatpak
 sha256 -q crumbwriter-3.3-FreeBSD-15-amd64.pkg
 ```
 
@@ -628,62 +630,9 @@ Read The Game          https://www.thecrumbs.org/Reader/?crumb=1
 
 ### Writing novels and other prose in Generic mode
 
-The writer types consecutive prose paragraphs on consecutive file lines.
-The editor wraps each line to the available width. These six file lines
-form the worked example in the reader guide.
+Each prose paragraph occupies one physical line. A title starts with a Pretty Text prefix on that line. The writing view wraps long paragraphs to the window and shows titles in their selected size. Main Title and Titles 1 through 5 can appear anywhere. In the writing view, Enter normally inserts a blank line and moves to the following paragraph. An ordinary blank and the blank on either side of a title each have their own percentage in Settings → Generic mode. Converting a paragraph into a title inserts its enabled title-side blanks in one undoable edit. [Format reference](docs/Pretty-Text-Format.txt) · [Settings](src/qt/preferences.cpp)
 
-```text
-The Harbor of Borrowed Tides
-============================
-The Night Clerk
----------------
-At dusk the harbor clerk signed for a tide that had arrived in six wooden crates.
-By dawn the water had learned the shape of the pier.
-```
-
-A confirmed = marker directly beneath file line one makes that line Main
-Title. A level-one heading anywhere else is Title 1. An unmarked opening is
-regular text regardless of case, punctuation or neighboring blank lines.
-Applying Main Title explicitly to a previously inferred title writes the marker.
-Other marker characters on the second file line remain literal.
-
-GenericParagraph recognizes a row of matching ASCII characters starting in
-column one. The characters =, -, ~ and . mean levels 1 through 4. One mark
-suffices. A new marker stays provisional while the writer is on its row,
-including during background saves. A following space permits a list item
-or prose to develop. When the caret leaves an otherwise marker-only row,
-the editor confirms it. DocumentStore normalizes a confirmed marker to the
-number of visible graphemes in its heading, including spaces; guillemet
-markup follows the manuscript's literal setting. Existing hyphen headings
-naturally enter level two. Each marker belongs to text immediately above.
-
-The Main Title uses the existing 1.70-times writing font size. Its weight,
-markup underline, spacing rules, navigation and outline level all follow
-Title 1. The four levels use sizes of 1.48, 1.30, 1.16 and 1.00 times the
-writing font. Ctrl+Shift+F9 reveals solid underlines for levels 1–2 and
-dotted ones for levels 3–4. Blank writing lines keep their ordinary height.
-Ctrl+Shift+4 opens Titles. Document order shows the heading hierarchy.
-Alphabetical order disambiguates repeated names using their ancestors.
-The active heading follows navigation without taking keyboard focus.
-Formatted exports use outline level 1 for both the Main Title and Title 1,
-with the larger type on the Main Title. Imports map external heading ranks
-to the corresponding manuscript markers.
-
-A publishing script can map the book title to h1, chapters to h2, and each
-ordinary line to a paragraph in HTML. In the example grep -nF 'six wooden
-crates' Harbor.txt identifies the entire paragraph on the fifth file line. The
-README explains how the same source supports revision and ebook or print
-publication.
-
-Ctrl+Shift+4 searches Titles, listing the general title and the chapters
-in document order by default. Shift+F7 switches to alphabetical order.
-The choice for Titles is independent of the genre sort preference. Enter
-jumps to the highlighted heading. End of document stays last in either order
-and moves to the end of the last real paragraph, skipping trailing markers,
-blank lines and virtual space. Ctrl+Shift+3 searches the full text of
-visited paragraphs while displaying their openings. Blank separators and
-unaccepted movement previews do not enter visit history. Ctrl+Shift+I opens
-live statistics for nonblank paragraphs and their total and average words.
+Ctrl+Shift+4 searches Titles. Document order shows the hierarchy. Shift+F7 changes to alphabetical order. Choosing a title places its beginning at the top of the writing area. End of document stays last and moves to the end of the last real paragraph. Ctrl+Shift+3 searches the text of visited paragraphs and Ctrl+Shift+I opens the statistics for nonblank paragraphs. [Titles panel](src/qt/navigation.cpp) · [Navigation tests](tests/qt/test-navigation.cpp)
 
 ## Word counts, statistics and daily totals
 
@@ -976,11 +925,10 @@ Ctrl+U opens a modeless visual picker with Search focused. Search by an
 ordinary description, Unicode name, theme, the glyph itself, or a hex code
 such as U+2661. A search for "outline heart" finds ♡. Themes group
 punctuation, typography, music, arrows, mathematics, and other symbols.
-The catalog has 729 symbols in 17 themes. The preview shows the glyph,
-its name and code point. Space characters have a visible width guide.
+The 4.1.3 catalog includes 13,306 insertions across 32 themes, drawn from Unicode 18.0 and Emoji 18.0. Search for red dot or blue dot, a Latin character, or a full emoji sequence. The preview shows its glyph, name and code points. Space characters have a visible width guide.
 The catalog is built into the executable.
 The original themes and search terms accompany Unicode character names.
-The source and distribution notice for the names is in data/symbols.tsv.
+The [generator](data/update-symbols.py) reads the official Unicode data and emoji sequence files. Keep the four reserved guillemets absent from the picker, including recent and favorite entries. Ship the [Unicode license](data/unicode-LICENSE.txt) with the catalog.
 
 Alt+S or Ctrl+F focuses Search, including from the open theme menu.
 Alt+T or Ctrl+T opens the theme selector. Down enters the
@@ -1499,13 +1447,10 @@ It opens a real editor window, decodes the icon, reads the embedded license,
 checks US spelling, a curly-apostrophe contraction and a real thesaurus lookup, and round-trips a
 Unicode-named manuscript with its backup and personal dictionary. The
 Windows and Mac checks require the dictionaries shipped inside that package.
-Ubuntu and FreeBSD package tests install on a clean target, upgrade an older
-package fixture, launch and smoke-test the installed editor, and remove it.
-They verify personal manuscripts and companion files survive the lifecycle. Some minimal Ubuntu installations omit optional
-documentation when unpacking packages. Check the manual and notices in the
-download itself and the mandatory copyright file after the package is installed.
-Fresh runner jobs exercise installing, updating and removing the desktop app.
-The public release workflow also runs the FreeBSD and Linux suites.
+FreeBSD package checks exercise clean installation, upgrades, launch, removal and preservation of personal files. The full release workflow builds one Linux Flatpak against the KDE 6.11 SDK. Its test installs the bundle in a fresh account, launches the GUI and opens a second file through desktop activation. It exercises upgrade, removal, content retention and the bundled dictionaries. The Linux native check also builds and runs the editor independently of packaging. The FreeBSD 15-only development target builds only its named test package. [Checks workflow](.github/workflows/check.yml) · [Flatpak build](packaging/flatpak/build.sh) · [Flatpak installation test](packaging/flatpak/test-install.sh)
+
+A full development check generates temporary OpenBSD port metadata for the exact development source. The tracked port stays bound to the published distfile throughout development. To prepare a release, stage the source changes, run `python3 packaging/openbsd/dist.py /tmp/crumbwriter-port-source --update-distinfo`, and commit the updated port Makefile and distinfo together before publication. The release workflow passes `release=true` to the shared checks so they validate the committed release metadata. [Port tool](packaging/openbsd/dist.py) · [OpenBSD workflow](.github/workflows/openbsd.yml) · [Publication](.github/workflows/release.yml)
+
 The release source must belong to development or the default branch. The version
 comes from buildinfo.h. A versioned release branch or tag selects the commit,
 as does a manual run on development or the default branch. An existing tag
@@ -1515,10 +1460,10 @@ fast-forward main to the documentation commit.
 
 All required platform jobs must pass before publication. The publishing job
 collects their tested installers and matching source archives, computes
-SHA256SUMS, and obtains GitHub build attestations for all eight packages and the
+SHA256SUMS, and obtains GitHub build attestations for the release packages and the
 checksum list. It uploads everything to a draft, checks the uploaded file
 digests, and publishes the release. It then verifies GitHub’s immutable
-release record and all eight downloadable packages with gh release verify and
+release record and all downloadable packages with gh release verify and
 gh release verify-asset. A correction to a published build uses a new version.
 The installed editor and ordinary downloads do not require GitHub CLI.
 
@@ -1784,6 +1729,7 @@ Every link below identifies one tracked file. Paired headers and implementations
 | [16×16](data/icons/16x16/apps/org.thecrumbs.CrumbWriter.png), [24×24](data/icons/24x24/apps/org.thecrumbs.CrumbWriter.png), [32×32](data/icons/32x32/apps/org.thecrumbs.CrumbWriter.png), [48×48](data/icons/48x48/apps/org.thecrumbs.CrumbWriter.png), [64×64](data/icons/64x64/apps/org.thecrumbs.CrumbWriter.png), [128×128](data/icons/128x128/apps/org.thecrumbs.CrumbWriter.png), [256×256](data/icons/256x256/apps/org.thecrumbs.CrumbWriter.png) | Provides the application icon rasterized at each listed size for the desktop and Qt resources. The macOS icon builder uses this artwork too. |
 | [org.thecrumbs.CrumbWriter.desktop](data/org.thecrumbs.CrumbWriter.desktop) | Defines the desktop launcher, application icon, executable and supported file type. |
 | [symbols.tsv](data/symbols.tsv) | Supplies the offline Insert Symbol catalog, including glyphs, code points, names, search terms and themes. |
+| [update-symbols.py](data/update-symbols.py) | Regenerates the Unicode symbols and emoji sequences from local Unicode 18.0 data, retaining the curated catalog. |
 | [unicode-LICENSE.txt](data/unicode-LICENSE.txt) | Preserves the Unicode data license that ships with the symbol catalog. |
 
 ### Platform packaging
@@ -1803,8 +1749,12 @@ Every link below identifies one tracked file. Paired headers and implementations
 | [distinfo](packaging/openbsd/port/distinfo) | Records the SHA-256 digest and byte size of the distfile expected by the port. |
 | [DESCR](packaging/openbsd/port/pkg/DESCR) | Supplies the package’s description for the OpenBSD ports and package tools. |
 | [PLIST](packaging/openbsd/port/pkg/PLIST) | Lists the files installed by the port and the desktop database and icon-cache updates. |
-| [build.py](packaging/unix/build.py) | Turns the normal Unix installation tree into FreeBSD pkg and Debian-family packages, including earlier-version upgrade fixtures. |
-| [test-install.sh](packaging/unix/test-install.sh) | Tests package contents, clean install, launch, upgrade and removal on FreeBSD and Debian-family systems. |
+| [org.thecrumbs.CrumbWriter.json](packaging/flatpak/org.thecrumbs.CrumbWriter.json) | Pins modules, runtime, application ID and desktop permissions for the Linux Flatpak. |
+| [org.thecrumbs.CrumbWriter.metainfo.xml.in](packaging/flatpak/org.thecrumbs.CrumbWriter.metainfo.xml.in) | Provides the installed app’s AppStream metadata, release version and date. |
+| [build.sh](packaging/flatpak/build.sh) | Exports the x86_64 Linux bundle and its corresponding sources from the checked-out git revision. |
+| [test-install.sh](packaging/flatpak/test-install.sh) | Installs, launches, upgrades and removes the Flatpak in an isolated account. |
+| [build.py](packaging/unix/build.py) | Builds a FreeBSD pkg from the Unix installation tree with the manifest, notices and matching upgrade fixture. |
+| [test-install.sh](packaging/unix/test-install.sh) | Tests FreeBSD pkg contents, clean install, launch, upgrade and removal while preserving the writer’s files. |
 | [PDF-HELPER.txt](packaging/windows/PDF-HELPER.txt) | Documents the separate Poppler PDF reader, its build and the source and notices shipped with it. |
 | [crumbwriter.ico](packaging/windows/crumbwriter.ico) | Supplies the Windows executable and installer icon. |
 | [crumbwriter.manifest](packaging/windows/crumbwriter.manifest) | Declares the executable’s Windows compatibility and runtime settings. |
@@ -1822,6 +1772,7 @@ Every link below identifies one tracked file. Paired headers and implementations
 | [3.0.md](packaging/release/changes/3.0.md) | Records the 3.0 release changes to tabs, structured prose, backup comparison and package coverage. |
 | [3.1.md](packaging/release/changes/3.1.md) | Records the 3.1 changes to menus, document conversion, restoration, offline help and the OpenBSD package. |
 | [3.2.md](packaging/release/changes/3.2.md) | Records the 3.2 changes to folded heading markers, new tabs and choosing a name to insert. |
+| [4.1.3.md](packaging/release/changes/4.1.3.md) | Summarizes 4.1.3 features and the next Linux release’s Flatpak distribution. |
 | [3.3.md](packaging/release/changes/3.3.md) | Records the 3.3 changes to explicit first-line titles and two-key commands. |
 | [notes.md](packaging/release/notes.md) | Provides the shared release-page text with placeholders for versioned downloads and release-specific changes. |
 | [prepare.py](packaging/release/prepare.py) | Collects the installers and matching source archives, splits oversized source downloads and writes the checksum list. |
@@ -1881,6 +1832,12 @@ Every link below identifies one tracked file. Paired headers and implementations
 | [genericparagraph.h](src/qt/genericparagraph.h) | Recognizes heading-marker rows, checks where each level is allowed and counts visible graphemes for saved marker widths. |
 | [manuscripteditor.h](src/qt/manuscripteditor.h), [manuscripteditor.cpp](src/qt/manuscripteditor.cpp) | Provides the writing widget, syntax highlighting, typography, folded marker blocks and caret operations. |
 | [editorinput.cpp](src/qt/editorinput.cpp) | Handles key and input-method events, paste, clipboard, spacing, genre completion, word deletion and undo grouping in the editor. |
+| [prettytable.h](src/qt/prettytable.h), [prettytable.cpp](src/qt/prettytable.cpp) | Parses, repairs, wraps and renders a grid, maps positions and validates row, column and width edits. |
+| [editortable.cpp](src/qt/editortable.cpp) | Edits cells through the source mapping, navigates the grid and applies lists within a column. |
+| [tableview.h](src/qt/tableview.h), [tableview.cpp](src/qt/tableview.cpp) | Positions cell text and paints the four border styles in the formatted writing view. |
+| [tablecommands.cpp](src/qt/tablecommands.cpp) | Provides the Table menu, insertion dialog, validation, resize, row and column operations and conversion to prose. |
+| [formattables.h](src/qt/formattables.h), [formattables.cpp](src/qt/formattables.cpp) | Maps source grids to formatted document tables, supports Markdown fenced grids and supplies the shared export table representation. |
+| [officetables.h](src/qt/officetables.h), [officetables.cpp](src/qt/officetables.cpp) | Reads and writes native Word and OpenDocument table rows, cell content, widths and border properties. |
 | [editorviewport.cpp](src/qt/editorviewport.cpp) | Paints active and inactive paper and the transient title-spacing hint, positions the caret and handles scrolling, resizing and virtual space past the last line. |
 | [committedpunctuation.h](src/qt/committedpunctuation.h), [committedpunctuation.cpp](src/qt/committedpunctuation.cpp) | Tracks newly committed characters and resolves smart punctuation, including elisions, in the current typing context. |
 | [genericlist.h](src/qt/genericlist.h), [genericlist.cpp](src/qt/genericlist.cpp) | Recognizes and continues bullet, number, letter and Roman-numeral prefixes and reconciles an explicitly typed or pasted prefix. |
@@ -1897,7 +1854,7 @@ Every link below identifies one tracked file. Paired headers and implementations
 | [documentstore.h](src/qt/documentstore.h), [documentstore.cpp](src/qt/documentstore.cpp) | Queues revisioned saves, moves disk work off the GUI thread and coordinates recovery, conflicts and closing. |
 | [manuscriptpath.h](src/qt/manuscriptpath.h) | Compares identities of existing manuscripts and normalizes prospective save paths for duplicate detection. |
 | [textcompanion.h](src/qt/textcompanion.h), [textcompanion.cpp](src/qt/textcompanion.cpp) | Locks UTF-8 companion files, detects changes against the last read and atomically writes or carries them to a new path. |
-| [manuscriptoptions.h](src/qt/manuscriptoptions.h), [manuscriptoptions.cpp](src/qt/manuscriptoptions.cpp) | Manages manuscript-specific settings and their draft copies, applies line styles and opens settings or backup comparison. |
+| [manuscriptoptions.h](src/qt/manuscriptoptions.h), [manuscriptoptions.cpp](src/qt/manuscriptoptions.cpp) | Reads explicit legacy conversion flags, carries authored companion data through draft and Save As, applies styles and opens startup-backup comparison. |
 | [backupcomparison.h](src/qt/backupcomparison.h), [backupcomparison.cpp](src/qt/backupcomparison.cpp) | Compares live paragraphs with the startup backup and displays changed passages side by side. |
 | [fileconversion.cpp](src/qt/fileconversion.cpp) | Presents import/export choices and encoding previews and connects conversions to the document session. |
 | [documentformats.h](src/qt/documentformats.h), [documentformats.cpp](src/qt/documentformats.cpp) | Defines the import/export formats and dispatches text conversion, fixed-width handling, PDF and Qt document I/O. |
@@ -1960,13 +1917,18 @@ Every link below identifies one tracked file. Paired headers and implementations
 | [test-documentstore.cpp](tests/qt/test-documentstore.cpp) | Exercises save revisions, in-flight writes, cancellation, conflicts, recovery and close decisions. |
 | [test-editor.cpp](tests/qt/test-editor.cpp) | Exercises manuscript input, spacing, punctuation, editing, undo, selection and folded-marker behavior. |
 | [test-layout.cpp](tests/qt/test-layout.cpp) | Exercises panel and column order and visibility, tiled versus floating windows and recovery after a display disappears. |
-| [test-manuscriptoptions.cpp](tests/qt/test-manuscriptoptions.cpp) | Checks document-specific settings, draft and Save As handling, and read-only startup-backup comparisons. |
+| [test-manuscriptoptions.cpp](tests/qt/test-manuscriptoptions.cpp) | Checks global mode preferences across manuscripts, Undo-preserving emphasis controls, and read-only startup-backup comparisons. |
 | [test-model.cpp](tests/qt/test-model.cpp) | Checks mode detection, parsing, headings, numbering and counts. Can report per-line counts or whole-manuscript statistics for a file. |
 | [test-navigation.cpp](tests/qt/test-navigation.cpp) | Exercises history, genre and title navigation, multiline shortcut hints, panel searches and keyboard selection. |
 | [test-release31.cpp](tests/qt/test-release31.cpp) | Covers editing controls, import/export formats and session and draft restoration introduced around 3.1. |
 | [test-resize.cpp](tests/qt/test-resize.cpp) | Measures completed paints during typing and resizing with large manuscripts and verifies the resulting text and caret. |
 | [test-search.cpp](tests/qt/test-search.cpp) | Exercises literal and regex search, history, focus, previews, replacement and offsets across hidden headings. |
 | [test-spelling.cpp](tests/qt/test-spelling.cpp) | Checks dictionary lookup, exemptions, review actions and companion persistence and failures. |
+| [test-prettytable.cpp](tests/qt/test-prettytable.cpp) | Verifies grid parsing, widths, padding, Unicode display positions, wrapping, repair and row/column edits. |
+| [test-tableediting.cpp](tests/qt/test-tableediting.cpp) | Exercises cell editing through real input events, including cursor movement, emphasis, smart lists, undo and raw views. |
+| [test-tablecommands.cpp](tests/qt/test-tablecommands.cpp) | Drives the real Table menu, dialogs, availability, selection, sizing, deletion and conversion commands. |
+| [test-officetables.cpp](tests/qt/test-officetables.cpp) | Covers native Word and OpenDocument table structure and cell content. |
+| [test-tableexports.cpp](tests/qt/test-tableexports.cpp) | Verifies table representation and text preservation across document export formats. |
 | [test-symbols.cpp](tests/qt/test-symbols.cpp) | Checks catalog lookups, symbol picker navigation, insertion and favorites. |
 | [test-synonyms.cpp](tests/qt/test-synonyms.cpp) | Tests alias-group grammar, persistence, overlap matching, panel behavior and the full, scrollable occurrence hint. |
 | [test-synonymwriting.cpp](tests/qt/test-synonymwriting.cpp) | Exercises name suggestions, completion, highlighting and navigation while writing. |

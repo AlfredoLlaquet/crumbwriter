@@ -1,6 +1,7 @@
 """Check release downloads, the README links, source parts and their signed checksum list."""
 
 import hashlib
+import json
 from pathlib import Path
 import re
 import subprocess
@@ -8,6 +9,7 @@ import sys
 import tempfile
 import unittest
 from unittest.mock import patch
+from xml.etree import ElementTree
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -26,6 +28,27 @@ class ReleaseAssets(unittest.TestCase):
         self.assertEqual(names["freebsd15"], "crumbwriter-4.0_3-FreeBSD-15-amd64.pkg")
         self.assertEqual(names["freebsd14"], "crumbwriter-4.0-FreeBSD-14-amd64.pkg")
         self.assertEqual(assets.installers("3.3")["freebsd15"], "crumbwriter-3.3-FreeBSD-15-amd64.pkg")
+
+    def test_linux_release_transition(self):
+        previous = assets.installers("4.0")
+        self.assertEqual({key for key, name in previous.items() if name.endswith(".deb")},
+                         {"ubuntu24.04", "ubuntu26.04", "debian13"})
+        self.assertNotIn("flatpak", previous)
+        current = assets.installers("4.1.3")
+        self.assertEqual(current["flatpak"], "CrumbWriter-4.1.3-Linux-x86_64.flatpak")
+        self.assertFalse(any(name.endswith(".deb") for name in current.values()))
+        self.assertIn("flatpak-runtime-sources", prepare.SOURCE_PACKAGES)
+
+    def test_flatpak_desktop_identity(self):
+        app_id = "org.thecrumbs.CrumbWriter"
+        recipe = ROOT / "packaging/flatpak"
+        manifest = json.loads((recipe / f"{app_id}.json").read_text())
+        metadata = ElementTree.parse(recipe / f"{app_id}.metainfo.xml.in")
+        self.assertEqual(manifest["app-id"], app_id)
+        self.assertEqual(metadata.findtext("id"), app_id)
+        self.assertEqual(metadata.findtext("launchable"), f"{app_id}.desktop")
+        self.assertEqual(manifest["command"], "crumbwriter")
+        self.assertTrue((ROOT / "data" / f"{app_id}.desktop").is_file())
 
     def test_readme_navigation(self):
         readme = (ROOT / "README.md").read_text(encoding="utf-8")

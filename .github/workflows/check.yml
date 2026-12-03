@@ -6,6 +6,11 @@ on:
   pull_request:
   workflow_dispatch:
   workflow_call:
+    inputs:
+      release:
+        type: boolean
+        default: false
+        description: Verify the committed OpenBSD port for publication.
 
 permissions:
   contents: read
@@ -20,7 +25,7 @@ jobs:
     steps:
       - id: scope
         env:
-          FREEBSD15_ONLY: ${{ github.event_name == 'push' && github.ref == 'refs/heads/development' && contains(github.event.head_commit.message, '[freebsd15]') }}
+          FREEBSD15_ONLY: ${{ !inputs.release && github.event_name == 'push' && github.ref == 'refs/heads/development' && contains(github.event.head_commit.message, '[freebsd15]') }}
         run: |
           python3 - <<'PYTHON'
           import json, os
@@ -39,6 +44,8 @@ jobs:
     needs: targets
     if: needs.targets.outputs.full == 'true'
     uses: ./.github/workflows/openbsd.yml
+    with:
+      release: ${{ inputs.release == true }}
 
   freebsd:
     needs: targets
@@ -60,7 +67,7 @@ jobs:
           release: ${{ matrix.release }}
           copyback: false
           prepare: |
-            pkg install -y qt6-base qt6-wayland glib pkgconf hunspell en-hunspell en-mythes poppler-utils python3 xorg-vfbserver dejavu
+            pkg install -y qt6-base qt6-wayland glib pkgconf hunspell en-hunspell en-mythes poppler-utils noto-emoji python3 xorg-vfbserver dejavu
           run: |
             set -eu
             make -j2 crumbwriter tests/qt/test-gui-audit
@@ -216,8 +223,8 @@ jobs:
       - name: Install build and test dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y qt6-base-dev qt6-wayland libglib2.0-dev libhunspell-dev libarchive-dev poppler-utils hunspell-en-us mythes-en-us dpkg-dev libreoffice-writer \
-            libxcb-cursor0 xvfb xauth weston xdotool dbus-daemon openbox x11-utils
+          sudo apt-get install -y qt6-base-dev qt6-wayland libglib2.0-dev libhunspell-dev libarchive-dev poppler-utils hunspell-en-us mythes-en-us libreoffice-writer \
+            libxcb-cursor0 fonts-noto-color-emoji xvfb xauth weston xdotool dbus-daemon openbox x11-utils
       - name: Build
         id: build
         run: make -j2 crumbwriter tests/qt/test-gui-audit
@@ -265,53 +272,59 @@ jobs:
           export PATH="$install_root/bin:$PATH" XDG_DATA_DIRS="$install_root/share:/usr/local/share:/usr/share"
           xvfb-run -a -s "-screen 0 1280x800x24" dbus-run-session -- python3 tests/check-wayland.py "$install_root/bin/crumbwriter"
 
-  deb-package:
+  flatpak:
     needs: targets
     if: needs.targets.outputs.full == 'true'
-    name: Build and install on ${{ matrix.distribution }}
+    name: Build the Linux Flatpak
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { distribution: 'Ubuntu 24.04', target: ubuntu24.04, image: 'ubuntu:24.04' }
-          - { distribution: 'Ubuntu 26.04', target: ubuntu26.04, image: 'ubuntu:26.04' }
-          - { distribution: 'Debian 13', target: debian13, image: 'debian:trixie-slim' }
+    timeout-minutes: 45
+    container:
+      # Official Flatpak CI image with the KDE 6.11 SDK and runtime, pinned by digest.
+      image: ghcr.io/flathub-infra/flatpak-github-actions@sha256:176cabd582921c60bcfe1362f870017000f2556162b66bf33ddc1071c4693a85
+      options: --privileged
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Build a native distribution package and earlier upgrade fixture
-        env:
-          IMAGE: ${{ matrix.image }}
-        run: |
-          mkdir -p "$RUNNER_TEMP/packages"
-          docker run --rm -e DEBIAN_FRONTEND=noninteractive -v "$PWD:/source:ro" \
-            -v "$RUNNER_TEMP/packages:/packages" "$IMAGE" sh -ec '
-              apt-get update
-              apt-get install -y --no-install-recommends build-essential pkgconf qt6-base-dev \
-                libglib2.0-dev libhunspell-dev libarchive-dev poppler-utils dpkg-dev python3
-              cp -a /source /build
-              cd /build
-              make -j2
-              python3 packaging/unix/build.py --upgrade-fixture /packages'
-      - name: Install, launch, upgrade and remove in a fresh copy of the target distribution
-        env:
-          IMAGE: ${{ matrix.image }}
-        run: |
-          docker run --rm -e DEBIAN_FRONTEND=noninteractive -v "$RUNNER_TEMP/packages:/packages:ro" \
-            -v "$PWD/packaging/unix/test-install.sh:/test-install.sh:ro" "$IMAGE" sh -ec '
-              apt-get update
-              apt-get install -y --no-install-recommends xvfb fonts-dejavu-core
-              sh /test-install.sh /packages'
+      - name: Build Crumb Writer and its matching sources in the SDK
+        run: bash packaging/flatpak/build.sh "$RUNNER_TEMP/packages"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: ${{ matrix.target }}-installer
-          path: ${{ runner.temp }}/packages/crumbwriter_*-${{ matrix.target }}_amd64.deb
+          name: flatpak-installer
+          path: ${{ runner.temp }}/packages/*.flatpak
           if-no-files-found: error
           compression-level: 0
           retention-days: 7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: flatpak-runtime-sources
+          path: ${{ runner.temp }}/packages/*-Linux-Flatpak-Sources.tar.xz
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+
+  flatpak-install:
+    needs: flatpak
+    name: Install, update and remove the Linux Flatpak
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: flatpak-installer
+          path: packages
+      - name: Install from the download on a host without the build SDK
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends flatpak ostree xvfb xauth dbus-daemon
+          if [ ! -d "${XDG_RUNTIME_DIR:-}" ]; then
+            export XDG_RUNTIME_DIR="$(mktemp -d "$RUNNER_TEMP/flatpak-runtime.XXXXXX")"
+          fi
+          flatpak --user remote-add --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+          xvfb-run -a dbus-run-session -- bash packaging/flatpak/test-install.sh packages/*.flatpak
 
   plasma:
     needs: targets
@@ -330,7 +343,7 @@ jobs:
             git ca-certificates build-essential pkgconf npm qt6-base-dev qt6-qpa-plugins libglib2.0-dev \
             libhunspell-dev libarchive-dev poppler-utils hunspell-en-us mythes-en-us libxcb-cursor0 \
             kwin-x11 plasma-workspace dbus-x11 xvfb xauth x11-utils xterm xdotool xclip \
-            shared-mime-info xfonts-base fonts-dejavu-core python3 libx11-dev
+            shared-mime-info xfonts-base fonts-dejavu-core fonts-noto-color-emoji python3 libx11-dev
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false

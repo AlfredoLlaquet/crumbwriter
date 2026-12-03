@@ -3,7 +3,6 @@
 #include <climits>
 #include "preferences.h"
 #include "controltheme.h"
-#include "manuscriptoptions.h"
 #include "promptlineedit.h"
 
 #include <QCheckBox>
@@ -19,7 +18,7 @@
 #include <QLineEdit>
 #include <QScreen>
 #include <QSpinBox>
-#include <QStackedWidget>
+#include <QGridLayout>
 #include <QStandardPaths>
 #include <QTabWidget>
 #include <QTreeWidget>
@@ -40,10 +39,10 @@ constexpr HelpRow shortcuts[] = { { "Manuscript modes", "First line",
     { "Pretty Text", "Ctrl+B / Ctrl+K", "Toggle explicit bold / italics in the writing view" },
     { "Pretty Text", "Ctrl+Shift+F9", "Switch between writing and literal, word-wrapped Pretty Text" },
     { "Pretty Text", "Ctrl+Shift+H", "Insert a divider at this paragraph" },
-    { "Terms", "Ctrl+Shift+C / Ctrl+Shift+R", "Add the selected text to Characters / Recurring and center its entry. Keep keyboard focus in place" },
+    { "Terms", "Ctrl+Shift+C / Ctrl+Shift+R", "Add the selection to Characters / Recurring. Show its entry at the top of the list and keep typing in the manuscript" },
     { "Spelling", "Ctrl+Shift+F8", "Confirm adding a flagged word to the manuscript dictionary" },
     { "Generic mode", "Titles",
-        "Choose Main Title or Title 1–5 on any line. Titles follows the caret and keeps End of document last." },
+        "Choose Main Title or Title 1–5 in prose. Selecting a title in the Titles panel puts it at the top of the editor." },
     { "Manuscript", "Ctrl+N", "Append the next crumb or a new prose paragraph" },
     { "Crumb mode", "Ctrl+1", "Select the header and copy its lowercase form without its colon" },
     { "Manuscript", "Ctrl+Q / Ctrl+Y",
@@ -53,6 +52,11 @@ constexpr HelpRow shortcuts[] = { { "Manuscript modes", "First line",
     { "Manuscript", "Ctrl+A / X / C / V", "Select all / cut / copy / paste" },
     { "Crumb mode", "Tab / Shift+Tab", "Next / previous crumb title or body" },
     { "Generic mode", "Tab / Shift+Tab", "Next / previous document or chapter title" },
+    { "Generic mode", "Enter", "With Auto blank line after paragraph enabled, leave a blank line and begin the next paragraph" },
+    { "Generic tables", "Table menu", "Insert a Pretty Text table. With the caret inside, add or delete rows or columns, change widths, convert to normal text, or delete the table" },
+    { "Generic tables", "Tab / Shift+Tab", "Go to the next / previous cell in reading order" },
+    { "Generic tables", "Left / Right", "Move through cell text and into the neighboring cell at either end" },
+    { "Generic tables", "Up / Down", "Move through the lines of a cell, then into the cell above or below" },
     { "Manuscript", "Up / Down", "Move by one wrapped line, including virtual rows below the file" },
     { "Manuscript", "Home / End", "Beginning / end of the wrapped line" },
     { "Manuscript", "Ctrl+Up / Ctrl+Down", "Previous / next crumb or paragraph" },
@@ -313,25 +317,26 @@ void Preferences::set(const QString &key, const QVariant &value)
     if (changed) changed();
 }
 
-void Preferences::selectManuscript(QWidget *parent, ManuscriptOptions *manuscript)
+WritingSpacing Preferences::writingSpacing() const
 {
-    if (!dialog_ || dialog_->parentWidget() != parent || !titlePages_ || !paragraphPages_) return;
-    currentManuscript_ = manuscript;
-    for (auto section : {SpacingSection::Titles, SpacingSection::Paragraphs}) {
-        auto *pages = section == SpacingSection::Titles ? titlePages_.data() : paragraphPages_.data();
-        pages->setEnabled(manuscript != nullptr);
-        if (manuscript && !pages->isHidden()) {
-            auto *page = manuscript->spacingPage(section, pages);
-            if (pages->indexOf(page) == -1) pages->addWidget(page);
-            pages->setCurrentWidget(page);
-        }
-    }
+    WritingSpacing value;
+    auto percent = [this](const QString& key, int fallback) {
+        bool valid;
+        const int n = settings_.value("editor/" + key, fallback).toInt(&valid);
+        return valid && n >= 0 && n <= WritingSpacing::maxPercent ? n : fallback;
+    };
+    value.titles.enabled = {enabled("blank-before-title"), enabled("blank-after-title")};
+    value.titles.height = {percent("before-title-percent", value.titles.height[0]),
+                           percent("after-title-percent", value.titles.height[1])};
+    value.blankHeight = percent("blank-line-percent", value.blankHeight);
+    value.crumbGap = percent("crumb-gap-percent", value.crumbGap);
+    value.autoBlank = enabled("auto-blank-after-paragraph");
+    return value;
 }
 
-void Preferences::show(QWidget *parent, ManuscriptOptions *manuscript)
+void Preferences::show(QWidget *parent)
 {
     if (dialog_ && dialog_->parentWidget() == parent && dialog_->isVisible()) {
-        selectManuscript(parent, manuscript);
         dialog_->raise();
         dialog_->activateWindow();
         return;
@@ -348,11 +353,77 @@ void Preferences::show(QWidget *parent, ManuscriptOptions *manuscript)
     auto *form = new QFormLayout(writing);
     tabs->addTab(writing, "&Writing");
     tabs->addTab(synonymPage(tabs), "&Terms");
-    titlePages_ = new QStackedWidget(tabs);
-    tabs->addTab(titlePages_, "Title &spacing");
-    paragraphPages_ = new QStackedWidget(tabs);
-    tabs->addTab(paragraphPages_, "&Paragraph spacing");
-    selectManuscript(parent, manuscript);
+    auto *generic = new QWidget(tabs);
+    auto *crumb = new QWidget(tabs);
+    tabs->addTab(generic, "&Generic mode");
+    tabs->addTab(crumb, "&Crumb mode");
+    auto *genericLayout = new QFormLayout(generic);
+    auto *crumbLayout = new QFormLayout(crumb);
+    auto percentField = [dialog](const QString& id, const QString& name, int value) {
+        auto *field = new QSpinBox(dialog);
+        field->setObjectName(id);
+        field->setAccessibleName(name);
+        field->setRange(0, WritingSpacing::maxPercent);
+        field->setSuffix("%");
+        field->setValue(value);
+        return field;
+    };
+    const auto spacing = writingSpacing();
+    auto *smart = new QCheckBox(QObject::tr("Smart lists"), generic);
+    auto *numberTitles = new QCheckBox(QObject::tr("Number titles in smart lists"), generic);
+    smart->setChecked(enabled("smart-lists"));
+    numberTitles->setChecked(enabled("number-headings"));
+    numberTitles->setEnabled(smart->isChecked());
+    QObject::connect(smart, &QCheckBox::toggled, numberTitles, &QWidget::setEnabled);
+    genericLayout->addRow(smart);
+    genericLayout->addRow(numberTitles);
+    auto *automatic = new QCheckBox(QObject::tr("Auto blank line after paragraph"), generic);
+    automatic->setObjectName("autoBlankAfterParagraph");
+    automatic->setChecked(spacing.autoBlank);
+    genericLayout->addRow(automatic);
+    genericLayout->addRow(new QLabel(QObject::tr("Blank line heights (% of regular text height)"), generic));
+    auto *before = new QCheckBox(QObject::tr("Insert a blank line before a title"), generic);
+    auto *after = new QCheckBox(QObject::tr("Insert a blank line after a title"), generic);
+    before->setChecked(spacing.titles.enabled[0]);
+    after->setChecked(spacing.titles.enabled[1]);
+    auto *beforeHeight = percentField("beforeTitlePercent", QObject::tr("Blank line height before a title"), spacing.titles.height[0]);
+    auto *afterHeight = percentField("afterTitlePercent", QObject::tr("Blank line height after a title"), spacing.titles.height[1]);
+    auto *blankHeight = percentField("blankLinePercent", QObject::tr("Blank line height"), spacing.blankHeight);
+    genericLayout->addRow(before, beforeHeight);
+    genericLayout->addRow(after, afterHeight);
+    genericLayout->addRow(QObject::tr("Blank line height"), blankHeight);
+    auto *restoreGeneric = new QPushButton(QObject::tr("Restore defaults"), generic);
+    genericLayout->addRow(restoreGeneric);
+    QObject::connect(restoreGeneric, &QPushButton::clicked, generic, [=] {
+        const WritingSpacing defaults;
+        smart->setChecked(true);
+        numberTitles->setChecked(true);
+        automatic->setChecked(defaults.autoBlank);
+        before->setChecked(defaults.titles.enabled[0]);
+        after->setChecked(defaults.titles.enabled[1]);
+        beforeHeight->setValue(defaults.titles.height[0]);
+        afterHeight->setValue(defaults.titles.height[1]);
+        blankHeight->setValue(defaults.blankHeight);
+    });
+    const auto crumbLabel = QObject::tr("Space after paragraph (% of regular text height)");
+    auto *crumbGap = percentField("crumbGapPercent", crumbLabel, spacing.crumbGap);
+    crumbLayout->addRow(crumbLabel, crumbGap);
+    auto *restoreCrumb = new QPushButton(QObject::tr("Restore defaults"), crumb);
+    crumbLayout->addRow(restoreCrumb);
+    QObject::connect(restoreCrumb, &QPushButton::clicked, crumb, [crumbGap] { crumbGap->setValue(WritingSpacing().crumbGap); });
+    auto applyModeSettings = [=] {
+        settings_.setValue("editor/smart-lists", smart->isChecked());
+        settings_.setValue("editor/number-headings", numberTitles->isChecked());
+        settings_.setValue("editor/auto-blank-after-paragraph", automatic->isChecked());
+        settings_.setValue("editor/blank-before-title", before->isChecked());
+        settings_.setValue("editor/blank-after-title", after->isChecked());
+        settings_.setValue("editor/before-title-percent", beforeHeight->value());
+        settings_.setValue("editor/after-title-percent", afterHeight->value());
+        settings_.setValue("editor/blank-line-percent", blankHeight->value());
+        settings_.setValue("editor/crumb-gap-percent", crumbGap->value());
+        settings_.sync();
+        if (changed) changed();
+    };
     outer->addWidget(tabs);
     auto *family = new QFontComboBox(dialog);
     family->setObjectName("settingsFontFamily");
@@ -388,22 +459,20 @@ void Preferences::show(QWidget *parent, ManuscriptOptions *manuscript)
     QObject::connect(theme, &QComboBox::currentIndexChanged, dialog, [this, theme](int i) {
         set("theme", theme->itemData(i));
     });
-    auto toggle = [&](const QString &caption, const QString &key) {
-        auto *check = new QCheckBox(caption, dialog);
+    auto *checks = new QGridLayout;
+    form->addRow(checks);
+    auto toggle = [&](const QString &caption, const QString &key, int row, int column) {
+        auto *check = new QCheckBox(caption, writing);
         check->setChecked(enabled(key));
-        form->addRow(check);
+        checks->addWidget(check, row, column);
         QObject::connect(check, &QCheckBox::toggled, dialog, [this, key](bool on) { set(key, on); });
-        return check;
     };
-    toggle("Use smart &punctuation", "smart-punctuation");
-    auto *smartLists = toggle("Smart lists", "smart-lists");
-    auto *numberHeadings = toggle("Number headings in smart lists", "number-headings");
-    numberHeadings->setEnabled(smartLists->isChecked());
-    QObject::connect(smartLists, &QCheckBox::toggled, numberHeadings, &QWidget::setEnabled);
-    toggle("&Copy deleted text to the clipboard", "copy-deleted");
-    toggle("Check American English &spelling", "spell-check");
-    toggle("Make a &backup before editing", "backup");
-    toggle("Save &live while typing", "live-save");
+    toggle("Use smart &punctuation", "smart-punctuation", 0, 0);
+    toggle("Check American English &spelling", "spell-check", 1, 0);
+    toggle("&Copy deleted text to the clipboard", "copy-deleted", 2, 0);
+    toggle("Make a &backup before editing", "backup", 0, 1);
+    toggle("Save &live while typing", "live-save", 1, 1);
+    toggle("&Restore open windows and tabs at startup", "reopen-last", 2, 1);
     auto *interval = spin("Save &interval (seconds)", "save-delay", saveDelay(), 1, INT_MAX);
     interval->setObjectName("liveSaveInterval");
     auto *intervalError = new QLabel(QObject::tr("Enter a whole number from 1 to 2,147,483,647 seconds."), dialog);
@@ -415,13 +484,11 @@ void Preferences::show(QWidget *parent, ManuscriptOptions *manuscript)
     QObject::connect(secondsField, &QLineEdit::textEdited, intervalError, [secondsField, intervalError] {
         intervalError->setVisible(!secondsField->hasAcceptableInput());
     });
-    toggle("&Restore open windows and tabs at startup", "reopen-last");
     auto *buttons = new QDialogButtonBox(QDialogButtonBox::Close | QDialogButtonBox::Ok |
                                          QDialogButtonBox::Apply | QDialogButtonBox::Cancel, dialog);
     outer->addWidget(buttons);
-    auto switchButtons = [this, parent, tabs, buttons](int) {
-        const bool spacing = tabs->currentWidget() == titlePages_ || tabs->currentWidget() == paragraphPages_;
-        if (spacing) selectManuscript(parent, currentManuscript_);
+    auto switchButtons = [tabs, buttons, generic, crumb](int) {
+        const bool spacing = tabs->currentWidget() == generic || tabs->currentWidget() == crumb;
         buttons->button(QDialogButtonBox::Close)->setVisible(!spacing);
         for (auto action : {QDialogButtonBox::Ok, QDialogButtonBox::Apply, QDialogButtonBox::Cancel})
             buttons->button(action)->setVisible(spacing);
@@ -429,11 +496,10 @@ void Preferences::show(QWidget *parent, ManuscriptOptions *manuscript)
     };
     QObject::connect(tabs, &QTabWidget::currentChanged, dialog, switchButtons);
     switchButtons(tabs->currentIndex());
-    QObject::connect(buttons->button(QDialogButtonBox::Apply), &QPushButton::clicked, dialog, [this] {
-        if (currentManuscript_) currentManuscript_->applySpacingPage();
-    });
-    QObject::connect(buttons, &QDialogButtonBox::accepted, dialog, [this, dialog] {
-        if (currentManuscript_ && currentManuscript_->applySpacingPage()) dialog->accept();
+    QObject::connect(buttons->button(QDialogButtonBox::Apply), &QPushButton::clicked, dialog, applyModeSettings);
+    QObject::connect(buttons, &QDialogButtonBox::accepted, dialog, [applyModeSettings, dialog] {
+        applyModeSettings();
+        dialog->accept();
     });
     QObject::connect(buttons, &QDialogButtonBox::rejected, dialog, &QDialog::close);
     dialog->show();

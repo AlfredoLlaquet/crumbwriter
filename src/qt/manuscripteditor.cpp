@@ -1,6 +1,7 @@
 #include "manuscripteditor.h"
 #include "genericlist.h"
 #include "prettytext.h"
+#include "tableview.h"
 #include <QFontDatabase>
 #include "genericparagraph.h"
 #include "committedpunctuation.h"
@@ -39,47 +40,16 @@ public:
         if (!editor || !model) return QPlainTextDocumentLayout::blockBoundingRect(block);
         const bool formatted = !editor->showManuscriptMarkup();
         const int line = block.blockNumber();
-        const auto& space = editor->titleSpacing();
-        const int side = formatted ? editor->titleSpacingSide(block) : -1;
-        auto bounds = nativeBounds(block, side);
-        if (bounds.isEmpty()) return bounds;
-        const bool heading = formatted && model->isGeneric() && model->headingLevel(line) > 0;
-        auto pixels = [&](int pt) { return pt * editor->logicalDpiY() / 72.0; };
-        // Offset real lines inside the title's own block. This also supplies an
-        // upper margin to the first paragraph, and keeps cursor hit testing with
-        // the text after wrapping, scrolling or switching to the raw editor.
-        const qreal top = heading && space.enabled[TitleSpacing::MarginBefore]
-            ? pixels(space.height[TitleSpacing::MarginBefore]) : 0.;
-        auto* layout = block.layout();
-        if (layout && layout->lineCount()) {
-            const qreal previous = layout->lineAt(0).y();
-            // The base layout's bounds already include the old line offset.
-            bounds.setHeight(bounds.height() - previous);
-            const qreal adjustment = top - previous;
-            if (!qFuzzyIsNull(adjustment)) {
-                for (int i = 0; i < layout->lineCount(); ++i) {
-                    auto row = layout->lineAt(i);
-                    row.setPosition(row.position() + QPointF(0, adjustment));
-                }
-            }
-        }
-        if (!formatted) return bounds;
+        const int percent = formatted ? editor->blankLinePercent(block) : -1;
+        auto bounds = nativeBounds(block, percent);
+        if (bounds.isEmpty() || !formatted) return bounds;
         const auto next = block.next();
         if (model->paragraphRole(line) == ParagraphRole::HorizontalRule) {
             const qreal bottom = next.isValid() ? 0. : document()->documentMargin();
             bounds.setHeight(qMax(bounds.height(), 2 * editor->ruleSelectionPadding + 1 + bottom));
         }
-        const bool before = next.isValid() && model->headingLevel(line + 1) > 0;
-        if (next.isValid() && !heading && !before && side < 0) {
-            const auto& gaps = editor->writingSpacing().paragraphs;
-            const int percent = model->isGeneric() ? gaps.generic : gaps.crumb;
-            bounds.setHeight(bounds.height() + qRound(editor->fontMetrics().height() * percent / 100.0));
-        }
-        if (heading) {
-            bounds.setHeight(bounds.height() + top);
-            if (space.enabled[TitleSpacing::MarginAfter])
-                bounds.setHeight(bounds.height() + pixels(space.height[TitleSpacing::MarginAfter]));
-        }
+        if (next.isValid() && !model->isGeneric())
+            bounds.setHeight(bounds.height() + qRound(editor->fontMetrics().height() * editor->writingSpacing().crumbGap / 100.0));
         return bounds;
     }
 
@@ -95,7 +65,7 @@ private:
         return bounds;
     }
 
-    QRectF nativeBounds(const QTextBlock& block, int side) const
+    QRectF nativeBounds(const QTextBlock& block, int percent) const
     {
         auto* lines = block.layout();
         auto* screen = editor->viewport();
@@ -109,10 +79,12 @@ private:
         // The viewport stays the paint target for text, composition and input.
         auto* device = static_cast<QPaintDevice*>(screen);
         const QFont nativeFont = block.charFormat().font();
-        if (side >= 0 && nativeFont.pointSizeF() > 0) {
-            const qreal size = qMax(1, editor->titleSpacing().height[side]);
-            const int dpi = qMax(1, qRound(screen->logicalDpiY() * size / nativeFont.pointSizeF()));
-            auto& metricsDevice = blankMetrics_[side];
+        if (percent >= 0) {
+            const auto target = editor->font();
+            const auto nativeHeight = QFontMetricsF(nativeFont, screen).height();
+            const auto targetHeight = qMax<qreal>(1, QFontMetricsF(target, screen).height() * percent / 100.);
+            const int dpi = qMax(1, qRound(screen->logicalDpiY() * targetHeight / qMax<qreal>(1, nativeHeight)));
+            auto& metricsDevice = blankMetrics_[editor->titleSpacingSide(block) + 1];
             if (metricsDevice.isNull())
                 metricsDevice = QImage(1, 1, QImage::Format_Grayscale8);
             if (metricsDevice.logicalDpiY() != dpi)
@@ -126,7 +98,7 @@ private:
         return measureBlock(block, device);
     }
 
-    mutable std::array<QImage, 2> blankMetrics_;
+    mutable std::array<QImage, 3> blankMetrics_;
 };
 
 QFont scaledFont(QFont font, qreal scale)
@@ -261,10 +233,10 @@ public:
         const int line = block.blockNumber();
         auto style = writingFormat(model_.paragraphRole(line), model_.headingLevel(line));
         const int side = editor_->titleSpacingSide(block);
-        if (side >= 0) {
-            style.clearProperty(QTextFormat::FontPixelSize);
-            style.setFontPointSize(qMax(1, editor_->titleSpacing().height[side]));
-            style.setForeground(warningInk_);
+        const int percent = editor_->blankLinePercent(block);
+        if (percent >= 0) {
+            style.setFont(scaledFont(editor_->font(), percent / 100.));
+            if (side >= 0) style.setForeground(warningInk_);
         }
         return style;
     }
@@ -279,6 +251,13 @@ protected:
             return;
         if (model_.isGeneric()) {
             const int line = currentBlock().blockNumber();
+            if (const auto grid = editor_->tableAt(currentBlock())) {
+                const auto available = editor_->viewport()->width() - 2 * document()->documentMargin();
+                const auto formats = tableFormatter_.formats(grid->parsed, line - grid->firstBlock, editor_->font(),
+                                                             available, editor_->viewport());
+                for (const auto& range : formats) setFormat(range.start, range.length, range.format);
+                return;
+            }
             const auto role = model_.paragraphRole(line);
             const int side = editor_->titleSpacingSide(currentBlock());
             // Ordinary prose inherits the document font. Adding a display
@@ -384,6 +363,7 @@ private:
 
     ManuscriptEditor *editor_;
     CrumbModel &model_;
+    TableView::Formatter tableFormatter_;
     QTextCharFormat header_, title_, body_, documentTitle_;
     std::array<QTextCharFormat, 5> chapterTitles_;
     QColor warningInk_;
@@ -402,6 +382,7 @@ ManuscriptEditor::ManuscriptEditor(QWidget *parent)
     layout->setPaintDevice(viewport());
     manuscript->setDocumentLayout(layout);
     setDocument(manuscript);
+    connect(manuscript, &QTextDocument::contentsChange, this, [this](int, int, int) { tableCache_.clear(); });
     model_ = std::make_unique<CrumbModel>(manuscript);
     layout->model = model_.get();
     layout->editor = this;
@@ -487,6 +468,7 @@ void ManuscriptEditor::loadText(const QString &text, QVector<int>* oldDividers)
     synonymHighlights_.clear();
     setExtraSelections({});
     ManuscriptText::load(document(), PrettyText::upgradeDividers(text, oldDividers));
+    if (!showManuscriptMarkup_) repairTables(true);
     model_->markOpened(0);
     if (showManuscriptMarkup_ || !smartLists_ || !numberHeadings_)
         rememberListContext();
@@ -559,6 +541,11 @@ void ManuscriptEditor::settleVisibleCursor()
         if (!b.isValid())
             return pos;
         const auto line = b.text();
+        if (const auto grid = tableAt(b)) {
+            const auto cell = grid->parsed.layout.position(b.blockNumber() - grid->firstBlock, pos - b.position());
+            const auto point = grid->parsed.layout.source(cell);
+            return document()->findBlockByNumber(grid->firstBlock + point.line).position() + point.offset;
+        }
         if (model_->isGeneric() && PrettyText::isRule(line))
             return b.position();
         const int prefix = model_->isGeneric() ? PrettyText::prefixSize(PrettyText::heading(line)) : 0;
@@ -591,6 +578,7 @@ void ManuscriptEditor::setShowManuscriptMarkup(bool show)
     if (showManuscriptMarkup_ == show) return;
     if (show) rememberListContext();
     else {
+        repairTables(false);
         auto match = document()->find(PrettyText::oldDivider());
         if (!match.isNull()) {
             QTextCursor transaction(document());
@@ -651,6 +639,21 @@ void ManuscriptEditor::setShowManuscriptMarkup(bool show)
         onMarkupVisibilityChanged();
 }
 
+void ManuscriptEditor::refreshTableWidths()
+{
+    if (!model_ || !highlighter_ || showManuscriptMarkup_ || !model_->isGeneric()) return;
+    for (auto block = document()->begin(); block.isValid(); block = block.next()) {
+        if (!PrettyTable::isOpening(block.text())) continue;
+        const auto grid = tableAt(block);
+        if (!grid) continue;
+        const int lines = int(grid->parsed.layout.lines.size());
+        for (int i = 0; i < lines; ++i) {
+            highlighter_->rehighlightBlock(block);
+            if (i + 1 < lines) block = block.next();
+        }
+    }
+}
+
 void ManuscriptEditor::finishTyping()
 {
     if (editing_ || showManuscriptMarkup_)
@@ -678,6 +681,8 @@ void ManuscriptEditor::onCursorMoved()
     settleVisibleCursor();
     if (!editing_ && !replaying_) {
         typingMask_ = -1;
+        if (tablePunctuation_) tablePunctuation_->reset();
+        if (tableProposalAt_.valid()) clearProposal();
         if (proposalBlock_.isValid() && textCursor().block() != proposalBlock_) {
             declinedListParagraph_ = proposalBlock_;
             clearProposal();
@@ -776,6 +781,11 @@ void ManuscriptEditor::EditViewUndoItem::saveSelection(const QTextCursor &cursor
 
 void ManuscriptEditor::EditViewUndoItem::restore(bool forward) const
 {
+    // A space immediately after a word looks exactly like the grid's normal
+    // padding in the saved text. Keep its meaning across native undo and redo.
+    const auto& state = forward ? newTable : oldTable;
+    if (state)
+        editor_.tableCache_.insert(state->firstBlock, {state->firstBlock, {state->table, state->table.render(), false}});
     if (forward) {
         auto cursor = editor_.at(redoAnchor_);
         if (appendedLine >= 0) {
@@ -1122,13 +1132,22 @@ int ManuscriptEditor::titleSpacingSide(const QTextBlock& block) const
 {
     if (!block.isValid() || !model_ || !model_->isGeneric()) return -1;
     const int line = block.blockNumber();
-    if (model_->headingLevel(line) || model_->paragraphRole(line) == ParagraphRole::HorizontalRule)
+    const auto& row = model_->record(line);
+    if (row.tableLine || row.headingLevel || row.role == ParagraphRole::HorizontalRule)
         return -1;
     if (spacing_.titles.enabled[TitleSpacing::BlankBefore] && block.next().isValid() && model_->headingLevel(line + 1))
         return TitleSpacing::BlankBefore;
     if (spacing_.titles.enabled[TitleSpacing::BlankAfter] && line > 0 && model_->headingLevel(line - 1))
         return TitleSpacing::BlankAfter;
     return -1;
+}
+
+int ManuscriptEditor::blankLinePercent(const QTextBlock& block) const
+{
+    if (!block.isValid() || !model_ || !model_->isGeneric()) return -1;
+    const int side = titleSpacingSide(block);
+    if (side >= 0) return spacing_.titles.height[side];
+    return block.length() == 1 ? spacing_.blankHeight : -1;
 }
 
 void ManuscriptEditor::setWritingSpacing(const WritingSpacing& value)

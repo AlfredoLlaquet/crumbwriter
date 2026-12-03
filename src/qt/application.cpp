@@ -22,6 +22,7 @@ namespace {
 struct ActivationPaths {
     QString lockFile;
     QString endpoint;
+    int staleLockTimeMs = 0;
 };
 
 ActivationPaths activationPaths()
@@ -47,9 +48,18 @@ ActivationPaths activationPaths()
     const QString endpoint = directory.filePath("org.thecrumbs.CrumbWriter.socket");
     return {endpoint + ".lock", endpoint};
 #else
-    const QDir directory(QStandardPaths::writableLocation(QStandardPaths::RuntimeLocation));
+    QDir directory(QStandardPaths::writableLocation(QStandardPaths::RuntimeLocation));
+    int staleLockTimeMs = 0;
+#ifdef Q_OS_LINUX
+    if (qgetenv("FLATPAK_ID") == "org.thecrumbs.CrumbWriter") {
+        if (!directory.cd(QStringLiteral("app/org.thecrumbs.CrumbWriter"))) return {};
+        // Separate sandboxes can reuse the same PID. Let Qt test stale files
+        // using the kernel lock on this shared, per-app runtime directory.
+        staleLockTimeMs = 1;
+    }
+#endif
     const QString endpoint = directory.filePath("org.thecrumbs.CrumbWriter.socket");
-    return {endpoint + ".lock", endpoint};
+    return {endpoint + ".lock", endpoint, staleLockTimeMs};
 #endif
 }
 }
@@ -81,7 +91,7 @@ WriterApplication::Launch WriterApplication::start(const QStringList &files)
     }
     const QString &endpoint = paths.endpoint;
     instanceLock_ = std::make_unique<QLockFile>(paths.lockFile);
-    instanceLock_->setStaleLockTime(0);
+    instanceLock_->setStaleLockTime(paths.staleLockTimeMs);
     if (instanceLock_->tryLock()) {
         // This process owns the lifetime lock. An endpoint left by a crash is safe to remove.
         QLocalServer::removeServer(endpoint);

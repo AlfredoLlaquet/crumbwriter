@@ -10,11 +10,15 @@ INSTALLERS = {
     "freebsd15": "crumbwriter-{version}-FreeBSD-15-amd64.pkg",
     "freebsd14": "crumbwriter-{version}-FreeBSD-14-amd64.pkg",
     "openbsd": "crumbwriter-{version}.tgz",
+    "flatpak": "CrumbWriter-{version}-Linux-x86_64.flatpak",
+    "windows": "CrumbWriter-{version}-Windows-x64-Setup.exe",
+    "macos": "CrumbWriter-{version}-macOS-Universal.dmg",
+}
+# Keep the release table and checksum tools usable for past releases.
+DEBIAN_FAMILY_INSTALLERS = {
     "ubuntu24.04": "crumbwriter_{version}-ubuntu24.04_amd64.deb",
     "ubuntu26.04": "crumbwriter_{version}-ubuntu26.04_amd64.deb",
     "debian13": "crumbwriter_{version}-debian13_amd64.deb",
-    "windows": "CrumbWriter-{version}-Windows-x64-Setup.exe",
-    "macos": "CrumbWriter-{version}-macOS-Universal.dmg",
 }
 # FreeBSD 15 writers received development packages up to and including 4.0_2.
 FREEBSD_REVISIONS = {("4.0", "freebsd15"): 3}
@@ -34,8 +38,11 @@ def project_version():
 
 
 def installers(version):
+    templates = INSTALLERS
+    if tuple(map(int, version.split("."))) < (4, 1, 3):
+        templates = {key: name for key, name in templates.items() if key != "flatpak"} | DEBIAN_FAMILY_INSTALLERS
     return {target: name.format(version=revised_version(version, FREEBSD_REVISIONS.get((version, target), 0)))
-            for target, name in INSTALLERS.items()}
+            for target, name in templates.items()}
 
 
 if __name__ == "__main__":

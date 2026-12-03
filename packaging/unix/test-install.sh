@@ -5,7 +5,6 @@
 set -eu
 packages=$(cd "$1" && pwd)
 external_display=${2:-}
-fixture_version=0.0.1
 work=$(mktemp -d)
 editor_pid= server_pid=
 cleanup() {
@@ -15,60 +14,29 @@ cleanup() {
 }
 trap cleanup EXIT
 
-case $(uname -s) in
-    Linux)
-        set -- "$packages"/crumbwriter_*_amd64.deb
-        test "$#" = 1
-        test -f "$1"
-        release=$1
-        fixture="$packages/UpgradeFixture.deb"
-        prefix=/usr
-        expected=$(dpkg-deb -f "$release" Version)
-        product_version=${expected%-*}
-        distro=$(. /etc/os-release && printf '%s%s' "$ID" "$VERSION_ID")
-        test "$expected" = "$product_version-$distro"
-        test "$(basename "$release")" = "crumbwriter_${expected}_amd64.deb"
-        install_package() { apt-get install -y --no-install-recommends "$1"; }
-        installed_version() { dpkg-query -W -f='${Version}' crumbwriter; }
-        remove_package() { apt-get purge -y crumbwriter; }
-        verify_docs() {
-            # Minimal distribution images can omit optional /usr/share/doc files.
-            # Check their presence in the download and the installed standard copyright file.
-            dpkg-deb --fsys-tarfile "$release" | tar -tf - > "$work/contents"
-            grep -Fx './usr/share/doc/crumbwriter/BETTER_AGENTS.md' "$work/contents"
-            grep -Fx './usr/share/doc/crumbwriter/Pretty-Text-Format.txt' "$work/contents"
-            grep -Fx './usr/share/doc/crumbwriter/COPYING-MyThes' "$work/contents"
-            grep -Fx './usr/share/doc/crumbwriter/COPYING-BSD-first' "$work/contents"
-            test -s /usr/share/doc/crumbwriter/copyright
-        }
-        export LC_ALL=C.UTF-8
-        ;;
-    FreeBSD)
-        major=$(freebsd-version -u | cut -d . -f1)
-        set -- "$packages"/crumbwriter-*-FreeBSD-"$major"-amd64.pkg
-        test "$#" = 1
-        test -f "$1"
-        release=$1
-        fixture="$packages/UpgradeFixture.pkg"
-        prefix=/usr/local
-        expected=$(pkg query -F "$release" '%v')
-        product_version=${expected%_*}
-        fixture_version=$(pkg query -F "$fixture" '%v')
-        test "$(pkg version -t "$fixture_version" "$expected")" = '<'
-        test "$(basename "$release")" = "crumbwriter-$expected-FreeBSD-$major-amd64.pkg"
-        install_package() { pkg install -y "$1"; }
-        installed_version() { pkg query '%v' crumbwriter; }
-        remove_package() { pkg delete -y crumbwriter; }
-        verify_docs() {
-            test -s "$prefix/share/doc/crumbwriter/BETTER_AGENTS.md"
-            test -s "$prefix/share/doc/crumbwriter/Pretty-Text-Format.txt"
-            test -s "$prefix/share/doc/crumbwriter/COPYING-MyThes"
-            test -s "$prefix/share/doc/crumbwriter/COPYING-BSD-first"
-        }
-        export LC_ALL=en_US.UTF-8
-        ;;
-    *) exit 1 ;;
-esac
+test "$(uname -s)" = FreeBSD
+major=$(freebsd-version -u | cut -d . -f1)
+set -- "$packages"/crumbwriter-*-FreeBSD-"$major"-amd64.pkg
+test "$#" = 1
+test -f "$1"
+release=$1
+fixture="$packages/UpgradeFixture.pkg"
+prefix=/usr/local
+expected=$(pkg query -F "$release" '%v')
+product_version=${expected%_*}
+fixture_version=$(pkg query -F "$fixture" '%v')
+test "$(pkg version -t "$fixture_version" "$expected")" = '<'
+test "$(basename "$release")" = "crumbwriter-$expected-FreeBSD-$major-amd64.pkg"
+install_package() { pkg install -y "$1"; }
+installed_version() { pkg query '%v' crumbwriter; }
+remove_package() { pkg delete -y crumbwriter; }
+verify_docs() {
+    test -s "$prefix/share/doc/crumbwriter/BETTER_AGENTS.md"
+    test -s "$prefix/share/doc/crumbwriter/Pretty-Text-Format.txt"
+    test -s "$prefix/share/doc/crumbwriter/COPYING-MyThes"
+    test -s "$prefix/share/doc/crumbwriter/COPYING-BSD-first"
+}
+export LC_ALL=en_US.UTF-8
 test ! -e "$prefix/bin/crumbwriter"
 export HOME="$work/home" XDG_CONFIG_HOME="$work/home/config" XDG_RUNTIME_DIR="$work/runtime"
 mkdir -p "$HOME/Manuscripts" "$XDG_CONFIG_HOME/crumbwriter" "$XDG_RUNTIME_DIR"
@@ -129,6 +97,7 @@ cp "$settings" "$work/settings"
 install_package "$release"
 test "$(installed_version)" = "$expected"
 test "$(crumbwriter --version)" = "Crumb Writer $product_version"
+pkg query '%dn' crumbwriter | grep -Fx noto-emoji
 test ! -e "$prefix/share/crumbwriter/upgrade-fixture"
 desktop="$prefix/share/applications/org.thecrumbs.CrumbWriter.desktop"
 grep -Fx 'Exec=crumbwriter %F' "$desktop"

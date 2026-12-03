@@ -53,7 +53,8 @@ bool ManuscriptSession::handleCommandInput(QEvent *event)
     const auto mods = key.modifiers() & ~Qt::KeypadModifier;
     CommandPrefix prefix = CommandPrefix::None;
     if (mods == (Qt::ControlModifier | Qt::ShiftModifier)) {
-        if (key.key() == Qt::Key_K && editor_->model().isGeneric() && !editor_->showManuscriptMarkup())
+        if (key.key() == Qt::Key_K && editor_->model().isGeneric() &&
+            !editor_->showManuscriptMarkup() && !editor_->tableAtCaret())
             prefix = CommandPrefix::Style;
         if (key.key() == Qt::Key_L) prefix = CommandPrefix::WebLookup;
     }

@@ -1,6 +1,11 @@
 name: OpenBSD ports package
 on:
   workflow_call:
+    inputs:
+      release:
+        type: boolean
+        default: false
+        description: Verify the committed port and checksum before publication.
   workflow_dispatch:
 permissions:
   contents: read
@@ -14,7 +19,15 @@ jobs:
         with:
           persist-credentials: false
       - name: Produce the exact ports distfile
-        run: python3 packaging/openbsd/dist.py port-source
+        env:
+          RELEASE: ${{ inputs.release }}
+        run: |
+          if [ "$RELEASE" = true ]; then
+            python3 packaging/openbsd/dist.py port-source
+          else
+            # Test a version-matched port in this disposable checkout.
+            python3 packaging/openbsd/dist.py port-source --update-distinfo
+          fi
       - uses: vmactions/openbsd-vm@f1ca8bc8ecc5b6ef7218e5b914836e067e1546d3
         with:
           release: '8.0'

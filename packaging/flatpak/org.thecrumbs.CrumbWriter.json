@@ -1,0 +1,79 @@
+{
+  "app-id": "org.thecrumbs.CrumbWriter",
+  "runtime": "org.kde.Platform",
+  "runtime-version": "6.11",
+  "sdk": "org.kde.Sdk",
+  "command": "crumbwriter",
+  "branch": "stable",
+  "separate-locales": false,
+  "finish-args": [
+    "--share=ipc",
+    "--socket=fallback-x11",
+    "--socket=wayland",
+    "--device=dri",
+    "--filesystem=host"
+  ],
+  "modules": [
+    {
+      "name": "poppler-data",
+      "buildsystem": "simple",
+      "build-commands": [
+        "make install prefix=/app",
+        "install -Dm644 -t /app/share/doc/crumbwriter/third-party/poppler-data COPYING COPYING.adobe COPYING.gpl2 README"
+      ],
+      "cleanup": ["/share/pkgconfig"],
+      "sources": [
+        {
+          "type": "archive",
+          "url": "https://poppler.freedesktop.org/poppler-data-0.4.12.tar.gz",
+          "sha256": "c835b640a40ce357e1b83666aabd95edffa24ddddd49b8daff63adb851cdab74"
+        }
+      ]
+    },
+    {
+      "name": "pdftotext",
+      "buildsystem": "simple",
+      "build-commands": [
+        "cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/app -DBUILD_SHARED_LIBS=OFF -DENABLE_BOOST=OFF -DENABLE_CPP=OFF -DENABLE_GLIB=OFF -DENABLE_QT5=OFF -DENABLE_QT6=OFF -DENABLE_NSS3=OFF -DENABLE_GPGME=OFF -DENABLE_LIBCURL=OFF -DENABLE_LIBTIFF=OFF -DENABLE_UTILS=ON",
+        "cmake --build build --parallel \"$FLATPAK_BUILDER_N_JOBS\" --target pdftotext",
+        "install -Dm755 build/utils/pdftotext /app/bin/pdftotext",
+        "install -Dm644 -t /app/share/doc/crumbwriter/third-party/poppler COPYING COPYING3 README-XPDF README.contributors"
+      ],
+      "sources": [
+        {
+          "type": "archive",
+          "url": "https://poppler.freedesktop.org/poppler-26.12.0.tar.xz",
+          "sha256": "1c15f3b4ce790e30bc3c4d32d98efb068a4d48701820ea377d257ced083be024"
+        }
+      ]
+    },
+    {
+      "name": "crumbwriter",
+      "buildsystem": "simple",
+      "build-commands": [
+        "make -j\"$FLATPAK_BUILDER_N_JOBS\" crumbwriter",
+        "make install PREFIX=/app",
+        "python3 packaging/shared/stage.py --destination=word-data --sources=word-sources",
+        "install -d /app/share/crumbwriter && cp -R word-data/dictionaries word-data/thesaurus /app/share/crumbwriter/",
+        "cp -R word-data/third-party/. /app/share/doc/crumbwriter/third-party/",
+        "install -Dm644 packaging/flatpak/org.thecrumbs.CrumbWriter.metainfo.xml /app/share/metainfo/org.thecrumbs.CrumbWriter.metainfo.xml"
+      ],
+      "sources": [
+        { "type": "dir", "path": "source" },
+        {
+          "type": "file",
+          "url": "https://github.com/en-wl/wordlist/releases/download/rel-2026.02.25/hunspell-en_US-2026.02.25.zip",
+          "sha256": "ac8e73310e951d88c52c2cf2ba54ceaca34f8486a81630ac8a75dc5f931179f9",
+          "dest": "word-sources"
+        },
+        {
+          "type": "file",
+          "url": "https://codeload.github.com/hunspell/mythes/tar.gz/dd077939ef2cf3a1a866e3d40ae7c6d5cc78abbb",
+          "sha256": "b43201e781b11a2bd36b69b0cf9970ba76a83ac7051fd4549390c75b9aab327b",
+          "dest-filename": "mythes-dd077939ef2cf3a1a866e3d40ae7c6d5cc78abbb.tar.gz",
+          "dest": "word-sources"
+        }
+      ]
+    }
+  ]
+}

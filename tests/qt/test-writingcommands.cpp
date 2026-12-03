@@ -133,9 +133,8 @@ void writingCommands(const QTemporaryDir &dir, Preferences &prefs)
             && characterList->selectionModel()->isSelected(characterList->currentIndex()) && editor->hasFocus(),
             "a hidden Characters list reveals and selects the added entry, with keyboard focus in the manuscript");
     require(until([&] {
-        return qAbs(characterList->visualRect(characterList->currentIndex()).center().y() -
-                    characterList->viewport()->rect().center().y()) <= 1;
-    }), "even the first and only added character is centered");
+        return characterList->visualRect(characterList->currentIndex()).top() == 0;
+    }), "the first and only added character sits at the top without empty space above it");
     const auto characters = file + ".characters";
     require(read(characters) == QStringLiteral("\"Captain Miró, Jr.\"\n").toUtf8(), "visible name stored as one CSV field");
     require(QApplication::clipboard()->text() == "sentinel" && editor->textCursor() == cursor, "preserve selection and clipboard");
@@ -204,7 +203,7 @@ void writingCommands(const QTemporaryDir &dir, Preferences &prefs)
     QCheckBox *lists = nullptr, *headings = nullptr;
     for (auto *box : dialog->findChildren<QCheckBox *>()) {
         if (box->text() == "Smart lists") lists = box;
-        if (box->text() == "Number headings in smart lists") headings = box;
+        if (box->text() == "Number titles in smart lists") headings = box;
     }
     require(lists && headings, "both list preferences are present");
     lists->click();
@@ -252,10 +251,10 @@ QStringList order(QTreeWidget *tree, bool onlyVisible = false)
     return names;
 }
 
-void directAddCenters(const QTemporaryDir &dir, Preferences &prefs)
+void directAddAtTop(const QTemporaryDir &dir, Preferences &prefs)
 {
     const QString path = dir.filePath("Term positions.txt");
-    const QString name = QStringLiteral("Term 060a");
+    const QString name = QStringLiteral("Term 120");
     write(path, name.toUtf8());
     QByteArray entries;
     for (int i = 0; i < 120; ++i)
@@ -278,9 +277,9 @@ void directAddCenters(const QTemporaryDir &dir, Preferences &prefs)
             auto index = list->currentIndex();
             const auto row = list->visualRect(index);
             return index.data(Qt::UserRole).toString() == name && list->selectionModel()->isSelected(index) &&
-                   qAbs(row.center().y() - list->viewport()->rect().center().y()) <= 1;
-        }), "new row is selected and vertically centered within a long list");
-        require(editor->hasFocus() && editor->selectionText() == name, "centering leaves keyboard input and selection in place");
+                   row.top() == 0 && index.row() == 120;
+        }), "the alphabetically last entry is selected as the first visible row");
+        require(editor->hasFocus() && editor->selectionText() == name, "revealing leaves keyboard input and selection in place");
     }
     QApplication::clipboard()->setText("«word»");
     editor->paste();
@@ -329,7 +328,7 @@ int main(int argc, char **argv)
     prefs.settings().setValue("editor/backup", false);
     require(prefs.enabled("live-save") && !prefs.enabled("copy-deleted") && prefs.saveDelay() == 300, "factory writing defaults");
     writingCommands(tmp, prefs);
-    directAddCenters(tmp, prefs);
+    directAddAtTop(tmp, prefs);
     shuffledGenres(tmp, prefs);
     return 0;
 }

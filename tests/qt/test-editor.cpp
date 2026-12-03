@@ -100,19 +100,19 @@ void genericLists(ManuscriptEditor &ed)
     for (const auto& [source, next] : cases) {
         ed.loadText(source);
         press(ed, Qt::Key_Return);
-        expect(ed, source + u'\n');
+        expect(ed, source + "\n\n");
         type(ed, "X");
-        expect(ed, source + u'\n' + next + "X");
+        expect(ed, source + "\n\n" + next + "X");
     }
     ed.loadText("1. First");
     press(ed, Qt::Key_Return);
     press(ed, Qt::Key_Backspace);
     type(ed, "Outside");
-    expect(ed, "1. First\nOutside");
+    expect(ed, "1. First\n\nOutside");
     ed.loadText("* One");
     press(ed, Qt::Key_Return);
     ed.insertLiteral("* Two\n* Three");
-    expect(ed, "* One\n* Two\n* Three");
+    expect(ed, "* One\n\n* Two\n* Three");
 }
 
 void punctuation(ManuscriptEditor &ed)
@@ -518,8 +518,8 @@ void editRuns(ManuscriptEditor &ed)
     type(ed, "next");
     ed.insertLiteral(" pasted");
     type(ed, " after");
-    for (const auto expected : {"one two three\nnext pasted", "one two three\nnext",
-                                "one two three\n", "one two three", "one two", "one"}) {
+    for (const auto expected : {"one two three\n\nnext pasted", "one two three\n\nnext",
+                                "one two three\n\n", "one two three", "one two", "one"}) {
         undo();
         expect(ed, expected);
     }

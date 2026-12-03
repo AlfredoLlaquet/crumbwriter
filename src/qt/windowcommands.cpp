@@ -71,6 +71,7 @@ void MainWindow::buildMenu()
     auto *edit = menuBar_->addMenu(tr("&Edit"));
     auto *view = menuBar_->addMenu(tr("&View"));
     auto *format = menuBar_->addMenu(tr("F&ormat"));
+    buildTableMenu();
     auto *nav = menuBar_->addMenu(tr("&Navigate"));
     auto *tools = menuBar_->addMenu(tr("&Tools"));
     auto *tabMenu = menuBar_->addMenu(tr("W&indow"));
@@ -473,5 +474,5 @@ void MainWindow::addSelectedTerm(bool recurring)
 
 void MainWindow::showPreferences()
 {
-    prefs_.show(this, active_->options_);
+    prefs_.show(this);
 }

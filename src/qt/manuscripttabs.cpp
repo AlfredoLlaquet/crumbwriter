@@ -76,8 +76,7 @@ bool MainWindow::openDocumentInTab(const QString& name, bool recovery, int inter
         showNotice(recoveryError);
         return false;
     }
-    const QFileInfo formatFile(name + ".fmt");
-    if (!recovery && !interpretation && !formatFile.exists() && !formatFile.isSymLink() && !FormatCompanion::isLegacy(name)) {
+    if (!recovery && !interpretation) {
         bool handled = false;
         const bool ok = offerTextImport(name, handled);
         if (handled)
@@ -131,7 +130,6 @@ void MainWindow::currentTabChanged()
         old->editor_->setPaperActive(false);
     }
     active_ = next;
-    prefs_.selectManuscript(this, active_ ? active_->options_ : nullptr);
     if (!active_) return;
     searchLayout_->addWidget(next->search_);
     leftLayout_->addWidget(next->synonyms_);

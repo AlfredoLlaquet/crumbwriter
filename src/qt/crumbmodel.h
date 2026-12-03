@@ -44,6 +44,9 @@ struct CrumbRecord {
     int words = 0;
     int fileWords = 0; // Whole-file convention, including any first-line work title.
     bool blank = true;
+    bool tableLine = false;
+    int tableWordAdjustment = 0;
+    int tableParagraphAdjustment = 0;
     int markerLevel = 0; // Syntax of this line, including a provisional marker.
     int headingLevel = 0; // Confirmed section heading on this line, 1–4.
     bool hasWorkSeparator = false; // Meaningful on physical line 1 only.

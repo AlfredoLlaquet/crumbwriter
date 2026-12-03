@@ -8,6 +8,7 @@
 #include "qt/prettytext.h"
 #include <QAction>
 #include <QJsonArray>
+#include <QJsonDocument>
 
 #include <QApplication>
 #include <QDialog>
@@ -70,24 +71,6 @@ void testAppearance(ManuscriptEditor& editor)
         QTextCursor cursor(editor.document()->findBlockByNumber(line));
         return editor.cursorRect(cursor).top();
     };
-    const int initialTop = caretTop(0);
-    const int initialBody = caretTop(1);
-    const int initialLast = caretTop(2);
-    TitleSpacing margins;
-    margins.enabled[TitleSpacing::MarginBefore] = true;
-    margins.height[TitleSpacing::MarginBefore] = 18;
-    margins.enabled[TitleSpacing::MarginAfter] = true;
-    margins.height[TitleSpacing::MarginAfter] = 12;
-    const auto px = [&](int points) { return points * editor.logicalDpiY() / 72.; };
-    editor.setTitleSpacing(margins);
-    CHECK(qAbs(caretTop(0) - initialTop - px(18)) < 2);
-    CHECK(qAbs(caretTop(1) - initialBody - px(30)) < 2);
-    CHECK(qAbs(caretTop(2) - initialLast - px(48)) < 3);
-    CHECK(editor.manuscriptText() == QStringLiteral("━ First\nProse\n— Last"));
-    editor.setShowManuscriptMarkup(true);
-    CHECK(caretTop(0) < px(18));
-    editor.setShowManuscriptMarkup(false);
-    editor.setTitleSpacing({});
     editor.loadText("First");
     editor.applyHeading(-1);
     CHECK(editor.manuscriptText() == QStringLiteral("\n━ First\n"));
@@ -133,8 +116,8 @@ void testNativeRows(ManuscriptEditor& editor)
     CHECK(editor.hasFocus());
     const auto raw = QFont(QStringLiteral("Monospace"), 13);
     TitleSpacing spacing;
-    spacing.height[TitleSpacing::BlankBefore] = 10;
-    spacing.height[TitleSpacing::BlankAfter] = 4;
+    spacing.height[TitleSpacing::BlankBefore] = 70;
+    spacing.height[TitleSpacing::BlankAfter] = 30;
     editor.setTitleSpacing(spacing);
     auto block = [&](int n) { return editor.document()->findBlockByNumber(n); };
     auto height = [&](int n, int column = 0) {
@@ -246,8 +229,8 @@ void testSpacingInk(ManuscriptEditor &editor)
         return false;
     };
     TitleSpacing spacing;
-    spacing.height[TitleSpacing::BlankBefore] = 15;
-    spacing.height[TitleSpacing::BlankAfter] = 11;
+    spacing.height[TitleSpacing::BlankBefore] = 90;
+    spacing.height[TitleSpacing::BlankAfter] = 75;
     editor.setTitleSpacing(spacing);
     editor.loadText(source);
     for (bool dark : {false, true}) {
@@ -271,7 +254,7 @@ void testSpacingInk(ManuscriptEditor &editor)
         CHECK(hasHintInk() && editor.manuscriptText() == source);
         editor.insertLiteral(QStringLiteral("ink"));
         CHECK(!hasHintInk());
-        CHECK(formatAt(2, 0).foreground().color() == red && formatAt(2, 0).fontPointSize() == 15);
+        CHECK(formatAt(2, 0).foreground().color() == red && qAbs(formatAt(2, 0).fontPointSize() - editor.font().pointSizeF() * 0.9) < 0.01);
         editor.jumpTo(block(5).position(), false);
         CHECK(formatAt(2, 0).foreground().color() == red);
         editor.undo();
@@ -286,7 +269,6 @@ void testSpacingInk(ManuscriptEditor &editor)
     editor.jumpTo(block(2).position(), false);
     CHECK(hasHintInk() && editor.titleSpacingSide(block(2)) == TitleSpacing::BlankAfter);
     spacing.enabled[TitleSpacing::BlankAfter] = false;
-    spacing.enabled[TitleSpacing::MarginBefore] = true;
     editor.setTitleSpacing(spacing);
     CHECK(!hasHintInk() && formatAt(4, 0).foreground().style() == Qt::NoBrush);
     editor.setPaperPalette(savedPaper);
@@ -354,15 +336,15 @@ void testParagraphLayout(ManuscriptEditor &editor)
                 return editor.cursorRect(QTextCursor(editor.document()->findBlockByNumber(1))).top();
             };
             WritingSpacing settings;
-            settings.paragraphs = {0, 0};
+            settings.crumbGap = 0;
             editor.setWritingSpacing(settings);
             const int base = top();
             CHECK(editor.document()->firstBlock().layout()->lineCount() > 1);
             editor.setWritingSpacing({});
             CHECK(top() - base == (crumb ? qRound(0.25 * height) : 0));
-            settings.paragraphs = {50, 125};
+            settings.crumbGap = 50;
             editor.setWritingSpacing(settings);
-            CHECK(top() - base == qRound(height * (crumb ? 0.5 : 1.25)));
+            CHECK(top() - base == (crumb ? qRound(0.5 * height) : 0));
             editor.setShowManuscriptMarkup(true);
             const int raw = top();
             editor.setWritingSpacing({});
@@ -372,106 +354,21 @@ void testParagraphLayout(ManuscriptEditor &editor)
         }
     }
     editor.setFont(originalFont);
+    editor.loadText(QStringLiteral("First\n\nSecond"));
+    auto height = [&](int row) {
+        QApplication::processEvents();
+        return editor.cursorRect(QTextCursor(editor.document()->findBlockByNumber(row))).height();
+    };
+    WritingSpacing settings;
+    const int base = height(0);
+    for (int percent : {30, 60, 100, 150}) {
+        settings.blankHeight = percent;
+        editor.setWritingSpacing(settings);
+        CHECK(qAbs(height(1) - base * percent / 100.) <= 2);
+        CHECK(height(0) == base && height(2) == base);
+        CHECK(editor.manuscriptText() == "First\n\nSecond" && !editor.document()->isUndoAvailable());
+    }
     editor.setWritingSpacing({});
-}
-
-void testParagraphSettings(ManuscriptEditor &editor, const QTemporaryDir &directory)
-{
-    const QString name = directory.filePath("Older spacing.txt");
-    put(name, "A paragraph.\nAnother paragraph.");
-    WritingSpacing old;
-    old.titles.height[TitleSpacing::MarginBefore] = 17;
-    auto oldJson = QJsonDocument::fromJson(old.encode()).object();
-    oldJson.remove("paragraphSpacing");
-    const auto oldBytes = QJsonDocument(oldJson).toJson();
-    put(name + ".fmt", oldBytes);
-    WritingSpacing defaults;
-    defaults.paragraphs = {60, 10};
-    QString error, text;
-    DocumentStore store;
-    CHECK(store.open(name, false, &text, &error));
-    ManuscriptOptions options(&editor, &store, &editor);
-    options.setGeneral(defaults);
-    CHECK(options.resetForPath(name, &error));
-    CHECK(editor.titleSpacing() == old.titles && editor.writingSpacing().paragraphs == ParagraphSpacing());
-    CHECK(read(name + ".fmt") == oldBytes);
-    Preferences prefs(directory.filePath("paragraph-settings.ini"));
-    prefs.show(&editor, &options);
-    auto *dialog = editor.findChild<QDialog *>("preferencesDialog");
-    auto *tabs = dialog->findChild<QTabWidget *>();
-    tabs->setCurrentIndex(2);
-    auto titles = tabs->currentWidget()->findChildren<QGroupBox *>();
-    CHECK(titles.last()->isChecked());
-    titles.last()->findChildren<QSpinBox *>().first()->setValue(29);
-    tabs->setCurrentIndex(3);
-    const auto groups = tabs->currentWidget()->findChildren<QGroupBox *>();
-    auto *general = groups.first();
-    auto *current = groups.last();
-    auto local = current->findChildren<QSpinBox *>();
-    auto *apply = dialog->findChild<QDialogButtonBox *>()->button(QDialogButtonBox::Apply);
-    CHECK(local.size() == 2 && current->isChecked() && local[0]->isEnabled());
-    CHECK(local[0]->value() == 25 && local[1]->value() == 0 && local[1]->accessibleName().contains("% of font height"));
-    local[0]->setValue(60);
-    local[1]->setValue(75);
-    apply->click();
-    auto saved = WritingSpacing::decode(read(name + ".fmt"));
-    CHECK(saved && saved->paragraphs.generic == 75 && saved->paragraphs.crumb == 60);
-    CHECK(saved->titles.height[0] == 29 && saved->titles.height[TitleSpacing::MarginBefore] == 17);
-    general->findChild<QPushButton *>()->click();
-    current->setChecked(false);
-    apply->click();
-    CHECK(!current->isChecked() && !local[0]->isEnabled() && local[0]->value() == 25 && local[1]->value() == 0);
-    CHECK(options.general.paragraphs == ParagraphSpacing() && editor.writingSpacing().titles == saved->titles);
-    CHECK(options.resetForPath(name, &error) && editor.writingSpacing().paragraphs == ParagraphSpacing());
-    CHECK(read(name) == "A paragraph.\nAnother paragraph.");
-    auto invalid = oldJson;
-    invalid["paragraphSpacing"] = QJsonObject{{"crumb", -1}, {"generic", 5}};
-    CHECK(!WritingSpacing::decode(QJsonDocument(invalid).toJson()));
-    dialog->reject();
-    QApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
-}
-
-void testSettings(ManuscriptEditor& editor, const QTemporaryDir& directory)
-{
-    const QString name = directory.filePath("Settings.txt");
-    put(name, "A line with  two spaces.\n\n");
-    QString text, error;
-    DocumentStore store;
-    CHECK(store.open(name, false, &text, &error));
-    ManuscriptOptions options(&editor, &store, &editor);
-    CHECK(options.resetForPath(name, &error));
-    const auto source = read(name);
-    Preferences prefs(directory.filePath("spacing-settings.ini"));
-    prefs.show(&editor, &options);
-    auto *dialog = editor.findChild<QDialog *>("preferencesDialog");
-    CHECK(dialog);
-    auto *tabs = dialog->findChild<QTabWidget *>();
-    tabs->setCurrentIndex(2);
-    const auto groups = tabs->currentWidget()->findChildren<QGroupBox *>();
-    auto* current = groups.last();
-    auto* apply = dialog->findChild<QDialogButtonBox*>()->button(QDialogButtonBox::Apply);
-    CHECK(!current->isChecked() && apply);
-    auto* inactiveHeight = current->findChildren<QSpinBox*>().last();
-    current->setChecked(true);
-    inactiveHeight->setValue(23);
-    apply->click();
-    CHECK(current->isChecked());
-    CHECK(WritingSpacing::decode(read(name + ".fmt"))->titles.height[TitleSpacing::MarginAfter] == 23);
-    current->setChecked(false);
-    apply->click();
-    CHECK(!current->isChecked());
-    CHECK(WritingSpacing::decode(read(name + ".fmt")) == std::optional<WritingSpacing>(WritingSpacing()));
-    groups.first()->findChildren<QSpinBox*>().first()->setValue(17);
-    apply->click();
-    CHECK(current->isChecked() && current->findChildren<QSpinBox*>().first()->value() == 10);
-    inactiveHeight->setValue(29);
-    dialog->reject();
-    CHECK(options.general.titles.height[0] == 17 && editor.titleSpacing() == TitleSpacing());
-    CHECK(read(name) == source);
-    put(name + ".fmt", "external edit");
-    WritingSpacing altered;
-    altered.titles.height[1] = 18;
-    CHECK(!options.setSpacing(altered, &error) && read(name + ".fmt") == "external edit");
 }
 
 void testMigration(const QTemporaryDir& directory)
@@ -492,21 +389,21 @@ void testMigration(const QTemporaryDir& directory)
         FormatCompanion::LegacyTitles::Disabled) == QStringLiteral("– – A Heading\nwords."));
     const QString name = directory.filePath("Legacy.txt");
     put(name, original.toUtf8());
+    const QByteArray obsolete = "obsolete file settings";
+    put(name + ".fmt", obsolete);
     put(name + ".characters", "River\n");
     put(name + ".bookmarks", "older marks");
     QString text, error;
     DocumentStore store;
-    CHECK(FormatCompanion::isLegacy(name));
     CHECK(store.open(name, false, &text, &error));
     store.setSnapshotProvider([&] { return converted; });
     store.captureFormat = [] {
-        return DocumentStore::FormatState {WritingSpacing().encode(),
+        return DocumentStore::FormatState {
             {{".characters", QByteArray("River\n"), "River\n"}, {".bookmarks", QByteArray("older marks"), "mapped marks"}}, true};
     };
     store.onError = [&](const QString& why) { error = why; };
     const auto copy = directory.filePath("Copy.txt");
-    const auto format = WritingSpacing().encode();
-    QLockFile busy(copy + ".fmt-write.lock");
+    QLockFile busy(copy + ".companions-write.lock");
     CHECK(busy.tryLock());
     store.saveAs(copy, false);
     waitFor(store);
@@ -530,25 +427,25 @@ void testMigration(const QTemporaryDir& directory)
     waitFor(store);
     CHECK(error.isEmpty() && store.path() == copy && read(copy) == converted.toUtf8());
     CHECK(read(copy + ".bookmarks") == "mapped marks" && read(copy + ".characters") == "River\n");
-    CHECK(read(copy + ".fmt") == format && !QFileInfo::exists(name + ".fmt"));
+    CHECK(!QFileInfo::exists(copy + ".fmt") && read(name + ".fmt") == obsolete);
     CHECK(read(name) == original.toUtf8() && read(name + ".bookmarks") == "older marks");
     const QVector<FormatCompanion::Sidecar> changes{{".bookmarks", QByteArray("older marks"), "mapped marks"}};
-    CHECK(FormatCompanion::stage(name, converted.toUtf8(), format, changes, false, &error));
+    CHECK(FormatCompanion::stage(name, converted.toUtf8(), changes, false, &error));
     // A restart before the manuscript rename cancels the journal. Nothing was converted.
-    CHECK(FormatCompanion::recover(name, &error) && FormatCompanion::isLegacy(name));
-    CHECK(!QFileInfo::exists(name + ".fmt-pending") && read(name + ".bookmarks") == "older marks");
-    CHECK(FormatCompanion::stage(name, converted.toUtf8(), format, changes, false, &error));
+    CHECK(FormatCompanion::recover(name, &error));
+    CHECK(!QFileInfo::exists(name + ".companions-pending") && read(name + ".bookmarks") == "older marks");
+    CHECK(FormatCompanion::stage(name, converted.toUtf8(), changes, false, &error));
     put(name, converted.toUtf8());
     QLockFile held(name + ".bookmarks.lock");
     CHECK(held.tryLock());
-    CHECK(!FormatCompanion::recover(name, &error) && !QFileInfo::exists(name + ".fmt"));
+    CHECK(!FormatCompanion::recover(name, &error) && read(name + ".fmt") == obsolete);
     held.unlock();
     put(name + ".bookmarks", "someone edited the bookmark");
-    CHECK(!FormatCompanion::recover(name, &error) && QFileInfo::exists(name + ".fmt-pending"));
-    CHECK(read(name + ".bookmarks") == "someone edited the bookmark" && !QFileInfo::exists(name + ".fmt"));
+    CHECK(!FormatCompanion::recover(name, &error) && QFileInfo::exists(name + ".companions-pending"));
+    CHECK(read(name + ".bookmarks") == "someone edited the bookmark" && read(name + ".fmt") == obsolete);
     put(name + ".bookmarks", "older marks");
-    CHECK(FormatCompanion::recover(name, &error) && !FormatCompanion::isLegacy(name));
-    CHECK(read(name + ".bookmarks") == "mapped marks" && read(name + ".fmt") == format);
+    CHECK(FormatCompanion::recover(name, &error));
+    CHECK(read(name + ".bookmarks") == "mapped marks" && read(name + ".fmt") == obsolete);
 }
 void testOpenedWindow(const QTemporaryDir& directory)
 {
@@ -557,20 +454,22 @@ void testOpenedWindow(const QTemporaryDir& directory)
     const int oldFirst = source.indexOf(QStringLiteral("harbor."));
     put(name, source.toUtf8());
     put(name + ".bookmarks", R"({"version":1,"bookmarks":[{"category":"Scene","name":"start","line":2}]})");
-    const auto originalBookmarks = read(name + ".bookmarks");
     Preferences prefs(directory.filePath("preferences.ini"));
     MainWindow window(prefs);
     window.show();
     const QJsonObject oldTab{{"path", name}, {"anchor", oldFirst}, {"caret", oldFirst + 6}};
     CHECK(window.restoreWorkspace({{"tabs", QJsonArray{oldTab}}}).isEmpty());
     CHECK(window.path() == name && window.editor()->textCursor().selectedText() == QStringLiteral("harbor"));
-    CHECK(window.editor()->manuscriptText() == QStringLiteral("━ Harbor\nA ‹quiet› harbor.\n"));
-    CHECK(read(name) == source.toUtf8() && read(name + ".bookmarks") == originalBookmarks);
+    CHECK(window.editor()->manuscriptText() == source);
+    CHECK(read(name) == source.toUtf8());
+    CHECK(QJsonDocument::fromJson(read(name + ".bookmarks")).object().value("bookmarks").toArray().first()
+        .toObject().value("line").toInt() == 2);
     CHECK(!QFileInfo::exists(name + ".fmt"));
     window.closeCurrentTab(); // Inspection alone can close without confirming a save.
     QApplication::processEvents();
     CHECK(window.path().isEmpty() && !QFileInfo::exists(name + ".fmt"));
-    CHECK(window.openDocumentInTab(name));
+    CHECK(window.openDocumentInTab(name, false, 2));
+    CHECK(window.editor()->manuscriptText() == QStringLiteral("━ Harbor\nA ‹quiet› harbor.\n"));
     auto pressSave = [&] {
         for (auto* action : window.findChildren<QAction*>()) {
             if (action->text().section(u'\t', 0, 0) == QStringLiteral("Save")) {
@@ -583,13 +482,13 @@ void testOpenedWindow(const QTemporaryDir& directory)
     pressSave(); // A pending conversion can be committed without any subsequent edit.
     QElapsedTimer timer;
     timer.start();
-    while (!QFileInfo::exists(name + ".fmt") && timer.elapsed() < 5000) {
+    while ((read(name) == source.toUtf8() || QFileInfo::exists(name + ".companions-pending")) && timer.elapsed() < 5000) {
         QApplication::processEvents();
         QThread::msleep(2);
     }
     QApplication::processEvents();
     CHECK(read(name) == window.editor()->manuscriptText().toUtf8());
-    CHECK(WritingSpacing::decode(read(name + ".fmt")).has_value());
+    CHECK(!QFileInfo::exists(name + ".fmt"));
     CHECK(QJsonDocument::fromJson(read(name + ".bookmarks")).object().value("bookmarks").toArray().first()
         .toObject().value("line").toInt() == 1);
 
@@ -601,11 +500,6 @@ void testOpenedWindow(const QTemporaryDir& directory)
     CHECK(!window.editor()->model().isGeneric());
     CHECK(!QFileInfo::exists(crumbs + ".config") && !QFileInfo::exists(crumbs + ".fmt"));
     pressSave();
-    timer.restart();
-    while ((!QFileInfo::exists(crumbs + ".fmt") || QFileInfo::exists(crumbs + ".fmt-pending")) && timer.elapsed() < 5000) {
-        QApplication::processEvents();
-        QThread::msleep(2);
-    }
     QApplication::processEvents();
     CHECK(read(crumbs) == crumb && !QFileInfo::exists(crumbs + ".config"));
 }
@@ -628,9 +522,6 @@ int main(int argc, char** argv)
     testSpacingInk(editor);
     testRuleBand(editor);
     testParagraphLayout(editor);
-    testSettings(editor, directory);
-    QApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
-    testParagraphSettings(editor, directory);
     testMigration(directory);
     testOpenedWindow(directory);
     return EXIT_SUCCESS;

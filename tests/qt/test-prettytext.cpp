@@ -87,6 +87,9 @@ int main(int argc, char** argv)
         "malformed and footnote");
     check(PrettyText::isRule(PrettyText::rule()) && !PrettyText::isRule(PrettyText::rule() + u'⸺'), "rule width");
     ManuscriptEditor e;
+    auto spacing = e.writingSpacing();
+    spacing.autoBlank = false;
+    e.setWritingSpacing(spacing);
     check(PrettyText::rule().size() == 25, "one divider has 25 two-em dashes");
     const auto old = PrettyText::oldDivider();
     const QString oldDividers = old + "\nMixed " + old + "\n" + old + "\n" + old + u'⸺';
@@ -250,14 +253,14 @@ int main(int argc, char** argv)
     const auto name = tmp.filePath("Harbor.txt");
     DocumentStore store;
     store.setSnapshotProvider([&] { return e.manuscriptText(); });
-    store.captureFormat = [] { return DocumentStore::FormatState { WritingSpacing().encode(), {}, false }; };
+    store.captureFormat = [] { return DocumentStore::FormatState { {}, false }; };
     store.markEdited();
     store.saveAs(name, false);
     waitFor(store);
     QFile file(name);
     check(file.open(QIODevice::ReadOnly), "native save");
     same(QString::fromUtf8(file.readAll()), raw, "raw bytes and final blanks");
-    check(QFileInfo::exists(name + ".fmt"), "companion on first save");
+    check(!QFileInfo::exists(name + ".fmt"), "a first save writes no per-file spacing");
     QVector<int> map;
     same(FormatCompanion::convert("Main\n=\n\nChapter\n-\n«quiet»", false, &map), "━ Main\n\n– – Chapter\n‹quiet›",
         "legacy native");
@@ -302,43 +305,17 @@ int main(int argc, char** argv)
     QVector<FormatCompanion::Sidecar> captured;
     bookmarks.appendSnapshot(captured);
     check(FormatCompanion::stage(
-              legacy, e.manuscriptText().toUtf8(), WritingSpacing().encode(),
+              legacy, e.manuscriptText().toUtf8(),
               captured, false, &error),
         "prepare recovery transaction");
     check(put(legacy, e.manuscriptText().toUtf8()) && FormatCompanion::recover(legacy, &error),
         "recover interrupted conversion");
-    check(!FormatCompanion::isLegacy(legacy) && read(legacy + ".bookmarks") == captured.first().value
-            && !QFileInfo::exists(legacy + ".fmt-pending"),
+    check(read(legacy + ".bookmarks") == captured.first().value
+            && !QFileInfo::exists(legacy + ".companions-pending"),
         "complete single-format set after interruption");
     check(FormatCompanion::recover(legacy, &error), "recovery is idempotent");
-    WritingSpacing different;
-    different.titles.height = { 13, 4, 19, 8 };
-    different.titles.enabled = { false, true, true, false };
-    check(WritingSpacing::decode(different.encode()) == std::optional<WritingSpacing>(different),
-        "eight settings round trip");
-    check(put(legacy + ".fmt", "invalid value") && !FormatCompanion::isLegacy(legacy),
-        "malformed fmt identifies current format");
     DocumentStore settingsStore;
-    ManuscriptOptions options(&e, &settingsStore, &e);
-    QString current;
-    check(settingsStore.open(legacy, false, &current, &error), "open spacing fixture");
-    check(!options.resetForPath(legacy, &error) && e.titleSpacing() == TitleSpacing()
-            && read(legacy + ".fmt") == "invalid value",
-        "damaged spacing falls back to General and retains file");
-    check(put(legacy + ".fmt", different.encode()) && options.resetForPath(legacy, &error), "load file settings");
     Preferences pref(tmp.filePath("prefs.ini"));
-    pref.show(&e, &options);
-    auto *dialog = e.findChild<QDialog *>("preferencesDialog");
-    auto *tabs = dialog->findChild<QTabWidget *>();
-    tabs->setCurrentIndex(2);
-    const auto groups = tabs->currentWidget()->findChildren<QGroupBox *>();
-    check(groups.size() == 2 && groups.last()->isChecked()
-            && tabs->currentWidget()->findChildren<QSpinBox *>().size() == 8,
-        "two complete spacing groups");
-    groups.last()->setChecked(false);
-    dialog->findChild<QDialogButtonBox *>()->button(QDialogButtonBox::Ok)->click();
-    check(WritingSpacing::decode(read(legacy + ".fmt")) == std::optional<WritingSpacing>(WritingSpacing()),
-        "clearing Current manuscript copies General");
     check(
         pref.saveDelay() == 300 && pref.enabled("live-save") && !pref.enabled("copy-deleted"), "writing defaults");
     for (int seconds : { 3600, 7200, 2147483647 }) {
@@ -355,7 +332,7 @@ int main(int argc, char** argv)
     key(e,Qt::Key_Return); type(e,"1. New list"); key(e,Qt::Key_Return); type(e,"Continue");
     same(e.manuscriptText(),"1. One\n2. Two\n3. Three\n1. New list\n2. Continue","typed restart establishes an independent sequence");
     TitleSpacing compact;
-    compact.enabled = {false,false,false,false};
+    compact.enabled.fill(false);
     e.setTitleSpacing(compact);
     fixture(e,"– – 1. Doors\nInserted\n– – 2. Clocks\n– – – 2.1. Springs\n– – – 9.4. Independent",1,3);
     e.applyHeading(2);

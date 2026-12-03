@@ -24,7 +24,7 @@ const Choice choices[] = {
     {Format::Odt, "OpenDocument text (*.odt)", "odt", true},
     {Format::Pdf, "PDF document (*.pdf)", "pdf", true},
     {Format::Html, "HTML document (*.html *.htm)", "html", true},
-    {Format::Markdown, "Markdown (*.md *.markdown)", "md", false},
+    {Format::Markdown, "Markdown (*.md *.markdown)", "md", true},
     {Format::Rtf, "Rich Text Format (*.rtf)", "rtf", false},
     {Format::Text, "Plain text (*.txt)", "txt", true},
     {Format::FixedText, "Fixed-width text (*.txt)", "txt", true}

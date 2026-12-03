@@ -1,4 +1,5 @@
 #include "manuscripteditor.h"
+#include "tableview.h"
 #include "prettytext.h"
 #include "editorcolors.h"
 
@@ -109,6 +110,11 @@ void ManuscriptEditor::paintEvent(QPaintEvent *event)
                 if (bounds.top() > event->rect().bottom()) break;
                 if (bounds.bottom() < event->rect().top())
                     continue;
+                if (const auto grid = tableAt(block)) {
+                    const qreal left = document()->documentMargin();
+                    TableView::drawBorders(painter, grid->parsed, block.blockNumber() - grid->firstBlock, bounds,
+                                           left, viewport()->width() - 2 * left, font());
+                }
                 if (model_->paragraphRole(block.blockNumber()) == ParagraphRole::HorizontalRule) {
                     const int margin = qRound(document()->documentMargin());
                     const int stroke = ruleStrokeY(block, bounds.top());
@@ -132,7 +138,7 @@ void ManuscriptEditor::paintEvent(QPaintEvent *event)
                     }
                 }
                 if (block == proposalBlock_ && !proposal_.isEmpty()) {
-                    const auto box = cursorRect(QTextCursor(block));
+                    const auto box = tableProposalAt_.valid() ? cursorRect() : cursorRect(QTextCursor(block));
                     painter.fillRect(box, paperAtCaret());
                     painter.setFont(font());
                     painter.setPen(palette().color(QPalette::PlaceholderText));
@@ -309,6 +315,15 @@ void ManuscriptEditor::resizeEvent(QResizeEvent *e)
     const int margin = viewport()->width() > 56 ? 8 : 0;
     if (document()->documentMargin() != margin)
         document()->setDocumentMargin(margin);
+    // QAbstractScrollArea sends viewport resizes here. A scrollbar takes space
+    // from table columns even when the editor's outer size stays the same.
+    if (e->size().width() != e->oldSize().width() && !tableWidthRefreshQueued_) {
+        tableWidthRefreshQueued_ = true;
+        QTimer::singleShot(0, this, [this] {
+            tableWidthRefreshQueued_ = false;
+            refreshTableWidths();
+        });
+    }
     if (size() == outerSize_)
         return;
     outerSize_ = size();

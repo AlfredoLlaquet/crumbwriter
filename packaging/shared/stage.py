@@ -7,7 +7,7 @@ import zipfile
 
 from brew_sources import stage_brew, stage_qt
 from msys_sources import stage_msys
-from source_files import download, source_index
+from source_files import download, sha256, source_index
 from thesaurus import stage_thesaurus
 
 DICTIONARY = "hunspell-en_US-2026.02.25.zip"
@@ -17,7 +17,8 @@ DICTIONARY_SHA256 = "ac8e73310e951d88c52c2cf2ba54ceaca34f8486a81630ac8a75dc5f931
 
 def stage_dictionary(destination, source_dir):
     archive = source_dir / DICTIONARY
-    download(DICTIONARY_URL, archive, DICTIONARY_SHA256)
+    if not archive.is_file() or sha256(archive) != DICTIONARY_SHA256:
+        download(DICTIONARY_URL, archive, DICTIONARY_SHA256)
     dictionary_dir = destination / "dictionaries"
     notice_dir = destination / "third-party/SCOWL"
     dictionary_dir.mkdir(parents=True, exist_ok=True)

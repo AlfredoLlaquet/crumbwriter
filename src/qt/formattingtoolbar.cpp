@@ -108,6 +108,8 @@ void MainWindow::syncFormattingTools()
     int line = editor()->textCursor().blockNumber();
     const bool raw = editor()->showManuscriptMarkup();
     const bool generic = model.isGeneric() && !raw;
+    const bool insideTable = model.isGeneric() && editor()->tableAtCaret();
+    updateTableMenu(model.isGeneric(), insideTable);
     writingFontControls_->setVisible(!raw);
     const QSignalBlocker bg(boldCheck_), ig(italicCheck_), rg(dividerButton_);
     const bool emphasize = !raw &&
@@ -126,7 +128,7 @@ void MainWindow::syncFormattingTools()
         italicAction_->setEnabled(emphasize);
         italicAction_->setChecked(italicCheck_->checkState() == Qt::Checked);
     }
-    const bool canInsertDivider = generic && editor()->titleSpacingSide(editor()->textCursor().block()) < 0;
+    const bool canInsertDivider = generic && !insideTable && editor()->titleSpacingSide(editor()->textCursor().block()) < 0;
     dividerButton_->setEnabled(canInsertDivider);
     dividerButton_->setChecked(generic && editor()->onRule());
     if (insertRule_)
@@ -147,9 +149,10 @@ void MainWindow::syncFormattingTools()
         for (int style = -1; style <= 5; ++style)
             lineStyle_->addItem(styleActions_[style + 1]->text().section(u'\t', 0, 0), style);
     }
+    const bool canStyle = generic && !insideTable && !editor()->onRule();
     for (auto* action : styleActions_)
-        action->setEnabled(generic && !editor()->onRule());
-    lineStyle_->setEnabled(generic && !editor()->onRule());
+        action->setEnabled(canStyle);
+    lineStyle_->setEnabled(canStyle);
     const int style = PrettyText::heading(model.record(line).text);
     lineStyle_->setCurrentIndex(lineStyle_->findData(style));
 }

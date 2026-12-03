@@ -386,6 +386,16 @@ int main(int argc, char **argv)
     auto *aboutButtons = dialog->findChild<QDialogButtonBox *>();
     check(aboutButtons && aboutButtons->button(QDialogButtonBox::Close)->icon().isNull(),
           "a newly opened dialog also uses text-only standard buttons");
+    dialog->resize(1, 1);
+    QApplication::processEvents();
+    for (auto *label : dialog->findChildren<QLabel *>(QString(), Qt::FindDirectChildrenOnly)) {
+        const int required = label->wordWrap() ? label->heightForWidth(label->width()) : label->sizeHint().height();
+        check(dialog->rect().contains(label->geometry()) && label->height() >= required,
+              "each About label still fits when the dialog is shrunk as far as possible");
+    }
+    check(dialog->rect().contains(aboutButtons->geometry()) &&
+          aboutButtons->size().expandedTo(aboutButtons->minimumSizeHint()) == aboutButtons->size(),
+          "the About dialog keeps its buttons fully visible at minimum size");
     prefs.settings().setValue("editor/theme", "light");
     window.applyPreferences();
     until([&] { return showsMarks(*editor, light) && firstWarning(*editor) == EditorColors::warning(Qt::white); },

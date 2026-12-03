@@ -4,6 +4,9 @@
 #include "manuscripteditor.h"
 #include "manuscripttext.h"
 #include <QFontInfo>
+#include "formattables.h"
+#include <QTextTable>
+#include <QTextDocumentFragment>
 #include <QDomDocument>
 #include <QXmlStreamWriter>
 #include <QTextList>
@@ -16,31 +19,34 @@ std::unique_ptr<QTextDocument> formattedDocument(ManuscriptEditor *editor)
     font.setFamily(QFontInfo(font).family());
     result->setDefaultFont(font);
     QTextCursor cursor(result.get());
-    bool first = true;
+    bool unusedParagraph = true;
     for (auto block = editor->document()->begin(); block.isValid(); block = block.next()) {
         const auto &rec = editor->model().record(block.blockNumber());
         const bool generic = editor->model().isGeneric();
         if (generic && rec.role == ParagraphRole::TitleMarker) continue;
-        if (!first) cursor.insertBlock();
-        first = false;
+        if (generic && rec.tableLine) {
+            if (const auto grid = editor->tableAt(block); grid && grid->firstBlock == block.blockNumber()) {
+                insertFormattedTable(cursor, grid->parsed, unusedParagraph);
+                block = editor->document()->findBlockByNumber(grid->firstBlock + grid->parsed.layout.lines.size() - 1);
+                unusedParagraph = true;
+                continue;
+            }
+        }
+        if (!unusedParagraph) cursor.insertBlock();
+        unusedParagraph = false;
         QTextBlockFormat paragraph;
         QTextCharFormat style;
         style.setFont(font);
         const int level = generic ? rec.headingLevel : 0;
-        const int spacer = generic ? editor->titleSpacingSide(block) : -1;
-        if (spacer >= 0)
-            style.setFontPointSize(qMax(1, editor->titleSpacing().height[spacer]));
+        const int percent = editor->blankLinePercent(block);
+        if (percent >= 0)
+            style.setFontPointSize(qMax<qreal>(1, font.pointSizeF() * percent / 100.));
         if (level) {
             const qreal scale = rec.role == ParagraphRole::DocumentTitle
                 ? GenericParagraph::mainTitleScale : GenericParagraph::titleScales[level - 1];
             style.setFontPointSize(font.pointSizeF() * scale);
             style.setFontWeight(QFont::Bold);
             paragraph.setHeadingLevel(level);
-            const auto& sp = editor->titleSpacing();
-            if (sp.enabled[TitleSpacing::MarginBefore])
-                paragraph.setTopMargin(sp.height[TitleSpacing::MarginBefore] * 96. / 72.);
-            if (sp.enabled[TitleSpacing::MarginAfter])
-                paragraph.setBottomMargin(sp.height[TitleSpacing::MarginAfter] * 96. / 72.);
             paragraph.setProperty(MainTitleProperty, rec.role == ParagraphRole::DocumentTitle);
         }
         cursor.setBlockFormat(paragraph);
@@ -86,7 +92,20 @@ std::unique_ptr<QTextDocument> formattedDocument(ManuscriptEditor *editor)
 QString fromRichText(const QTextDocument &document, bool markdown)
 {
     QStringList lines;
-    for (auto block = document.begin(); block.isValid(); block = block.next()) {
+    for (const auto &element : documentElements(document)) {
+        if (element.table) {
+            if (const auto grid = prettyTable(*element.table)) {
+                lines.append(grid->render().lines);
+            } else {
+                // A foreign table can be too wide for Pretty Text. Keep the
+                // wording in reading order even when its geometry cannot fit.
+                QTextCursor cells = element.table->firstCursorPosition();
+                cells.setPosition(element.table->lastPosition(), QTextCursor::KeepAnchor);
+                lines.append(cells.selection().toPlainText());
+            }
+            continue;
+        }
+        const auto block = element.paragraph;
         QString line;
         QVector<quint8> styles;
         QString words;
@@ -122,6 +141,144 @@ QString fromRichText(const QTextDocument &document, bool markdown)
     }
     return lines.join(u'\n');
 }
+namespace {
+void writeHtmlRuns(QXmlStreamWriter &xml, const QTextBlock &block)
+{
+    for (auto it = block.begin(); !it.atEnd(); ++it) {
+        const auto run = it.fragment();
+        const int emphasis = run.charFormat().intProperty(ExplicitEmphasisProperty);
+        const int recordStyle = run.charFormat().intProperty(RecordEmphasisProperty);
+        if (recordStyle) {
+            xml.writeStartElement("span");
+            xml.writeAttribute("style", recordStyle == PrettyText::Bold ? "font-weight:bold" : "font-style:italic");
+        }
+        if (emphasis & PrettyText::Bold)
+            xml.writeStartElement("strong");
+        if (emphasis & PrettyText::Italic)
+            xml.writeStartElement("em");
+        xml.writeCharacters(run.text());
+        if (emphasis & PrettyText::Italic)
+            xml.writeEndElement();
+        if (emphasis & PrettyText::Bold)
+            xml.writeEndElement();
+        if (recordStyle)
+            xml.writeEndElement();
+    }
+}
+
+QString htmlText(const QDomElement &element)
+{
+    QString words;
+    QVector<quint8> styles;
+    const auto read = [&](const auto& self, QDomNode node, int mask) -> void {
+        for (auto n = node.firstChild(); !n.isNull(); n = n.nextSibling()) {
+            if (n.isText()) {
+                const auto text = n.nodeValue();
+                words += text;
+                styles.append(QVector<quint8>(text.size(), mask));
+            } else {
+                const auto name = n.toElement().tagName();
+                if (name == "br" && (!n.previousSibling().isNull() || !n.nextSibling().isNull())) {
+                    words += u'\n';
+                    styles.append(quint8(mask));
+                }
+                self(self, n,
+                    mask
+                        | (name == "strong"    ? PrettyText::Bold
+                                : name == "em" ? PrettyText::Italic
+                                               : 0));
+            }
+        }
+    };
+    read(read, element, 0);
+    return PrettyText::marked(words, styles);
+}
+
+void writeHtmlTable(QXmlStreamWriter &xml, const QTextTable &table)
+{
+    const auto source = prettyTable(table);
+    if (!source) return;
+    const auto kind = source->border;
+    QString borderName = QStringLiteral("fine");
+    if (kind == PrettyTable::Border::Mixed) borderName = QStringLiteral("mixed");
+    if (kind == PrettyTable::Border::Double) borderName = QStringLiteral("double");
+    if (kind == PrettyTable::Border::Thick) borderName = QStringLiteral("thick");
+    xml.writeStartElement("table");
+    xml.writeAttribute("data-crumb-border", borderName);
+    xml.writeAttribute("style", "border-collapse:collapse;table-layout:fixed;width:100%");
+    xml.writeStartElement("colgroup");
+    for (const int width : source->widths) {
+        xml.writeEmptyElement("col");
+        xml.writeAttribute("data-crumb-width", QString::number(width));
+        xml.writeAttribute("style", QString("width:%1%").arg(100. * (width + 2) / (source->width() - table.columns() - 1)));
+    }
+    xml.writeEndElement();
+    xml.writeStartElement("tbody");
+    for (int r = 0; r < table.rows(); ++r) {
+        xml.writeStartElement("tr");
+        for (int c = 0; c < table.columns(); ++c) {
+            xml.writeStartElement("td");
+            const auto cell = table.cellAt(r, c);
+            const auto fmt = cell.format().toTableCellFormat();
+            xml.writeAttribute("style", QString("vertical-align:top;white-space:pre-wrap;overflow-wrap:anywhere;padding:0.15em 0.4em;"
+                "border-color:currentColor;border-style:%1;border-width:%2px %3px %4px %5px")
+                .arg(kind == PrettyTable::Border::Double ? "double" : "solid")
+                .arg(fmt.topBorder()).arg(fmt.rightBorder()).arg(fmt.bottomBorder()).arg(fmt.leftBorder()));
+            const auto last = cell.lastCursorPosition().block();
+            for (auto b = cell.firstCursorPosition().block(); b.isValid(); b = b.next()) {
+                xml.writeStartElement("p");
+                xml.writeAttribute("style", "margin:0");
+                writeHtmlRuns(xml, b);
+                xml.writeEndElement();
+                if (b == last) break;
+            }
+            xml.writeEndElement();
+        }
+        xml.writeEndElement();
+    }
+    xml.writeEndElement();
+    xml.writeEndElement();
+}
+
+QString readHtmlTable(const QDomElement &table)
+{
+    const auto rows = table.elementsByTagName("tr");
+    QList<QStringList> content;
+    int count = 0;
+    for (int r = 0; r < rows.size(); ++r) {
+        QStringList cells;
+        for (auto td = rows.at(r).firstChildElement(); !td.isNull(); td = td.nextSiblingElement()) {
+            if (td.tagName() != "td" && td.tagName() != "th") continue;
+            QStringList paragraphs;
+            for (auto p = td.firstChildElement("p"); !p.isNull(); p = p.nextSiblingElement("p"))
+                paragraphs.append(htmlText(p));
+            cells.append(paragraphs.isEmpty() ? htmlText(td) : joinCellParagraphs(paragraphs));
+        }
+        count = qMax(count, int(cells.size()));
+        content.append(cells);
+    }
+    const auto kind = table.attribute("data-crumb-border");
+    const auto border = kind == "double" ? PrettyTable::Border::Double : kind == "thick" ? PrettyTable::Border::Thick
+        : kind == "mixed" ? PrettyTable::Border::Mixed : PrettyTable::Border::Fine;
+    auto model = PrettyTable::Table::create(content.size(), count, qMax(120, count * 4 + 1), border);
+    if (!model) return table.text();
+    QList<int> widths;
+    qint64 total = 1;
+    const auto columns = table.firstChildElement("colgroup").elementsByTagName("col");
+    for (int c = 0; c < columns.size(); ++c) {
+        const int width = columns.at(c).toElement().attribute("data-crumb-width").toInt();
+        if (width < 1) break;
+        total += qint64(width) + 3;
+        widths.append(width);
+    }
+    if (widths.size() == count && total <= PrettyTable::Table::maxWidth) model->widths = widths;
+    for (int r = 0; r < content.size(); ++r)
+        for (int c = 0; c < content[r].size(); ++c)
+            model->rows[r][c] = content[r][c];
+    return model->fitImportedContents() ? model->render().lines.join(u'\n') : model->normalText();
+}
+}
+
 QByteArray toHtml(const QTextDocument& document)
 {
     QByteArray bytes;
@@ -140,7 +297,12 @@ QByteArray toHtml(const QTextDocument& document)
     family.replace(u'\\', QStringLiteral("\\\\")).replace(u'\'', QStringLiteral("\\'"));
     xml.writeAttribute(
         "style", QString("font-family:'%1';font-size:%2pt").arg(family).arg(document.defaultFont().pointSizeF()));
-    for (auto b = document.begin(); b.isValid(); b = b.next()) {
+    for (const auto &element : documentElements(document)) {
+        if (element.table) {
+            writeHtmlTable(xml, *element.table);
+            continue;
+        }
+        const auto b = element.paragraph;
         const auto format = b.blockFormat();
         if (format.hasProperty(QTextFormat::BlockTrailingHorizontalRulerWidth)) {
             xml.writeEmptyElement("hr");
@@ -163,26 +325,7 @@ QByteArray toHtml(const QTextDocument& document)
         xml.writeAttribute("style", style);
         if (first.atEnd())
             xml.writeEmptyElement("br");
-        for (auto it = first; !it.atEnd(); ++it) {
-            const auto run = it.fragment();
-            const int emphasis = run.charFormat().intProperty(ExplicitEmphasisProperty);
-            const int recordStyle = run.charFormat().intProperty(RecordEmphasisProperty);
-            if (recordStyle) {
-                xml.writeStartElement("span");
-                xml.writeAttribute("style", recordStyle == PrettyText::Bold ? "font-weight:bold" : "font-style:italic");
-            }
-            if (emphasis & PrettyText::Bold)
-                xml.writeStartElement("strong");
-            if (emphasis & PrettyText::Italic)
-                xml.writeStartElement("em");
-            xml.writeCharacters(run.text());
-            if (emphasis & PrettyText::Italic)
-                xml.writeEndElement();
-            if (emphasis & PrettyText::Bold)
-                xml.writeEndElement();
-            if (recordStyle)
-                xml.writeEndElement();
-        }
+        writeHtmlRuns(xml, b);
         xml.writeEndElement();
     }
     xml.writeEndElement();
@@ -210,6 +353,10 @@ std::optional<QString> fromPrettyHtml(const QString& html)
     const auto body = root.firstChildElement("body");
     for (auto p = body.firstChildElement(); !p.isNull(); p = p.nextSiblingElement()) {
         const auto tag = p.tagName();
+        if (tag == "table") {
+            lines << readHtmlTable(p);
+            continue;
+        }
         if (tag == "hr") {
             lines.append(PrettyText::rule());
             continue;
@@ -217,26 +364,7 @@ std::optional<QString> fromPrettyHtml(const QString& html)
         int heading = tag.startsWith(u'h') ? tag.mid(1).toInt() : 0;
         if (heading == 1 && p.attribute("class") == "main-title")
             heading = -1;
-        QString words;
-        QVector<quint8> styles;
-        const auto read = [&](const auto& self, QDomNode node, int mask) -> void {
-            for (auto n = node.firstChild(); !n.isNull(); n = n.nextSibling()) {
-                if (n.isText()) {
-                    const auto text = n.nodeValue();
-                    words += text;
-                    styles.append(QVector<quint8>(text.size(), mask));
-                } else {
-                    const auto name = n.toElement().tagName();
-                    self(self, n,
-                        mask
-                            | (name == "strong"    ? PrettyText::Bold
-                                    : name == "em" ? PrettyText::Italic
-                                                   : 0));
-                }
-            }
-        };
-        read(read, p, 0);
-        lines << PrettyText::prefix(heading) + PrettyText::marked(words, styles);
+        lines << PrettyText::prefix(heading) + htmlText(p);
     }
     return lines.join(u'\n');
 }

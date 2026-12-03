@@ -21,12 +21,12 @@ Crumb Writer is free for FreeBSD, OpenBSD, Linux, Windows, and macOS. [Choose a 
 
 Open **File → New File** to start a manuscript. Type a paragraph, press **Enter** for the next one, and use **Ctrl+S** to name and save the file. To give a line a title, choose its level in **Style** on the toolbar. **File → Open** returns to a saved manuscript. **Help → Crumb Writer Help** opens this guide offline.
 
-The [Pretty Text guide](#pretty-text) shows the same passage in both views. **Help → Keyboard Shortcuts** (**F1**) lists the keys for your operating system. The [format specification](docs/Pretty-Text-Format.txt) is also in **Help → Pretty Text Format Specification**. For writing controls, see [direct text editing](#editing-pretty-text-directly), [title spacing](#title-spacing), [paragraph spacing](#paragraph-spacing), [opening an earlier manuscript](#opening-an-earlier-manuscript), and [smart lists](#smart-lists).
+The [Pretty Text guide](#pretty-text) shows the same passage in both views. **Help → Keyboard Shortcuts** (**F1**) lists the keys for your operating system. The [format specification](docs/Pretty-Text-Format.txt) is also in **Help → Pretty Text Format Specification**. For writing controls, see [direct text editing](#editing-pretty-text-directly), [title spacing](#title-spacing), [paragraph spacing](#paragraph-spacing), [opening an earlier manuscript](#opening-an-earlier-manuscript), [smart lists](#smart-lists), and [tables](#tables).
 
 ## Contents
 
 - [Downloads and installation](#download-crumb-writer) · [FreeBSD](#install-and-update-on-freebsd) · [OpenBSD](#install-or-update-on-openbsd) · [Ubuntu and Debian](#install-and-update-on-ubuntu-or-debian) · [Windows](#install-or-update-on-windows) · [macOS](#install-or-update-on-macos)
-- [Pretty Text](#pretty-text) · [Editing Pretty Text directly](#editing-pretty-text-directly) · [Format specification](docs/Pretty-Text-Format.txt) · [Title spacing](#title-spacing) · [Paragraph spacing](#paragraph-spacing) · [Earlier manuscripts](#opening-an-earlier-manuscript) · [Smart lists](#smart-lists)
+- [Pretty Text](#pretty-text) · [Editing Pretty Text directly](#editing-pretty-text-directly) · [Format specification](docs/Pretty-Text-Format.txt) · [Title spacing](#title-spacing) · [Paragraph spacing](#paragraph-spacing) · [Earlier manuscripts](#opening-an-earlier-manuscript) · [Smart lists](#smart-lists) · [Tables](#tables)
 - [Writing prose](#from-a-page-of-notes-to-a-whole-book) · [Finding words](#find-the-word-you-mean) · [Tracking characters and places](#keep-track-of-the-world-inside-your-writing)
 - [Document files](#what-travels-with-your-document) · [Writing your own crumbs](#write-your-own-crumbs)
 - [Import and export](#import-and-export) · [Plain text file format](#plain-text-file-format) · [Crumb mode](#writing-crumbs-in-crumb-mode) · [Generic mode](#writing-novels-and-other-prose-in-generic-mode)
@@ -49,10 +49,10 @@ Choose the Crumb Writer **4.0** download for your system. The release page also 
 | Windows 10 version 1903 or later and Windows 11, x64 | Windows Server 2025 (x64) and Windows 11 on Arm (x64 emulation) | [CrumbWriter-4.0-Windows-x64-Setup.exe](https://github.com/AlfredoLlaquet/crumbwriter/releases/download/v4.0/CrumbWriter-4.0-Windows-x64-Setup.exe) |
 | macOS 15 or later, Apple silicon and Intel | macOS 15 on both CPU architectures | [CrumbWriter-4.0-macOS-Universal.dmg](https://github.com/AlfredoLlaquet/crumbwriter/releases/download/v4.0/CrumbWriter-4.0-macOS-Universal.dmg) |
 
-**FreeBSD 15 development build.** Crumb Writer 4.1.2 is available for FreeBSD 15 on amd64. Sign in to GitHub, download the ZIP, and extract the `.pkg` file. To install or upgrade, run the following command as root from the directory containing the package. [Download the 4.1.2 package (ZIP)](https://github.com/AlfredoLlaquet/crumbwriter/actions/runs/46946087383/artifacts/15642437643) · [FreeBSD 15.1 build and tests](https://github.com/AlfredoLlaquet/crumbwriter/actions/runs/46946087383)
+**FreeBSD 15 development build.** Crumb Writer 4.1.3 targets FreeBSD 15 on amd64. Sign in to GitHub and download **freebsd15-installer** from the 4.1.3 development build. Extract the package and run the following command as root in its directory. [FreeBSD development builds](https://github.com/AlfredoLlaquet/crumbwriter/actions/workflows/check.yml?query=branch%3Adevelopment)
 
 ~~~sh
-pkg install ./crumbwriter-4.1.2-FreeBSD-15-amd64.pkg
+pkg install ./crumbwriter-4.1.3-FreeBSD-15-amd64.pkg
 ~~~
 
 ### Install and update on FreeBSD
@@ -81,6 +81,8 @@ env TRUSTED_PKG_PATH="$PWD" PKG_PATH=installpath pkg_add -u "$PWD/crumbwriter-4.
 Launch **Crumb Writer** from the application menu or run `crumbwriter` in a graphical session. To remove the package, run `pkg_delete crumbwriter` as root.
 
 ### Install and update on Ubuntu or Debian
+
+The published 4.0 release has the distribution-specific downloads listed above. The next Linux release will provide one x86_64 Flatpak. Once that bundle is published, install it with `flatpak install --user ./CrumbWriter-4.1.3-Linux-x86_64.flatpak` and start it from the application menu or with `flatpak run org.thecrumbs.CrumbWriter`. The first installation may download the shared runtime.
 
 **First installation.** Choose the package corresponding to the Ubuntu or Debian version installed on your 64-bit Intel or AMD computer. The example uses Ubuntu 24.04 LTS. In the directory containing the file, run the following commands. APT installs Crumb Writer and its dependencies, including the US English spelling and thesaurus data.
 
@@ -143,7 +145,6 @@ The writing itself lives in one file. As you use the editor’s other tools, Cru
 | `Harbor.txt.bookmarks` | Named places to return to, organized by category |
 | `Harbor.txt.dictionary` | Words you want the spelling checker to recognize in this document |
 | `Harbor.txt.config` | Settings carried over from earlier versions |
-| `Harbor.txt.fmt` | Four title-spacing switches and four heights saved with this manuscript |
 
 Send `Harbor.txt` to someone who wants to read it. Take the companions along when you move to another computer and want your names, vocabulary, and bookmarks to come with you. By default, Crumb Writer saves as you work and makes a dated backup when you open an existing document.
 
@@ -157,13 +158,20 @@ Alfredo’s collection is one example of what that plain text file can become. I
 
 ## Import and export
 
-**File → Import** opens an editable, untitled copy. The supported inputs are DOCX, ODT, Markdown, HTML, RTF, PDF with a text layer, and ordinary or fixed-column text in a choice of encodings. Headings, paragraphs, emphasis, and lists are recovered where the source supplies them. A scanned PDF needs OCR first. Check the reading order of a PDF that uses several columns.
+**File → Import** opens an editable, untitled copy. The supported inputs are DOCX, ODT, Markdown, HTML, RTF, PDF with a text layer, and ordinary or fixed-column text in a choice of encodings. Headings, paragraphs, emphasis, lists, and editable table cells are recovered where the source supplies them. A scanned PDF needs OCR first. Check the reading order of a PDF that uses several columns.
 
 When opening a text file, Crumb Writer offers import if more than half of the eligible prose lines show a common wrap width, the bytes suggest another encoding, or a file signature identifies a different format. The prompt says what it found. Choose **Import…** to examine the preview, **Open as text** to keep the original line breaks, or **Cancel** to return to the current document. When bytes admit more than one interpretation, choose the encoding that makes the words in the preview read correctly. Opening non-UTF-8 text this way preserves its physical lines. Subsequent native saves write UTF-8. Import creates a new manuscript and leaves the input file intact.
 
-In the text import dialog, **Fixed cols.** joins consecutive wrapped lines into one paragraph. Blank paragraphs, marked headings, dividers, separate list items, and Crumb records keep their boundaries. Leave the box clear to preserve deliberate breaks in verse. An underline made of three or more matching strokes beneath a title can supply its style. For example, an underline of equals signs produces a Main Title, while hyphens produce Title 1. Review the converted text before saving it under a new name.
+In the text import dialog, **Fixed cols.** joins consecutive wrapped lines into one paragraph. Blank paragraphs, marked headings, dividers, Pretty Text table rows, separate list items, and Crumb records keep their boundaries. Leave the box clear to preserve deliberate breaks in verse. An underline made of three or more matching strokes beneath a title can supply its style. For example, an underline of equals signs produces a Main Title, while hyphens produce Title 1. Review the converted text before saving it under a new name.
 
-**File → Export** writes a separate copy. DOCX, ODT, HTML, and PDF use the writing font and size, heading hierarchy, bold, italics, and dividers, even when **Show pretty text** is active. The receiving device needs the selected font for editable formats. PDF export checks the font’s embedding permissions. For legacy text, choose a code page. If it cannot represent a character, the export stops before replacing the destination. **Fixed-width text** defaults to 80 columns. Enter another width in **Columns** when required. At export, one space after a period expands to two. Ordinary **Save** keeps the native UTF-8 manuscript and its companion files.
+**File → Export** writes a separate copy. DOCX, ODT, HTML, and PDF use the writing font and size, heading hierarchy, bold, italics, and dividers, even when **Show pretty text** is active. The receiving device needs the selected font for editable formats. PDF export checks the font’s embedding permissions. For legacy text, choose a code page. If it cannot represent a character, the export stops before replacing the destination. **Fixed-width text** defaults to 80 columns. Enter another width in **Columns** when required. In fixed-width prose, one space after a period expands to two. Tables retain their own column widths and punctuation. Ordinary **Save** keeps the native UTF-8 manuscript and its companion files.
+
+| Table export | What you get |
+| --- | --- |
+| Word (DOCX), OpenDocument (ODT), HTML | A table with editable cells, the selected borders, and proportional column widths. Editing the exported cells and importing the document brings back the edited contents. |
+| PDF | A printable grid fitted to the page, with selectable cell text. |
+| Markdown | The exact Pretty Text grid inside a fenced code block. Markdown readers display the columns in a fixed-width font. |
+| Plain text, fixed-width text | The literal Unicode grid, including its padding and borders. Use UTF-8 for all four border styles. |
 
 ## Writing Crumbs in Crumb Mode
 
@@ -240,46 +248,29 @@ The complete [Technical Specifications of the Pretty Text Format](docs/Pretty-Te
 
 ### Title spacing
 
-Choosing a title style for a Regular Text line immediately inserts an editable line on each enabled side, including when the title has no words yet. There is one exception. If the preceding line is blank and the line immediately above it is a title, that blank serves both titles. Crumb Writer skips the additional line before the new title. A line containing words does not qualify for this exception. The caret stays on the title. **Tools → Settings → Title spacing** holds four independent switches and their heights.
+Open **Tools → Settings → Generic mode** to set the blank lines before and after titles. Both switches start on. Each line starts at **60% of regular text height**. The settings apply to all your manuscripts.
 
-| Placement | Insert a blank line | Extra visual margin |
-| --- | --- | --- |
-| Before the title | On, 10 pt | Off, 10 pt |
-| After the title | On, 6 pt | Off, 6 pt |
+Applying a title style to a regular paragraph inserts an editable blank on each enabled side. If the preceding line is blank and directly follows another title, the two titles share that blank. Changing an existing title’s level keeps its surrounding lines. Returning a title to Regular Text also keeps those lines.
 
-Use **Up** and **Down** to enter the neighboring lines. With **Insert blank line after** enabled, **Enter** at the end of a title moves to the start of the regular line immediately below, even when it contains words. If the title ends the manuscript or the next line is another title or a divider, Enter creates a paragraph there. With the switch off, Enter splits the paragraph as usual.
-
-The configured size belongs to the regular line immediately on the enabled side of a title. Its text, blank row, and caret all use that size. Typing in the line leaves its size alone. Changing a title to Regular Text keeps the surrounding lines. Their type returns to the regular size unless another adjacent title supplies a size. Choosing a title again applies the same insertion rules. Changing from one title level to another, reopening the manuscript, or switching views keeps the lines you already have.
-
-In the writing view, text on a title-spacing line appears in red at that line’s configured size. If the caret is on an empty spacing line, a light-red hint reads “Leave this line blank for title spacing.” Typing replaces the hint with your words. Deleting the last character brings the hint back while the caret is there. Moving the caret away leaves an empty line. The hint and the red ink belong to the editor display. **Show Pretty Text** shows exactly what you wrote.
-
-When titles touch, each keeps its own title size. With one regular line between two titles, the lower title’s **before** size takes precedence when enabled. Otherwise the upper title’s **after** size applies when enabled. With two or more intervening lines, each title sizes only its immediate neighbor on an enabled side. With both switches off, all intervening regular lines use the ordinary text size. These rules apply equally to empty lines and lines containing words.
-
-A visual margin adds space to the title itself. It has no caret position. Both kinds of spacing can be used together. Changing a switch or height redraws existing lines and titles while preserving the number of paragraphs in the file.
-
-**General** supplies the initial values for new manuscripts. When all eight values match, **Current manuscript** is unchecked and its fields are grayed out. Check the box to make a local change. A different value, even the height of a disabled margin, keeps the box checked after Apply. Clear it to copy all eight General values to this manuscript. **Restore defaults** restores the factory values in that group. The manuscript keeps its saved values when General changes. Applying only spacing settings to a named current manuscript updates its `.fmt` companion independently of the prose.
+With one regular line between two titles, the lower title’s **before** height takes priority when enabled. Otherwise the upper title’s enabled **after** height applies. With two or more intervening lines, each title affects only its immediate neighbor. The same size and red writing color apply if you type into that neighboring line. An empty line under the caret shows the hint **Leave this line blank for title spacing.** The text you type is part of the manuscript. The hint is visible only in the editor.
 
 ### Paragraph spacing
 
-Under **Tools → Settings → Paragraph spacing**, **Space after paragraph (% of font height)** controls the on-screen gap after the last wrapped line of a paragraph. Crumb mode starts at **25%** and Generic mode at **0%**. With a writing font 20 pixels tall, 25% adds 5 pixels. The gap scales with the font. Titles and their adjacent spacing lines follow **Title spacing**.
+In **Tools → Settings → Generic mode**, **Auto blank line after paragraph** starts on. Press **Enter** after a paragraph or a title to insert two line breaks. This leaves an empty line between paragraphs and places the caret at the start of the next one. **Blank line height** sets the height of empty lines outside the title-spacing positions. The default is **60% of regular text height**. With regular text 20 pixels tall, that means 12 pixels. **Show pretty text** always lets you enter individual line breaks directly.
 
-Choose **General** to set the starting values for manuscripts. To give the open manuscript different values, check **Current manuscript**, enter a percentage for either mode, and choose **Apply** or **OK**. Clearing the checkbox copies the General values to the manuscript. **Restore defaults** puts 25% and 0% back in that group. A named manuscript saves both percentages beside its text in its `.fmt` file. Manuscripts with an older title-only `.fmt` file keep their title settings and start at 25% in Crumb mode and 0% in Generic mode.
+In **Tools → Settings → Crumb mode**, **Space after paragraph (% of regular text height)** sets the on-screen gap after each crumb. The default is **25%**. With a 20-pixel writing font, that gives a 5-pixel gap. Each crumb still occupies one physical line in the file.
 
 ### Opening an earlier manuscript
 
-Crumb Writer looks beside the exact filename. A matching `.fmt` identifies a Pretty Text manuscript. A recognized `.config`, `.characters`, `.recurring`, `.dictionary`, or `.bookmarks` file with no `.fmt` identifies an earlier manuscript. With none of these companions, the editor opens ordinary text as written. **File → Open as Pretty Text** and **File → Open as earlier Crumb Writer manuscript** choose the interpretation explicitly.
+**File → Open** opens the manuscript as written. For a manuscript from an earlier edition that used underlined title markers and different italics, choose **File → Open as earlier Crumb Writer manuscript**. The file-type selector can identify the original edition if you know it. Existing `.fmt` files are ignored. Spacing preferences belong to the application.
 
-When opening explicitly as an earlier manuscript, the file-type selector lets you identify a known original edition. Choose **Crumb Writer 3.0–3.2** to apply that edition’s inferred first-title rule and its manuscript preference. The default preserves an ambiguous unmarked first line.
-
-Earlier native title markers below the wording become prefixes on the same line. For example, equals signs identify the first-line Main Title or a later Title 1. A previously italic `«quietly»` becomes `‹quietly›`. Guillemets follow the bold and italic conventions in every manuscript. A retired dialogue preference can help identify earlier italic spans during conversion. It cannot change how the resulting Pretty Text is displayed. Real blank lines and inline-footnotes survive conversion. Bookmarks follow their passages when a marker row disappears.
-
-Opening prepares the conversion in memory. **Save** commits it even without further edits. **Save As** writes a converted copy with its companion files and preserves the originals. If the matching `.fmt` is damaged, Crumb Writer reports the problem, uses General for display, and preserves the companion.
+Explicit conversion translates the earlier title and italic markers, keeps the original paragraph breaks, and moves bookmarks with their text. **Save** commits the conversion. **Save As** creates a converted copy.
 
 ### Smart lists
 
-**Tools → Settings → Writing → Smart lists** enables continuation and recalculation. **Number headings in smart lists** extends it to headings. Enter after an item proposes the next label. Typing accepts it, and typing or pasting a marked item uses its marker once. Enter or Backspace dismisses an unused proposal. **Edit → Continue list** (**Ctrl+Shift+Enter**) can request one continuation manually.
+**Tools → Settings → Generic mode → Smart lists** enables continuation and recalculation. **Number titles in smart lists** extends it to headings. Enter after an item proposes the next label. Typing accepts it, and typing or pasting a marked item uses its marker once. Enter or Backspace dismisses an unused proposal. **Edit → Continue list** (**Ctrl+Shift+Enter**) can request one continuation manually.
 
-Bullets repeat their original marker. Numbered lists keep their punctuation, capitalization, and minimum digit width. For example, `(09)` continues as `(10)`, `Z.` as `AA.`, and `iii.` as `iv.`. A line of ordinary prose or a blank line ends a body list. A new heading, rule, or incompatible marker also ends it. Opening a document preserves its written numbering. Clear **Smart lists** to suspend both forms of automatic numbering, or clear only **Number headings in smart lists** to continue body lists on their own.
+Bullets repeat their original marker. Numbered lists keep their punctuation, capitalization, and minimum digit width. For example, `(09)` continues as `(10)`, `Z.` as `AA.`, and `iii.` as `iv.`. A list continues across any number of empty lines, including the blank inserted by Enter. A line of ordinary prose ends a body list. A new heading, rule, or incompatible marker also ends it. Opening a document preserves its written numbering. Clear **Smart lists** to suspend both forms of automatic numbering, or clear only **Number titles in smart lists** to continue body lists on their own.
 
 | Edit | Resulting labels |
 | --- | --- |
@@ -294,13 +285,32 @@ Deleting the first item of a sequence passes its starting value to the next surv
 
 After editing with numbering suspended, **Edit → Recalculate branch** closes gaps in the current body list or heading section using its earlier numbering. **Edit → Recalculate whole document** extends this to the manuscript. Both preserve deliberate restarts. On a fresh open, the numbers in the file establish each starting value, including jumps you previously saved.
 
+### Tables
+
+In Generic mode, choose **Table → Insert Table** and enter the number of rows and columns, the border style, and the total width in Pretty Text. The default width is **120 character positions**, measured from the left outside border through the right outside border. The empty table is written directly into the manuscript. **View → Show pretty text** displays the actual grid.
+
+| Border style | Appearance |
+| --- | --- |
+| Fine | Thin outer and inner lines |
+| Thick | Heavy outer and inner lines |
+| Mixed | Heavy outer frame with thin inner lines |
+| Double | Double outer and inner lines |
+
+Each cell has one padding space on the left and one on the right. A column with a text width of one therefore occupies three positions between its borders. Neighboring columns share a border. When you insert a table, its columns share the available text width as evenly as possible. Longer text wraps inside the cell, and the tallest cell sets the height of its row.
+
+The writing view uses your proportional font and approximates the column widths. Use **Change Table Width** for the whole grid and **Change Column Width** for the current column. In a multicolumn table, changing one column redistributes the remaining space among the others and keeps the total width. **Add Row** inserts below the caret’s row. **Add Column** inserts to its right. **Delete Row** and **Delete Column** remove their contents. **Delete Table** removes the entire grid and its text. **Convert Table to Normal Text** keeps the words in reading order, with one paragraph per former row.
+
+**Tab** and **Shift+Tab** move between cells. The arrow keys move through the text first. At a cell edge, Left and Right move to the neighboring cell in reading order. Up and Down continue in the same column. A title marker entered in a cell is ordinary text. A smart list can continue within a cell and into the next cell down its column. A second column can have its own list.
+
+Crumb Writer recognizes tables from their text. If a hand-edited grid has uneven padding or an incorrect junction and its cell boundaries are clear, the writing view can repair it. A block whose boundaries are ambiguous stays ordinary text with its original characters.
+
 ## How Words Are Counted
 
 Start at the crumb’s header and count through the end of its body. Each group of characters between spaces counts as one word. Tabs and other whitespace also separate words, as does an em dash. A slash with an ordinary space on each side separates words and contributes nothing to the count. Hyphens and apostrophes stay with their words, so `moon-lit / sand—bank` counts as three. Punctuation standing on its own counts as a word, too. That’s why `Crumb 2: :` has three words.
 
 When you’re on line 1, the word count in the side panel leaves out the collection title. The **word count for the whole document includes it**. In the Cranolos example, the first crumb has 11 words. Its full line has 15 because `Cranolos - Manolo’s Crumbs` adds four, including the hyphen with a space on each side. To get the average, the editor divides the document’s total word count by the number of recognized crumbs.
 
-Generic mode uses the same rules for spaces, em dashes, and slashes surrounded by spaces. A web address keeps its slashes. **Manuscript Statistics** counts headings as nonblank paragraphs. It leaves blank lines and heading markers out of the paragraph count, word count, and average.
+Generic mode uses the same rules for spaces, em dashes, and slashes surrounded by spaces. A web address keeps its slashes. In a recognized table the editor counts the writing inside the cells. Borders, padding, and wrapping add no words. **Manuscript Statistics** counts headings as nonblank paragraphs. It leaves blank lines and heading markers out of the paragraph count, word count, and average.
 
 <a name="working-with-several-manuscripts"></a>
 
@@ -372,7 +382,7 @@ On a Mac, **Ctrl** means the physical **Control** key and **Alt** means **Option
 | Ctrl+, / F10 / F1 | Settings / File menu / searchable keyboard reference |
 | Ctrl+. | Choose a spelling correction for the word at the caret |
 
-Press **Ctrl+,** and choose **Appearance** to follow the desktop or select **Light** or **Dark**. The choice applies to the toolbar, search fields, lists, menus, and editor dialogs. The menu bar groups commands under **File**, **Edit**, **View**, **Format**, **Navigate**, **Tools**, **Window** and **Help**. **F10** opens File. Beside **Find**, **Font** selects an installed family and the adjacent number sets its size. Next come the **B** and *I* checkboxes, **Style**, and the horizontal-line checkbox. A new installation uses 14-point Georgia on Windows, Charter on macOS and Noto Serif on BSD and Linux, with a system serif fallback. Existing font preferences take precedence. **Help → Crumb Writer Help** opens this guide offline. The three-line buttons beside **Characters** and **Recurring** open their list actions. A focused menu button opens with **Space**, **Enter**, or **Down**. **Escape** closes the menu.
+Press **Ctrl+,** and choose **Appearance** to follow the desktop or select **Light** or **Dark**. The choice applies to the toolbar, search fields, lists, menus, and editor dialogs. The menu bar groups commands under **File**, **Edit**, **View**, **Format**, **Table**, **Navigate**, **Tools**, **Window** and **Help**. **F10** opens File. Beside **Find**, **Font** selects an installed family and the adjacent number sets its size. Next come the **B** and *I* checkboxes, **Style**, and the horizontal-line checkbox. A new installation uses 14-point Georgia on Windows, Charter on macOS and Noto Serif on BSD and Linux, with a system serif fallback. Existing font preferences take precedence. **Help → Crumb Writer Help** opens this guide offline. The three-line buttons beside **Characters** and **Recurring** open their list actions. A focused menu button opens with **Space**, **Enter**, or **Down**. **Escape** closes the menu.
 
 A faint tint of your desktop accent color follows the current crumb or paragraph across all its wrapped lines. When another window becomes active, the writing area turns a softer gray. You can use the panels or search field and keep the active writing colors. Change the writing font and size in **Settings**. The middle of the status bar links to **Read Alfredo Llaquet-Alsina’s Crumbs at TheCrumbs.org**. In a narrow window or during a movement command, the writing status takes that space. You can also reach the site through **Help → Open TheCrumbs.org**.
 
@@ -384,13 +394,13 @@ Consecutive typing forms one undo step, including spaces, pauses, automatic punc
 
 Undo immediately after **Ctrl+N** returns the cursor, selection, and view to where they were before you added the new crumb or paragraph. Redo takes you back to the new writing position.
 
-Hover over **Characters**, **Recurring**, **Visit History**, **Genres**, or **Titles** to see the shortcuts for the list. The headings and their search fields show one action per line with its shortcut in bold. For example, **Ctrl+Shift+R** adds selected text to Recurring and **Ctrl+Shift+2** searches it.
+Hover over **Characters**, **Recurring**, **Visit History**, **Genres**, or **Titles** to see the shortcuts for the list. The headings and their search fields show one action per line with its shortcut in bold. Selecting a title in **Titles** brings it to the first line of the editing area. For example, **Ctrl+Shift+R** adds selected text to Recurring and **Ctrl+Shift+2** searches it.
 
 **Visit History** shows crumb titles or the opening words of paragraphs. An empty crumb title appears as *Untitled*. Choose an entry to return to the cursor position you last used there.
 
 ### Insert a Unicode symbol
 
-Press **Ctrl+U** to open **Insert Symbol**. Search for `outline heart`, `music`, a symbol itself, or a code point such as `U+2661`. The grid contains 729 symbols in 17 themes, including typography, mathematics, arrows, and music. The four guillemets are reserved for bold and italic text and are omitted from this window. The preview shows the symbol in your writing font, along with its name and code point.
+Press **Ctrl+U** to open **Insert Symbol**. Search for `outline heart`, `music`, a symbol itself, or a code point such as `U+2661`. The grid includes emoji, colored shapes such as 🔴 and 🔵, arrows, mathematics, music, and punctuation. Search for `red circle` or `blue circle` to find the colored dots. The four guillemets are reserved for bold and italic text and are omitted from this window. The preview shows the symbol in your writing font, along with its name and code point.
 
 **Alt+S** or **Ctrl+F** focuses Search. **Alt+T** or **Ctrl+T** opens the theme selector. Press **Down** to enter the grid and browse with the arrows. **Enter** or a double-click inserts the symbol and closes the window. **Ctrl+Enter** inserts it and keeps the window open. **Ctrl+D** toggles a favorite, and **Escape** closes the window. Your favorites and recent symbols are available in every document on the same computer. Each symbol is ordinary text you can undo in one step. [Catalog and Unicode data notice](data/symbols.tsv)
 
@@ -437,7 +447,7 @@ Search starts case-insensitive, with wrap enabled. Regular expressions prefer th
 
 ## Characters, Recurring, and spelling
 
-Select a word or phrase in one paragraph. **Tools → Add selection as character** (**Ctrl+Shift+C**) adds it to Characters. The next command, **Add selection as recurring** (**Ctrl+Shift+R**), adds it to Recurring. Each command reveals its list, selects the entry, and centers it vertically, even if it is the only entry. You can keep typing in the manuscript. Selecting a bold **Nora Vale** in the writing view adds the visible name. Selecting `«Nora Vale»` in Show pretty text includes the guillemets. An existing name or synonym in the chosen list is recognized when you invoke the command again. **Ctrl+Shift+F8** shows the flagged word at the caret and asks whether to add it to this manuscript’s dictionary. **Add** accepts that spelling throughout this manuscript. **Cancel** or Escape leaves it untouched.
+Select a word or phrase in one paragraph. **Tools → Add selection as character** (**Ctrl+Shift+C**) adds it to Characters. The next command, **Add selection as recurring** (**Ctrl+Shift+R**), adds it to Recurring. Each command reveals its list, selects the entry, and shows it as the first visible row in its existing list order. You can keep typing in the manuscript. Selecting a bold **Nora Vale** in the writing view adds the visible name. Selecting `«Nora Vale»` in Show pretty text includes the guillemets. An existing name or synonym in the chosen list is recognized when you invoke the command again. **Ctrl+Shift+F8** shows the flagged word at the caret and asks whether to add it to this manuscript’s dictionary. **Add** accepts that spelling throughout this manuscript. **Cancel** or Escape leaves it untouched.
 
 In Crumb mode, **Tools → Shuffle genres** gives the alphabetical view a random order for this manuscript during this session. Filtering, changing tabs, and switching to numerical order and back preserve that order. Clear the option to restore the alphabetic list. Selecting it again draws a fresh order. Crumb and genre numbers stay as written.
 
@@ -519,7 +529,7 @@ On Windows 11 on Arm, the installer runs the x64 build through Windows emulation
 
 Crumb Writer saves documents in both modes as **UTF-8 without a byte order mark (BOM)**. UTF-8 keeps accents, curly quotes, and symbols such as ♫ in the text itself. If you open a UTF-8 file that begins with a BOM, the editor omits that mark the next time it writes the file. The startup backup preserves the original bytes, including any BOM.
 
-One file line holds a paragraph in Generic mode or a piece in Crumb mode. The text wraps to the width of the writing area on screen. Resizing the window never inserts line breaks into the file. Deliberate blank lines survive wherever you put them, including before the first paragraph and after the last. A final line ending is optional. Saving preserves existing line endings where possible, and an empty document saves as an empty file.
+One file line holds a paragraph in Generic mode or a piece in Crumb mode. Pretty Text tables store their rows, borders, and padding on separate physical lines. Ordinary prose wraps to the width of the writing area on screen. Resizing the window never inserts line breaks into the file. Deliberate blank lines survive wherever you put them, including before the first paragraph and after the last. A final line ending is optional. Saving preserves existing line endings where possible, and an empty document saves as an empty file.
 
 The first line determines the mode. A `//` outside a web address switches the editor to Crumb mode. All other first lines, including a blank line or `https://www.thecrumbs.org/`, select Generic mode. To open an older collection that begins with `Crumb 1:` in Crumb mode, insert the collection title and `//` before that first header. The mode updates as you edit and appears at the right end of the status bar.
 

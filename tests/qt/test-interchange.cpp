@@ -127,12 +127,12 @@ void exportedParagraphSizes(const QTemporaryDir &tmp)
     using namespace DocumentFormats;
     ManuscriptEditor editor;
     auto writing = editor.writingFont();
-    writing.setPointSize(14);
+    writing.setPointSize(20);
     editor.setViewFonts(writing, QFont("monospace", 12));
     TitleSpacing config;
-    config.height[TitleSpacing::BlankAfter] = 4;
+    config.height = {50, 20};
     editor.setTitleSpacing(config);
-    const auto source = QStringLiteral("Plain\n\n━ \nBelow\nUpper\n— Words\n");
+    const auto source = QStringLiteral("Plain\n\n━ \nBelow\nUpper\n— Words\n\n\nPlain");
     editor.loadText(source);
     auto path = tmp.filePath("spacing");
     QString error;
@@ -150,7 +150,8 @@ void exportedParagraphSizes(const QTemporaryDir &tmp)
             if (kind == Format::Html) {
                 if (!raw) writingHtml = read(path);
                 require(read(path) == writingHtml, "source view and writing view export identical formatted HTML");
-                require(writingHtml.count("font-size:10pt") == 2 && writingHtml.count("font-size:4pt") == 2,
+                require(writingHtml.count("font-size:10pt") == 2 && writingHtml.count("font-size:4pt") == 2 &&
+                        writingHtml.count("font-size:12pt") == 1,
                         "HTML keeps both adjacency sizes for blank and populated paragraphs");
                 continue;
             }
@@ -167,7 +168,7 @@ void exportedParagraphSizes(const QTemporaryDir &tmp)
             int line = 0;
             QList<double> sizes;
             for (auto p = body.firstChildElement(); !p.isNull(); p = p.nextSiblingElement()) {
-                if (line++ >= 7) break;
+                if (line++ >= 9) break;
                 if (word) {
                     const auto mark = p.firstChildElement("w:pPr").firstChildElement("w:rPr");
                     sizes << mark.firstChildElement("w:sz").attribute("w:val").toDouble() / 2;
@@ -175,7 +176,7 @@ void exportedParagraphSizes(const QTemporaryDir &tmp)
                     sizes << odtSizes.value(p.attribute("text:style-name")).chopped(2).toDouble();
                 }
             }
-            require(sizes.size() == 7 && sizes[0] == 14 && sizes[1] == 10 && sizes[3] == 4 &&
+            require(sizes.size() == 9 && sizes[7] == 12 && sizes[8] == 20 && sizes[0] == 20 && sizes[1] == 10 && sizes[3] == 4 &&
                     sizes[4] == 10 && sizes[6] == 4 && sizes[2] > sizes[5] && sizes[5] > sizes[0],
                     word ? "DOCX paragraph mark sizes" : "ODT paragraph style sizes");
         }
@@ -280,7 +281,7 @@ void openDialog(const QTemporaryDir& tmp)
         require(display && display->toPlainText().startsWith(QStringLiteral("Café\n=")), "preview decodes before legacy translation");
         dialog->accept();
     });
-    require(window.openDocumentInTab(legacy), "open encoded legacy file");
+    require(window.openDocumentInTab(legacy, false, 2), "open encoded legacy file");
     same(window.editor()->manuscriptText(), QStringLiteral("━ Café\nAt ‹night›."), "legacy matching runs on decoded source");
     require(read(legacy) == oldBytes && !QFile::exists(legacy + ".fmt"), "inspection does not commit a legacy conversion");
 }

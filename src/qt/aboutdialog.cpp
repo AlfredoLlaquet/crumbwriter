@@ -16,6 +16,24 @@
 #include <QVBoxLayout>
 
 namespace {
+class AboutDialog final : public QDialog {
+public:
+    using QDialog::QDialog;
+protected:
+    bool event(QEvent *event) override
+    {
+        const bool handled = QDialog::event(event);
+        if (layout() && (event->type() == QEvent::Resize || event->type() == QEvent::LayoutRequest ||
+                         event->type() == QEvent::Show)) {
+            const auto natural = layout()->totalMinimumSize();
+            const int wrapped = layout()->totalHeightForWidth(qMax(width(), natural.width()));
+            const QSize required(natural.width(), qMax(natural.height(), wrapped));
+            if (minimumSize() != required) setMinimumSize(required);
+        }
+        return handled;
+    }
+};
+
 class BadgeButton final : public QPushButton {
 public:
     explicit BadgeButton(QWidget *parent) : QPushButton(parent) { refresh(); }
@@ -88,7 +106,7 @@ void showLicense(QDialog *about)
 void MainWindow::showAbout()
 {
     if (!about_) {
-        auto *dialog = new QDialog(this);
+        auto *dialog = new AboutDialog(this);
         about_ = dialog;
         dialog->setAttribute(Qt::WA_DeleteOnClose);
         dialog->setObjectName("aboutDialog");

@@ -20,22 +20,27 @@ QString fold(const QString &text)
 
 QString codeQuery(const QString &query)
 {
-    QString digits = query.toUpper();
-    const bool prefixed = digits.startsWith("U+") || digits.startsWith("0X");
-    if (prefixed) digits.remove(0, 2);
-    if (digits.isEmpty() || digits.size() > 6 || (!prefixed && digits.size() < 4)) return {};
-    bool includesDigit = false;
-    for (QChar ch : digits) {
-        if (ch >= u'0' && ch <= u'9') includesDigit = true;
-        else if (ch < u'A' || ch > u'F') return {};
+    auto parts = query.toUpper().simplified().split(u' ', Qt::SkipEmptyParts);
+    for (auto &digits : parts) {
+        const bool prefixed = digits.startsWith("U+") || digits.startsWith("0X");
+        if (prefixed) digits.remove(0, 2);
+        if (digits.isEmpty() || digits.size() > 6 || (!prefixed && digits.size() < 4)) return {};
+        bool includesDigit = false;
+        for (QChar ch : digits) {
+            if (ch >= u'0' && ch <= u'9') includesDigit = true;
+            else if (ch < u'A' || ch > u'F') return {};
+        }
+        // Words such as "face" should still search the English descriptions.
+        if (!prefixed && !includesDigit) return {};
+        digits.prepend("U+");
     }
-    // Words such as "face" should still search the English descriptions.
-    return prefixed || includesDigit ? digits : QString();
+    return parts.join(u' ');
 }
 }
 
 QString WriterSymbol::sample() const
 {
+    if (theme == QStringLiteral("Combining marks")) return QStringLiteral("◌") + text;
     return showSpacing ? QStringLiteral("│") + text + QStringLiteral("│") : text;
 }
 
@@ -57,15 +62,22 @@ SymbolCatalog::SymbolCatalog()
         if (line.startsWith(u'@')) {
             theme = fields.first().mid(1);
             themeWords = fields.value(1);
-            themes_.append(theme);
+            if (!themes_.contains(theme)) themes_.append(theme);
             continue;
         }
-        bool ok;
-        const char32_t code = fields.first().toUInt(&ok, 16);
-        if (!ok || code > QChar::LastValidCodePoint || QChar::isSurrogate(code) || fields.size() < 2 || theme.isEmpty()) continue;
+        if (fields.size() < 2 || fields.at(1).isEmpty() || theme.isEmpty()) continue;
         WriterSymbol entry;
-        entry.text = QString::fromUcs4(&code, 1);
-        entry.code = "U+" + fields.first();
+        const auto parts = fields.first().split(u' ', Qt::SkipEmptyParts);
+        QStringList codes;
+        for (const QString &part : parts) {
+            bool ok;
+            const char32_t code = part.toUInt(&ok, 16);
+            if (!ok || !code || code > QChar::LastValidCodePoint || QChar::isSurrogate(code)) break;
+            entry.text += QString::fromUcs4(&code, 1);
+            codes.append("U+" + part);
+        }
+        if (codes.isEmpty() || codes.size() != parts.size()) continue;
+        entry.code = codes.join(u' ');
         entry.officialName = fields.at(1);
         entry.name = fields.value(2);
         if (entry.name.isEmpty()) {
@@ -105,9 +117,8 @@ QList<int> SymbolCatalog::search(const QString &query, const QString &theme, con
         if (entry.text == query) {
             rank = 0;  // Includes a pasted literal space character from the spacing theme.
         } else if (!hex.isEmpty()) {
-            const QStringView digits = QStringView(entry.code).mid(2);
-            if (!digits.startsWith(hex)) continue;
-            rank = digits.size() == hex.size() ? 0 : 1;
+            if (!entry.code.startsWith(hex)) continue;
+            rank = entry.code == hex ? 0 : 1;
         } else if (!raw.isEmpty()) {
             if (entry.aliases.contains(raw, Qt::CaseInsensitive) || (!phrase.isEmpty() &&
                     (phrase == entry.foldedName || phrase == entry.foldedOfficialName))) {
@@ -126,9 +137,11 @@ QList<int> SymbolCatalog::search(const QString &query, const QString &theme, con
         }
         matches.append({i, rank, scope ? order.value(entry.code) : i});
     }
-    std::sort(matches.begin(), matches.end(), [](const Match &a, const Match &b) {
-        return a.rank != b.rank ? a.rank < b.rank : a.order < b.order;
-    });
+    if (scope || !raw.isEmpty()) {
+        std::sort(matches.begin(), matches.end(), [](const Match &a, const Match &b) {
+            return a.rank != b.rank ? a.rank < b.rank : a.order < b.order;
+        });
+    }
     QList<int> rows;
     rows.reserve(matches.size());
     for (const auto &match : matches) rows.append(match.row);
