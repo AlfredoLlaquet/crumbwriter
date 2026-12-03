@@ -50,6 +50,10 @@ jobs:
 
   unix:
     needs: version
+    # The FreeBSD upgrade check reads the preceding development artifact.
+    permissions:
+      contents: read
+      actions: read
     uses: ./.github/workflows/check.yml
     with:
       release: true
