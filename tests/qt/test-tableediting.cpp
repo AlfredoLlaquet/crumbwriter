@@ -1,6 +1,7 @@
 #include "manuscripteditor.h"
 #include <QApplication>
 #include <QClipboard>
+#include <QFontInfo>
 #include <QInputMethodEvent>
 #include <QKeyEvent>
 #include <cstdio>
@@ -49,6 +50,38 @@ void at(ManuscriptEditor& editor, int row, int col, int offset)
 {
     const auto where = position(editor);
     require(where.row == row && where.column == col && where.offset == offset, "caret in the expected cell and offset");
+}
+void oneVisualLine(ManuscriptEditor& editor, const QTextBlock& block, const char* message)
+{
+    editor.document()->documentLayout()->blockBoundingRect(block);
+    auto* layout = block.layout();
+    if (layout->lineCount() == 1) return;
+    std::fprintf(stderr, "block=%d font=%s viewport=%d margin=%.1f text=%s\n", block.blockNumber(),
+                 qPrintable(QFontInfo(editor.font()).family()), editor.viewport()->width(),
+                 editor.document()->documentMargin(), qPrintable(block.text()));
+    for (int i = 0; i < layout->lineCount(); ++i) {
+        const auto line = layout->lineAt(i);
+        std::fprintf(stderr, "visual line %d: start=%d length=%d advance=%.2f available=%.2f\n", i,
+                     line.textStart(), line.textLength(), line.horizontalAdvance(), line.width());
+    }
+    QTextLayout measured(block.text(), editor.font(), editor.viewport());
+    measured.setFormats(layout->formats());
+    auto options = layout->textOption();
+    options.setWrapMode(QTextOption::NoWrap);
+    measured.setTextOption(options);
+    measured.beginLayout();
+    auto whole = measured.createLine();
+    whole.setLineWidth(layout->lineAt(0).width());
+    measured.endLayout();
+    std::fprintf(stderr, "complete line advance=%.2f\n", whole.horizontalAdvance());
+    for (const auto& range : measured.formats()) {
+        const auto font = range.format.font();
+        const auto measuredAdvance = QFontMetricsF(font, editor.viewport()).horizontalAdvance(block.text().mid(range.start, range.length));
+        std::fprintf(stderr, "range %d+%d stretch=%d spacing=%.3f x=%.2f..%.2f measured=%.2f\n",
+                     range.start, range.length, font.stretch(), font.letterSpacing(), whole.cursorToX(range.start),
+                     whole.cursorToX(range.start + range.length), measuredAdvance);
+    }
+    require(false, message);
 }
 void select(ManuscriptEditor& editor, PrettyTable::Position a, PrettyTable::Position b)
 {
@@ -196,6 +229,7 @@ int main(int argc, char** argv)
             "inserting an item in a cell renumbers its followers through blank lines down that column");
     require(renumbered[1][1] == "2. Side" && renumbered[2][1] == "3. Side", "renumbering keeps adjacent column numbers unchanged");
     const auto visual = PrettyTable::Table::create(2, 2, 120, PrettyTable::Border::Mixed).value();
+    editor.setViewFonts(QFont("DejaVu Serif", 14), editor.writingFont());
     editor.loadText(QStringLiteral("Before\n\nAfter"));
     editor.writeTable(7, 7, visual, {0,0,0});
     type(editor, QString(44, 'W'));
@@ -209,8 +243,7 @@ int main(int argc, char** argv)
         const auto laidOut = grid(editor);
         auto block = editor.document()->findBlockByNumber(laidOut.firstBlock);
         for (int line = 0; line < laidOut.parsed.layout.lines.size(); ++line, block = block.next()) {
-            editor.document()->documentLayout()->blockBoundingRect(block);
-            require(block.layout()->lineCount() == 1, "wide and narrow viewports display each physical table line once");
+            oneVisualLine(editor, block, "wide and narrow viewports display each physical table line once");
         }
         place(editor, 0, 1, 0);
         const auto wide = editor.cursorRect();
@@ -241,6 +274,6 @@ int main(int argc, char** argv)
     require(editor.size() == outer && editor.viewport()->width() < originalViewport,
             "scrollbar narrows only the writing viewport");
     for (auto block = editor.document()->firstBlock().next(); block.isValid(); block = block.next())
-        require(block.layout()->lineCount() == 1, "each physical table line, including its right border, fits the narrower viewport");
+        oneVisualLine(editor, block, "each physical table line, including its right border, fits the narrower viewport");
     std::puts("Table editing, caret movement, column lists, raw view and undo passed.");
 }

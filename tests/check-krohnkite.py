@@ -318,11 +318,16 @@ def session(app, run):
                 unchanged()
             print('Both sidebar searches inserted the chosen names from the keyboard.', flush=True)
             key(beta, 'Return')
+            key(beta, 'ctrl+s')
+            # The original document ends in an LF. Generic Enter adds two more
+            # at the caret and leaves that original terminator after the new paragraph.
+            wait_for('Generic Enter saves a real blank before the next paragraph',
+                     lambda: second.read_text() == second_text + '\n\n\n')
             output('xdotool', 'type', '--clearmodifiers', '!')
             key(beta, 'ctrl+shift+l')
             output('xdotool', 'key', '--clearmodifiers', 'd')
             key(beta, 'ctrl+s')
-            expected = second_text + '\n!\n'
+            expected = second_text + '\n\n!\n'
             wait_for('wordless lookup consumes the command letter',
                      lambda: second.read_text() == expected)
             key(beta, 'Return')
@@ -330,8 +335,9 @@ def session(app, run):
             key(beta, 'ctrl+shift+k')
             output('xdotool', 'key', '--clearmodifiers', '1')
             key(beta, 'ctrl+s')
+            # Applying Title 1 supplies its own blank on either side of the title.
             wait_for('physical style shortcut saves a marker without inserting its digit',
-                     lambda: second.read_text() == expected + '\n— A heading.\n\n')
+                     lambda: second.read_text() == expected + '\n\n— A heading.\n\n')
             print('The Style and Merriam-Webster shortcuts consumed their second key.', flush=True)
             key(beta, 'alt+w')
             clients.remove(beta)

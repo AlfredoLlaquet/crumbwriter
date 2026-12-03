@@ -3,6 +3,7 @@
 #include <QFontMetricsF>
 #include <QPainter>
 #include <algorithm>
+#include <cmath>
 #include <numeric>
 
 namespace {
@@ -18,6 +19,40 @@ struct Run {
     QFont font;
     bool hidden;
 };
+
+qreal fitRun(QFont& font, const QString& text, qreal natural, qreal target, QPaintDevice* device)
+{
+    if (natural <= target || text.isEmpty()) return natural;
+    auto measure = [&] { return QFontMetricsF(font, device).horizontalAdvance(text); };
+    // Font backends quantize the requested stretch. For example, a requested
+    // 5-pixel W can still take six pixels in a hinted DejaVu Serif face.
+    const int normalStretch = font.stretch() ? font.stretch() : 100;
+    int high = qBound(1, qFloor(normalStretch * target / natural), normalStretch);
+    font.setStretch(high);
+    qreal advance = measure();
+    if (advance <= target) return advance;
+    int low = 1;
+    while (low < high) {
+        const int next = (low + high + 1) / 2;
+        font.setStretch(next);
+        if (measure() <= target) low = next;
+        else high = next - 1;
+    }
+    font.setStretch(low);
+    advance = measure();
+    if (advance <= target) return advance;
+    // Some fonts supply a fixed-width glyph even at their minimum stretch.
+    // Count the actual shaped spacing intervals (a grapheme may use several
+    // UTF-16 units) and subtract the residual from their advances.
+    font.setLetterSpacing(QFont::AbsoluteSpacing, 1.);
+    const qreal intervals = measure() - advance;
+    if (intervals > 0) {
+        font.setLetterSpacing(QFont::AbsoluteSpacing, std::floor(64 * (target - advance) / intervals) / 64.);
+        return measure();
+    }
+    font.setLetterSpacing(QFont::AbsoluteSpacing, 0.);
+    return advance;
+}
 
 QList<Run> contentRuns(const QString& cell, const PrettyText::Line& parsed, int start, int count, const QFont& font)
 {
@@ -55,7 +90,7 @@ QList<QTextLayout::FormatRange> TableView::Formatter::formats(const PrettyTable:
         format.setFont(font);
         format.setForeground(Qt::transparent);
         format.setFontLetterSpacingType(QFont::AbsoluteSpacing);
-        format.setFontLetterSpacing((width - metrics.horizontalAdvance(text.mid(start, count))) / count);
+        format.setFontLetterSpacing(std::floor(64 * (width - metrics.horizontalAdvance(text.mid(start, count))) / count) / 64.);
         result.append({start, count, format});
     };
     if (physical.row < 0) {
@@ -89,8 +124,8 @@ QList<QTextLayout::FormatRange> TableView::Formatter::formats(const PrettyTable:
                 continue;
             }
             auto face = run.font;
-            if (scale < 1.) face.setStretch(qBound(1, qFloor(100 * scale), 100));
-            const qreal advance = QFontMetricsF(face, device).horizontalAdvance(run.text);
+            const qreal normalAdvance = QFontMetricsF(face, device).horizontalAdvance(run.text);
+            const qreal advance = fitRun(face, run.text, normalAdvance, normalAdvance * scale, device);
             QTextCharFormat format;
             format.setFont(face);
             result.append({span.begin + run.start, int(run.text.size()), format});
