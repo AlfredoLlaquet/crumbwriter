@@ -36,16 +36,16 @@ The [Pretty Text guide](#pretty-text) shows the same passage in both views. **He
 
 ## Download Crumb Writer
 
-Choose the Crumb Writer **4.1.3** download for your system. The release page also includes checksums, signed build records, and the sources for bundled dependencies. [Crumb Writer releases](https://github.com/AlfredoLlaquet/crumbwriter/releases)
+Choose the Crumb Writer **4.1.3** download for your system. The release page also includes checksums, signed build records, and the sources for bundled dependencies. [Crumb Writer 4.1.3 release](https://github.com/AlfredoLlaquet/crumbwriter/releases/tag/v4.1.3)
 
 | Intended compatibility | Release checks | Download |
 | --- | --- | --- |
-| FreeBSD 15.x, amd64 | 15.1 | `crumbwriter-4.1.3_3-FreeBSD-15-amd64.pkg` |
-| FreeBSD 14.x, amd64 | 14.4 and 14.5 | `crumbwriter-4.1.3-FreeBSD-14-amd64.pkg` |
-| OpenBSD 8.0, amd64 | 8.0 | `crumbwriter-4.1.3.tgz` |
-| Linux, x86_64 | Flatpak with the KDE 6.11 runtime | `CrumbWriter-4.1.3-Linux-x86_64.flatpak` |
-| Windows 10 version 1903 or later and Windows 11, x64 | Windows Server 2025 (x64) and Windows 11 on Arm (x64 emulation) | `CrumbWriter-4.1.3-Windows-x64-Setup.exe` |
-| macOS 15 or later, Apple silicon and Intel | macOS 15 on both CPU architectures | `CrumbWriter-4.1.3-macOS-Universal.dmg` |
+| FreeBSD 15.x, amd64 | 15.1 | [crumbwriter-4.1.3_3-FreeBSD-15-amd64.pkg](https://github.com/AlfredoLlaquet/crumbwriter/releases/download/v4.1.3/crumbwriter-4.1.3_3-FreeBSD-15-amd64.pkg) |
+| FreeBSD 14.x, amd64 | 14.4 and 14.5 | [crumbwriter-4.1.3-FreeBSD-14-amd64.pkg](https://github.com/AlfredoLlaquet/crumbwriter/releases/download/v4.1.3/crumbwriter-4.1.3-FreeBSD-14-amd64.pkg) |
+| OpenBSD 8.0, amd64 | 8.0 | [crumbwriter-4.1.3.tgz](https://github.com/AlfredoLlaquet/crumbwriter/releases/download/v4.1.3/crumbwriter-4.1.3.tgz) |
+| Linux, x86_64 | Flatpak with the KDE 6.11 runtime | [CrumbWriter-4.1.3-Linux-x86_64.flatpak](https://github.com/AlfredoLlaquet/crumbwriter/releases/download/v4.1.3/CrumbWriter-4.1.3-Linux-x86_64.flatpak) |
+| Windows 10 version 1903 or later and Windows 11, x64 | Windows Server 2025 (x64) and Windows 11 on Arm (x64 emulation) | [CrumbWriter-4.1.3-Windows-x64-Setup.exe](https://github.com/AlfredoLlaquet/crumbwriter/releases/download/v4.1.3/CrumbWriter-4.1.3-Windows-x64-Setup.exe) |
+| macOS 15 or later, Apple silicon and Intel | macOS 15 on both CPU architectures | [CrumbWriter-4.1.3-macOS-Universal.dmg](https://github.com/AlfredoLlaquet/crumbwriter/releases/download/v4.1.3/CrumbWriter-4.1.3-macOS-Universal.dmg) |
 
 ### Install and update on FreeBSD
 
@@ -659,7 +659,7 @@ gh attestation verify CrumbWriter-4.1.3-macOS-Universal.dmg --repo AlfredoLlaque
 
 A successful check identifies the repository, build workflow, and source revision that produced the downloaded bytes. Windows SmartScreen and Apple Gatekeeper make their own decisions when opening the program. [GitHub CLI verification guide](https://cli.github.com/manual/gh_attestation_verify)
 
-For a quick integrity check, download the checksum list for the same release and compare the 64 hexadecimal characters beside your filename with your local result. On FreeBSD, run `sha256 -q crumbwriter-4.1.3_3-FreeBSD-15-amd64.pkg`. On Linux, run `sha256sum CrumbWriter-4.1.3-Linux-x86_64.flatpak`. On macOS, run `shasum -a 256 CrumbWriter-4.1.3-macOS-Universal.dmg`. In Windows PowerShell, use `Get-FileHash .\CrumbWriter-4.1.3-Windows-x64-Setup.exe -Algorithm SHA256`. [Release downloads and checksums](https://github.com/AlfredoLlaquet/crumbwriter/releases)
+For a quick integrity check, download the checksum list for the same release and compare the 64 hexadecimal characters beside your filename with your local result. On FreeBSD, run `sha256 -q crumbwriter-4.1.3_3-FreeBSD-15-amd64.pkg`. On Linux, run `sha256sum CrumbWriter-4.1.3-Linux-x86_64.flatpak`. On macOS, run `shasum -a 256 CrumbWriter-4.1.3-macOS-Universal.dmg`. In Windows PowerShell, use `Get-FileHash .\CrumbWriter-4.1.3-Windows-x64-Setup.exe -Algorithm SHA256`. [Version 4.1.3 checksums](https://github.com/AlfredoLlaquet/crumbwriter/releases/download/v4.1.3/SHA256SUMS)
 
 The repository uses GitHub’s **immutable releases**. When a release is published with this setting, GitHub locks the tag to its source commit and locks the attached files. The signed build record independently lets a reader verify the downloaded bytes. [GitHub’s immutable release guide](https://docs.github.com/en/code-security/concepts/supply-chain-security/immutable-releases)
 
