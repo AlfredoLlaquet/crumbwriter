@@ -22,21 +22,25 @@ jobs:
     runs-on: ubuntu-24.04
     outputs:
       full: ${{ steps.scope.outputs.full }}
+      flatpak_only: ${{ steps.scope.outputs.flatpak_only }}
       build: ${{ steps.scope.outputs.build }}
       install: ${{ steps.scope.outputs.install }}
     steps:
       - id: scope
         env:
           FREEBSD15_ONLY: ${{ !inputs.release && github.event_name == 'push' && github.ref == 'refs/heads/development' && contains(github.event.head_commit.message, '[freebsd15]') }}
+          FLATPAK_ONLY: ${{ !inputs.release && github.event_name == 'push' && github.ref == 'refs/heads/development' && contains(github.event.head_commit.message, '[flatpak]') }}
         run: |
           python3 - <<'PYTHON'
           import json, os
-          full = os.environ["FREEBSD15_ONLY"] != "true"
+          flatpak_only = os.environ["FLATPAK_ONLY"] == "true"
+          full = not flatpak_only and os.environ["FREEBSD15_ONLY"] != "true"
           build = [{"release": "15.1", "major": "15"}]
           if full:
               build.append({"release": "14.4", "major": "14"})
           install = build + ([{"release": "14.5", "major": "14"}] if full else [])
           with open(os.environ["GITHUB_OUTPUT"], "a") as out:
+              print(f"flatpak_only={str(flatpak_only).lower()}", file=out)
               print(f"full={str(full).lower()}", file=out)
               print(f"build={json.dumps(build)}", file=out)
               print(f"install={json.dumps(install)}", file=out)
@@ -51,6 +55,7 @@ jobs:
 
   freebsd:
     needs: targets
+    if: needs.targets.outputs.flatpak_only != 'true'
     name: Build and test on FreeBSD ${{ matrix.release }}
     runs-on: ubuntu-24.04
     timeout-minutes: 60
@@ -276,7 +281,7 @@ jobs:
 
   flatpak:
     needs: targets
-    if: needs.targets.outputs.full == 'true'
+    if: needs.targets.outputs.full == 'true' || needs.targets.outputs.flatpak_only == 'true'
     name: Build the Linux Flatpak
     runs-on: ubuntu-24.04
     timeout-minutes: 45
@@ -289,7 +294,9 @@ jobs:
         with:
           persist-credentials: false
       - name: Build Crumb Writer and its matching sources in the SDK
-        run: bash packaging/flatpak/build.sh "$RUNNER_TEMP/packages"
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          bash packaging/flatpak/build.sh "$RUNNER_TEMP/packages"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: flatpak-installer
