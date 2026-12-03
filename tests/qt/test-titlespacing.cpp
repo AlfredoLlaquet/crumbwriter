@@ -235,6 +235,16 @@ void testWritingRow(ManuscriptEditor &editor)
     const auto normal = editor.cursorRect(QTextCursor(editor.document()->firstBlock())).height();
     const auto small = editor.cursorRect().height();
     CHECK(small < normal && editor.inputMethodQuery(Qt::ImFont).value<QFont>().pointSizeF() < editor.font().pointSizeF());
+    const int flash = QApplication::cursorFlashTime();
+    QApplication::setCursorFlashTime(0);
+    QApplication::processEvents();
+    const auto caret = editor.cursorRect();
+    const auto image = editor.viewport()->grab().toImage();
+    const auto scale = image.devicePixelRatio();
+    const auto ink = editor.palette().text().color();
+    CHECK(image.pixelColor(qRound(caret.x()*scale), qRound((caret.top()+1)*scale)) == ink);
+    CHECK(image.pixelColor(qRound(caret.x()*scale), qRound((caret.bottom()-1)*scale)) == ink);
+    QApplication::setCursorFlashTime(flash);
     QInputMethodEvent draft(QStringLiteral("a"), {});
     QApplication::sendEvent(&editor, &draft);
     CHECK(editor.cursorRect().height() >= normal - 1 && editor.manuscriptText() == "First\n\nLast");

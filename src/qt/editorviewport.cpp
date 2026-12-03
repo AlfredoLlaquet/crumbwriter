@@ -124,6 +124,15 @@ void ManuscriptEditor::paintEvent(QPaintEvent *event)
                     painter.fillRect(QRect(margin, stroke, viewport()->width() - 2 * margin + 1, 1),
                                      palette().text());
                 }
+                // A blank line (and a title containing only its hidden prefix)
+                // has no visible glyph run to supply the native caret metrics.
+                // Use the same measured rectangle as navigation and IME.
+                if (!rows_ && hasFocus() && block == textCursor().block() && !textCursor().hasSelection()
+                    && proposal_.isEmpty() && block.layout()->preeditAreaText().isEmpty()
+                    && (block.length() == 1 || (model_->headingLevel(block.blockNumber()) &&
+                        block.length() == PrettyText::prefixSize(PrettyText::heading(block.text())) + 1))
+                    && getPaintContext().cursorPosition >= 0)
+                    painter.fillRect(cursorRect(), palette().text());
                 if (!rows_ && block == textCursor().block() && block.length() == 1
                     && block.layout()->preeditAreaText().isEmpty()) {
                     const int side = titleSpacingSide(block);
