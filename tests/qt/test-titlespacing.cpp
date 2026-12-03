@@ -94,16 +94,10 @@ void testAppearance(ManuscriptEditor& editor)
     editor.setShowManuscriptMarkup(false);
 }
 
-void testNativeRows(ManuscriptEditor& editor)
+// Measure the full painted caret at the screen’s device-pixel ratio. The
+// native palette and subpixel rasterizer can round individual pixels differently.
+void checkCaretInk(ManuscriptEditor &editor)
 {
-    const auto originalFont = editor.writingFont();
-    const auto originalPaper = editor.palette();
-    auto paper = originalPaper;
-    paper.setColor(QPalette::Base, Qt::white);
-    paper.setColor(QPalette::Text, Qt::black);
-    editor.setPaperPalette(paper);
-    const int flash = QApplication::cursorFlashTime();
-    QApplication::setCursorFlashTime(0);
     // A window manager may leave a newly shown editor inactive. Qt paints
     // its caret only after the native window reports keyboard focus.
     editor.activateWindow();
@@ -115,6 +109,40 @@ void testNativeRows(ManuscriptEditor& editor)
         QThread::msleep(2);
     }
     CHECK(editor.hasFocus());
+    QApplication::processEvents();
+    const auto caret = editor.cursorRect();
+    const auto frame = editor.viewport()->grab().toImage();
+    const auto scale = frame.devicePixelRatio();
+    int top = frame.height(), bottom = -1;
+    for (int y = qMax(0, qFloor((caret.top() - 2) * scale));
+         y < qMin(frame.height(), qCeil((caret.bottom() + 3) * scale)); ++y) {
+        for (int x = qMax(0, qFloor(caret.left() * scale));
+             x < qMin(frame.width(), qCeil((caret.right() + 1) * scale)); ++x) {
+            if (qGray(frame.pixel(x, y)) < 100) {
+                top = qMin(top, y);
+                bottom = qMax(bottom, y);
+            }
+        }
+    }
+    if (bottom < 0 || qAbs(top - caret.top() * scale) > scale ||
+        qAbs(bottom + 1 - (caret.bottom() + 1) * scale) > 2 * scale)
+        std::fprintf(stderr, "Caret at (%d,%d) %dx%d scale %.2f. Painted rows %d to %d.\n",
+                     caret.x(), caret.y(), caret.width(), caret.height(), double(scale), top, bottom);
+    CHECK(bottom >= 0);
+    CHECK(qAbs(top - caret.top() * scale) <= scale);
+    CHECK(qAbs(bottom + 1 - (caret.bottom() + 1) * scale) <= 2 * scale);
+}
+
+void testNativeRows(ManuscriptEditor& editor)
+{
+    const auto originalFont = editor.writingFont();
+    const auto originalPaper = editor.palette();
+    auto paper = originalPaper;
+    paper.setColor(QPalette::Base, Qt::white);
+    paper.setColor(QPalette::Text, Qt::black);
+    editor.setPaperPalette(paper);
+    const int flash = QApplication::cursorFlashTime();
+    QApplication::setCursorFlashTime(0);
     const auto raw = QFont(QStringLiteral("Monospace"), 13);
     TitleSpacing spacing;
     spacing.height[TitleSpacing::BlankBefore] = 70;
@@ -144,21 +172,7 @@ void testNativeRows(ManuscriptEditor& editor)
         CHECK(qAbs(titleLine.cursorToX(2) - titleLine.x()) <= 1);
         for (int n : {0, 1, 2}) {
             editor.jumpTo(block(n).position() + (n == 1 ? 2 : 0), false);
-            QApplication::processEvents();
-            const auto caret = editor.cursorRect();
-            const QImage frame = editor.viewport()->grab().toImage();
-            const auto scale = frame.devicePixelRatio();
-            int top = frame.height(), bottom = -1;
-            for (int y = qFloor((caret.top() - 2) * scale); y < qCeil((caret.bottom() + 3) * scale); ++y) {
-                for (int x = qFloor(caret.left() * scale); x < qCeil((caret.right() + 1) * scale); ++x) {
-                    if (qGray(frame.pixel(x, y)) < 100) {
-                        top = qMin(top, y);
-                        bottom = qMax(bottom, y);
-                    }
-                }
-            }
-            CHECK(qAbs(top - caret.top() * scale) <= scale);
-            CHECK(qAbs(bottom + 1 - (caret.bottom() + 1) * scale) <= 2 * scale);
+            checkCaretInk(editor);
             QInputMethodEvent draft(QStringLiteral("M"), {});
             QApplication::sendEvent(&editor, &draft);
             CHECK(qAbs(editor.cursorRect().height() - blank[n]) <= 1);
@@ -241,13 +255,13 @@ void testWritingRow(ManuscriptEditor &editor)
     CHECK(small < normal && editor.inputMethodQuery(Qt::ImFont).value<QFont>().pointSizeF() < editor.font().pointSizeF());
     const int flash = QApplication::cursorFlashTime();
     QApplication::setCursorFlashTime(0);
-    QApplication::processEvents();
-    const auto caret = editor.cursorRect();
-    const auto image = editor.viewport()->grab().toImage();
-    const auto scale = image.devicePixelRatio();
-    const auto ink = editor.palette().text().color();
-    CHECK(image.pixelColor(qRound(caret.x()*scale), qRound((caret.top()+1)*scale)) == ink);
-    CHECK(image.pixelColor(qRound(caret.x()*scale), qRound((caret.bottom()-1)*scale)) == ink);
+    const auto originalPaper = editor.palette();
+    auto paper = originalPaper;
+    paper.setColor(QPalette::Base, Qt::white);
+    paper.setColor(QPalette::Text, Qt::black);
+    editor.setPaperPalette(paper);
+    checkCaretInk(editor);
+    editor.setPaperPalette(originalPaper);
     QApplication::setCursorFlashTime(flash);
     QInputMethodEvent draft(QStringLiteral("a"), {});
     QApplication::sendEvent(&editor, &draft);

@@ -11,6 +11,7 @@
 #include <QtGui/QPainter>
 #include <QtGui/QTextBlock>
 #include <QtGui/QTextLayout>
+#include <QtWidgets/QApplication>
 #include <QtWidgets/QScrollBar>
 #include <climits>
 
@@ -131,7 +132,7 @@ void ManuscriptEditor::paintEvent(QPaintEvent *event)
                     && proposal_.isEmpty() && block.layout()->preeditAreaText().isEmpty()
                     && (block.length() == 1 || (model_->headingLevel(block.blockNumber()) &&
                         block.length() == PrettyText::prefixSize(PrettyText::heading(block.text())) + 1))
-                    && getPaintContext().cursorPosition >= 0)
+                    && (QApplication::cursorFlashTime() <= 0 || getPaintContext().cursorPosition >= 0))
                     painter.fillRect(cursorRect(), palette().text());
                 if (!rows_ && block == textCursor().block() && block.length() == 1
                     && block.layout()->preeditAreaText().isEmpty()) {

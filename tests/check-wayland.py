@@ -158,9 +158,11 @@ def check(app, run):
             if i:
                 keyboard("key", "--clearmodifiers", "Return")
             keyboard("type", "--clearmodifiers", paragraph)
-        save_and_check("\n\n".join(paragraphs), terminal=False)
+        body = "\n\n".join(paragraphs)
+        save_and_check(body, terminal=False)
         keyboard("key", "--clearmodifiers", "--delay", "80", "ctrl+Prior", "Down", "Down", "Home", "ctrl+shift+k", "1")
-        prose = "Tide Tables\n\n— The Moon\n\nA goose counted.\n\nThe moon waited."
+        # Styling a prose paragraph adds its own two editable title-side lines.
+        prose = body.replace("The Moon", "\n— The Moon\n")
         save_and_check(prose, terminal=False)
         keyboard("key", "--clearmodifiers", "ctrl+shift+4")
         keyboard("type", "--clearmodifiers", "moon")
