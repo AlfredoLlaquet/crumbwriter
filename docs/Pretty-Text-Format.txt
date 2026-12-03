@@ -94,6 +94,8 @@ Double
 
 The width of a table includes the outside frame, each shared column boundary, the padding, and the text positions. Read each cell through all its physical lines before proceeding to the cell on its right. A long cell can occupy several lines while its neighbor contains only one word. All cells in that logical row extend to the same height. A line containing a title marker inside a cell belongs to the cell. It cannot start a manuscript title.
 
+A one-row, one-column table has no interior borders. Thick and mixed therefore have the same literal form at that size. On reopening a single-cell grid with a heavy border, Crumb Writer uses thick borders for any rows or columns subsequently added. In a saved cell, ordinary spaces after its final character are indistinguishable from the spaces that fill the column.
+
 A writer can edit the grid directly in a monospaced editor. A writing application may render the cells proportionally and reflow their text as the author types. If inconsistent padding or a junction can be repaired while preserving every cell's contents, the application can reconstruct the grid. A block with uncertain cell boundaries is ordinary text and its characters must survive.
 
 In a word processor or HTML document, a recognized table can be exported as a table with editable cells, preserving the border style and relative column widths. PDF draws the table on the page. A Markdown fenced code block preserves every physical line of the grid. Plain text, including fixed-column export, carries the complete grid at its own width.

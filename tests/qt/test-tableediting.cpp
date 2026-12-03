@@ -55,7 +55,7 @@ void oneVisualLine(ManuscriptEditor& editor, const QTextBlock& block, const char
 {
     editor.document()->documentLayout()->blockBoundingRect(block);
     auto* layout = block.layout();
-    if (layout->lineCount() == 1) return;
+    if (layout->lineCount() == 1 && layout->lineAt(0).horizontalAdvance() <= layout->lineAt(0).width() + 1.) return;
     std::fprintf(stderr, "block=%d font=%s viewport=%d margin=%.1f text=%s\n", block.blockNumber(),
                  qPrintable(QFontInfo(editor.font()).family()), editor.viewport()->width(),
                  editor.document()->documentMargin(), qPrintable(block.text()));
