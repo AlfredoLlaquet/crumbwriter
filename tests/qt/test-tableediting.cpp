@@ -5,6 +5,7 @@
 #include <QScrollBar>
 #include <QInputMethodEvent>
 #include <QKeyEvent>
+#include <QMouseEvent>
 #include <cstdio>
 #include <cstdlib>
 
@@ -354,5 +355,34 @@ int main(int argc, char** argv)
     place(editor, 0, 11, 0);
     QApplication::processEvents();
     require(editor.viewport()->rect().contains(editor.cursorRect().center()), "the last narrow column can be reached at full writing size");
+    auto mixed = PrettyTable::Table::create(2, 2, 24, PrettyTable::Border::Fine).value();
+    mixed.rows = {{"One extraordinary long word", "right cell"}, {"below", ""}};
+    editor.resize(510, 300);
+    editor.loadText(QStringLiteral("Before\n") + mixed.render().lines.join(u'\n') + "\nAfter");
+    QApplication::processEvents();
+    place(editor, 0, 0, 9);
+    const auto clicked = editor.cursorRect().center();
+    place(editor, 1, 0, 1);
+    auto mouse = [&](QEvent::Type type, QPoint where, Qt::MouseButtons held) {
+        QMouseEvent event(type, QPointF(where), QPointF(editor.viewport()->mapToGlobal(where)), Qt::LeftButton, held, Qt::NoModifier);
+        QApplication::sendEvent(editor.viewport(), &event);
+    };
+    mouse(QEvent::MouseButtonPress, clicked, Qt::LeftButton);
+    mouse(QEvent::MouseButtonRelease, clicked, {});
+    at(editor, 0, 0, 9);
+    mouse(QEvent::MouseButtonDblClick, clicked, Qt::LeftButton);
+    require(editor.selectionText() == "extraordinary", "double-click selects the visible word even across physical grid lines");
+    select(editor, {0,0,20}, {0,1,1});
+    key(editor, Qt::Key_Left);
+    at(editor, 0, 0, 20);
+    select(editor, {0,0,20}, {0,1,1});
+    key(editor, Qt::Key_Right);
+    at(editor, 0, 1, 1);
+    place(editor, 0, 0, 16);
+    QInputMethodEvent replace;
+    replace.setCommitString("X", -10, 4);
+    QApplication::sendEvent(&editor, &replace);
+    require(grid(editor).parsed.table.rows[0][0] == QString("One extraordinary long word").replace(6,4,"X"),
+            "an input method replaces logical text without touching adjacent cells or source wrapping");
     std::puts("Table editing, caret movement, column lists, raw view and undo passed.");
 }

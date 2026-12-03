@@ -1116,8 +1116,15 @@ void ManuscriptEditor::navigate(bool backward, bool fields, bool extend)
     moveTo(document()->findBlockByNumber(neighbor).position() + stop, extend);
 }
 
+void ManuscriptEditor::focusInEvent(QFocusEvent* event)
+{
+    QPlainTextEdit::focusInEvent(event);
+    updateTableCaret();
+}
+
 void ManuscriptEditor::focusOutEvent(QFocusEvent *e)
 {
+    tableBlink_.stop();
     vi_->cancel();
     finishTyping();
     QPlainTextEdit::focusOutEvent(e);

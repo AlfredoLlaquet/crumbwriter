@@ -576,14 +576,38 @@ bool ManuscriptEditor::moveTableCaret(int key, Qt::KeyboardModifiers modifiers)
         return false;
     auto c = textCursor();
     auto grid = tableAt(c.block());
-    if (!grid) return false;
+    if (!grid) {
+        if (!vertical) return false;
+        const bool up = key == Qt::Key_Up;
+        const auto neighbor = up ? c.block().previous() : c.block().next();
+        const auto adjacent = tableAt(neighbor);
+        if (!adjacent) return false;
+        blockBoundingRect(c.block());
+        const auto* prose = c.block().layout();
+        const auto line = prose->lineForTextPosition(c.positionInBlock());
+        if (!line.isValid() || line.lineNumber() != (up ? 0 : prose->lineCount()-1)) return false;
+        const auto screen = screenPart(neighbor).row;
+        const qreal x = cursorRect(c).x() - contentOffset().x() - document()->documentMargin() - 2;
+        bool trailing = false;
+        const auto pos = screen->hit({x, up ? screen->height() : 0}, false, &trailing);
+        c.setPosition(documentPosition(document(), *adjacent, pos), modifiers.testFlag(Qt::ShiftModifier) ? QTextCursor::KeepAnchor : QTextCursor::MoveAnchor);
+        setTextCursor(c);
+        tableTrailing_ = trailing;
+        tableGoalX_ = x;
+        ensureCursorVisible();
+        return true;
+    }
     const auto& table = grid->parsed.table;
     const int cols = int(table.widths.size());
     const bool backward = key == Qt::Key_Left || key == Qt::Key_Up || key == Qt::Key_Backtab ||
                           (tab && modifiers.testFlag(Qt::ShiftModifier));
     const bool extending = !tab && modifiers.testFlag(Qt::ShiftModifier);
     if (c.hasSelection() && horizontal && !extending) {
-        c.setPosition(backward ? c.selectionStart() : c.selectionEnd());
+        const auto anchor = at(c.anchor());
+        if (anchor.blockNumber() >= grid->firstBlock && anchor.blockNumber() <= lastBlock(*grid)) {
+            const bool caretFirst = before(cellAt(*grid, c), cellAt(*grid, anchor));
+            c.setPosition(backward == caretFirst ? c.position() : c.anchor());
+        } else c.setPosition(backward ? c.selectionStart() : c.selectionEnd());
         setTextCursor(c);
         return true;
     }
