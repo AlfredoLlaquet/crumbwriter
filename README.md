@@ -1,3 +1,5 @@
+> **Crumb Writer development has ended.** The project continues as [Pretty Writer](https://github.com/AlfredoLlaquet/prettywriter).
+
 <table>
   <tr>
     <td width="128" valign="middle">
@@ -493,6 +495,10 @@ By default, Crumb Writer makes a dated backup beside the document before you sta
 
 [BETTER_AGENTS.md](BETTER_AGENTS.md) documents the file format, counting rules, keyboard controls, backup and recovery behavior, code structure, and maintenance checks.
 
+## About the Author
+
+Alfredo Llaquet-Alsina is a BSD enthusiast and a writer. His literary work is freely available at [www.TheCrumbs.org](https://www.thecrumbs.org/).
+
 ## Nerd Section
 
 This reference covers the manuscript on disk, platform dependencies, source builds, verification, and licenses. The complete format reference is available in **Help → Pretty Text Format Specification**. The maintenance guide contains the implementation history, decisions, file map, and detailed test procedures. [Pretty Text format specification](docs/Pretty-Text-Format.txt) · [Maintenance guide](BETTER_AGENTS.md)
@@ -672,9 +678,3 @@ The bundled libraries, spelling dictionary, and WordNet thesaurus data have thei
 ### Licenses and credits
 
 **Help → Licenses** opens the project license, artwork and data notices, and the component inventory offline. The FreeBSD packages ship the unmodified MyThes reader, the Unicode-derived symbol catalog, and the BSD first artwork with their notices. The FreeBSD package manager supplies Qt, GLib, Hunspell, the English spelling dictionary and thesaurus data, and the PDF extraction tool separately. The installed documentation is in `/usr/local/share/doc/crumbwriter`. The OpenBSD packaging recipe also includes notices for its bundled word data. The Linux Flatpak and the Windows and macOS installers include notices for the libraries and tools they distribute. Matching source archives and build recipes accompany those installers. [Third-party notices](NOTICE.md) · [Release downloads](https://github.com/AlfredoLlaquet/crumbwriter/releases)
-
-<br>
-
-### Alfredo Llaquet-Alsina is not only a BSD enthusiast, but also a writer. Please visit [www.TheCrumbs.org](https://www.thecrumbs.org/) and take a look at his work, free for everyone.
-
-<br>

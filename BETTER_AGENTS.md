@@ -4,6 +4,10 @@ In this file, the agents must maintain the change history, record the decisions 
 
 Version 4.1.3. Created and directed by Alfredo Llaquet-Alsina. Implemented by ChatGPT.
 
+## Project continuation
+
+On December 7, 2026, development moved to [Pretty Writer](https://github.com/AlfredoLlaquet/prettywriter). Crumb Writer 4.1.3 and its published assets remain available. The first paragraph of the README directs writers to the successor. The author biography appears immediately before the Nerd Section.
+
 ## Contents
 
 - [Decisions and maintenance directives](#decisions-and-maintenance-directives) · [Change history](#change-history) · [Complete repository file map](#repository-file-map)
