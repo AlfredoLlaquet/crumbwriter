@@ -6,7 +6,7 @@ Version 4.1.3. Created and directed by Alfredo Llaquet-Alsina. Implemented by Ch
 
 ## Project continuation
 
-Crumb Writer development has ended. Its successor is [Pretty Writer™](https://github.com/AlfredoLlaquet/prettywriterapp). Crumb Writer 4.1.3 and its published assets remain available. The first paragraph of the README directs writers to the successor. The author biography appears immediately before the Nerd Section.
+Crumb Writer development has ended. Its successor is [Pretty Writer™](https://github.com/AlfredoLlaquet/prettywriterapp). Crumb Writer 4.1.3 and its published assets remain available. The first paragraph of the README links to the successor repository and to the development branch that contains its source code and installation instructions. The author biography appears immediately before the Nerd Section.
 
 ## Contents
 

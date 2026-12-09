@@ -1,4 +1,4 @@
-> **Crumb Writer development has ended.** The project continues as [Pretty Writer™](https://github.com/AlfredoLlaquet/prettywriterapp).
+> **Crumb Writer development has ended.** The project continues as [Pretty Writer™](https://github.com/AlfredoLlaquet/prettywriterapp). The [development branch](https://github.com/AlfredoLlaquet/prettywriterapp/tree/development) contains the source code and installation instructions.
 
 <table>
   <tr>
