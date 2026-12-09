@@ -6,7 +6,7 @@ Version 4.1.3. Created and directed by Alfredo Llaquet-Alsina. Implemented by Ch
 
 ## Project continuation
 
-On December 7, 2026, development moved to [Pretty Writer](https://github.com/AlfredoLlaquet/prettywriter). Crumb Writer 4.1.3 and its published assets remain available. The first paragraph of the README directs writers to the successor. The author biography appears immediately before the Nerd Section.
+Crumb Writer development has ended. Its successor is [Pretty Writer™](https://github.com/AlfredoLlaquet/prettywriterapp). Crumb Writer 4.1.3 and its published assets remain available. The first paragraph of the README directs writers to the successor. The author biography appears immediately before the Nerd Section.
 
 ## Contents
 
@@ -47,6 +47,8 @@ Read this document before changing the repository. In the same change, enter the
 | Published installers are versioned with matching source and notices. | Take the version from the application header. Check installer names against the README and release notes. Stage the final tracked files before regenerating the OpenBSD distfile checksum. Verify a release on its intended source revision. | [Version](src/qt/buildinfo.h), [asset names](packaging/release/assets.py), [release checks](tests/test-release-assets.py), [port distfile builder](packaging/openbsd/dist.py), [release workflow](.github/workflows/release.yml) |
 
 ## Change history
+
+On December 9, 2026, the notice at the top of README.md on both main and development was updated to point to AlfredoLlaquet/prettywriterapp.
 
 GitHub published [Crumb Writer 4.1.3](https://github.com/AlfredoLlaquet/crumbwriter/releases/tag/v4.1.3) as an immutable release from [f7e2c49f](https://github.com/AlfredoLlaquet/crumbwriter/commit/f7e2c49fd9ce99e8cd0d932a78b80bf2cfde4846). The [release workflow](https://github.com/AlfredoLlaquet/crumbwriter/actions/runs/47214884229) built and tested six installers, compared the uploaded assets with the local SHA-256 checksums, and verified GitHub’s signed release record. Linux ships one x86_64 Flatpak and a matching source archive. The [FreeBSD 15.1 upgrade run](https://github.com/AlfredoLlaquet/crumbwriter/actions/runs/47214869758) also exercised the previous development package. The public revision is 4.1.3_3. The [download table](README.md#download-crumb-writer) links directly to the verified assets.
 
